@@ -220,7 +220,7 @@ func _accessibility() -> void:
 
 ## Models and animation we did not make. Public domain (CC0).
 const CREDITS := [
-	["Humans, clips", "Quaternius (CC0): Universal Base Characters, Animation Libraries, Animated Enemies"],
+	["Character skeleton", "Quaternius (CC0): Universal Animation Library"],
 ]
 
 

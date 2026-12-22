@@ -291,8 +291,9 @@ def death(t, p):
         bk = max(0.0, min(1.0, back))
         rh, lh = rh * (1 - bk) + fr * bk, lh * (1 - bk) + fl * bk
         rh[1], lh[1] = max(rh[1], 0.05), max(lh[1], 0.05)
-        arm(p, "r", rh, euler(0, 0, 0) @ euler(0, 30, 172 * bk), pole=(-0.6, 0.3 * bk - 0.7 * (1 - bk), -0.6))
-        arm(p, "l", lh, euler(0, 40, -172 * bk), pole=(0.8, 0.3 * bk - 0.7 * (1 - bk), -0.2))
+        z = np.zeros(3)         # the wrists let go of the grips as the hands leave them
+        arm(p, "r", rh, blend((z, gr @ R_TURN), (z, euler(0, 30, 172 * bk)), e)[1], pole=(-0.6, 0.3 * bk - 0.7 * (1 - bk), -0.6))
+        arm(p, "l", lh, blend((z, gr @ L_TURN), (z, euler(0, 40, -172 * bk)), e)[1], pole=(0.8, 0.3 * bk - 0.7 * (1 - bk), -0.2))
         fingers(p, "r", 60 - 32 * slack)
         fingers(p, "l", 44 - 18 * slack)
 
@@ -334,7 +335,7 @@ def blown(t, p):
             fl = np.array([sx * 0.46, 0.05, ch[2] - (0.20 if s == "l" else -0.10)])
             q = e * (1 - land) + fl * land
             q[1] = max(q[1], 0.05)
-            arm(p, s, q, euler(0, sx * 30, -sx * 172 * land), pole=(sx * 0.7, -0.4 + 0.7 * land, -0.5))
+            arm(p, s, q, blend((q, g0[1] @ (L_TURN if s == "l" else R_TURN)), (q, euler(0, sx * 30, -sx * 172 * land)), smooth01(t / 0.2))[1], pole=(sx * 0.7, -0.4 + 0.7 * land, -0.5))
             fingers(p, s, 34)
 
 
@@ -457,7 +458,7 @@ def r_cleave(t, p):
     turn = turned({0: grip((0.10, -0.16, 0.97), (-0.20, -0.85, 0.35)), 0.18: grip((0.15, 0.55, -0.82), (-0.1, 0.80, 0.55)), 0.24: grip((0.10, 0.45, -0.88), (-0.1, 0.85, 0.45)), 0.29: grip((-0.75, 0.45, 0.45), (0.45, -0.10, 0.88)),
                    0.34: grip((0.05, 0.05, 1.0), (0.95, -0.30, 0)), 0.40: grip((0.92, -0.25, 0.25), (0.15, -0.45, -0.88)), 0.52: grip((0.85, -0.30, -0.42), (-0.40, -0.35, -0.80)), 0.62: grip((0.85, -0.30, -0.42), (-0.40, -0.35, -0.80)), 0.95: grip((0.10, -0.16, 0.97), (-0.20, -0.85, 0.35))})(t)
     blade(p, ch + path, turn, pole=(-1, -0.4 + 0.5 * h, -0.4))
-    open_hand(p, ch + np.array([0.300, -0.135, 0.300]) * (1 - h) + np.array([0.380, -0.05, -0.250]) * h, (0.2, 0.2, 0.9), (-0.8, -0.5, 0.1), 24)
+    open_hand(p, ch + np.array([0.300, -0.135, 0.300]) * (1 - h) + np.array([0.380, -0.05, -0.250]) * h, (0.2, 0.2, 0.9), (-0.8, -0.5, 0.1), 24, pole=(1 - 0.7 * h, -1 + 1.2 * h, -0.3 - 0.7 * h))
 
 
 def r_hit(t, p):
@@ -572,6 +573,170 @@ def c_hit(t, p):
     leg(p, "r", (-0.120, 0.086 + 0.05 * math.sin(math.pi * k), -0.075 - 0.12 * k), yaw=-16)
 
 
+def r_call(t, p):
+    """Off hand to the side of the mask, blade held low."""
+    k = keys({0: 0, 0.3: 1, 2.0: 1, 2.4: 0})(t)
+    prowl(p, 0.105 - 0.04 * k)
+    p.spread(SP, x=-6 * k, z=3 * k)
+    p.turn("Head", x=12 * k + 2.5 * math.sin(t * 7) * k, z=-8 * k, y=6 * k)
+    for s in "lr":
+        leg(p, s, R_FEET[s][0], yaw=R_FEET[s][1])
+    blade(p, (-0.415, 0.985, 0.105), grip((0.10, -0.16, 0.97), (-0.20, -0.85, 0.35)))
+    ear = p.at("Head") + p.G[p.i("Head")] @ np.array([0.150, 0.030, 0.045])
+    q = np.array([0.300, 1.075, 0.330]) * (1 - k) + ear * k
+    open_hand(p, q, norm(np.array([-0.25, 0.28, 0.93]) * (1 - k) + np.array([-0.15, 0.95, 0.10]) * k), norm(np.array([-0.72, -0.60, 0.10]) * (1 - k) + np.array([-1.0, -0.1, 0]) * k), 26, pole=(1, -0.9, 0.35 * k - 0.3))
+
+
+# --- Turned: what stands up when the Infection wins ---------------------------------------------
+# The weapon still hangs from the right hand, out of habit. Everything else has forgotten.
+
+T_FEET = {"l": (np.array([0.150, 0.086, 0.130]), 16), "r": (np.array([-0.175, 0.086, -0.150]), -40)}
+DRAG = (np.array([-0.345, 0.800, 0.115]), euler(66, -14, 0))       # muzzle trailing by the foot
+CLAW = (np.array([0.265, 0.885, 0.300]), (-0.10, -0.62, 0.78), (-0.85, -0.42, -0.30))
+
+
+def hunch(p, k=1.0):
+    """Folded forward over a spine that no longer carries him, head cranked up to see."""
+    p.move("pelvis", (0.01 * k, -0.105 * k, -0.03 * k))
+    p.turn("pelvis", x=13 * k, y=-12 * k, z=-4 * k)
+    p.spread(SP, x=37 * k, y=-9 * k, z=9 * k)
+    p.turn("clavicle_l", z=-9 * k, y=-8 * k)
+    p.turn("clavicle_r", z=13 * k)
+    p.turn("neck_01", x=-14 * k)
+    p.turn("Head", x=-25 * k, y=12 * k, z=13 * k)
+
+
+def drag(p, d=(0, 0, 0), rot=np.eye(3)):
+    """The weapon, let hang."""
+    ch = p.at("spine_03")
+    g = DRAG[0] + np.asarray(d, float) - (ch - np.array([0, 1.311, 0.007]))        # gun() rides the chest; this hangs from the arm
+    gun(p, g + 0.75 * (ch - np.array([0, 1.10, 0.14])), rot @ DRAG[1], left=False, pole_r=(-1.0, -0.2, -0.9))
+
+
+def claw(p, wrist, fwd=CLAW[1], palm=CLAW[2], curl=36, pole=(1.0, 0.1, -0.8)):
+    open_hand(p, wrist, fwd, palm, curl, pole)
+
+
+def t_idle(t, p):
+    """Sways like something hung up, and twitches."""
+    L = 4.4
+    w = 2 * math.pi * t / L
+    sw, br = math.sin(w), math.sin(3 * w + 0.6)
+    tw = keys({0: 0, 1.50: 0, 1.56: 1, 1.64: -0.5, 1.72: 0.8, 1.86: 0, 3.30: 0, 3.36: -1, 3.46: 0.4, 3.60: 0}, L)(t)
+    hunch(p)
+    p.move("pelvis", (0.040 * sw, -0.012 * abs(sw), 0.016 * math.cos(w)))
+    p.turn("pelvis", z=-3 * sw)
+    p.spread(SP, x=3.0 * br, y=6 * sw + 5 * tw, z=6 * sw)
+    p.turn("Head", x=-4 * br, y=keys({0: 0, 1.5: 4, 1.75: -30, 2.8: -24, 3.35: 14, 4.0: 6}, L)(t), z=-10 * sw + 16 * tw)
+    for s in "lr":
+        leg(p, s, T_FEET[s][0], yaw=T_FEET[s][1])
+    drag(p, (0.03 * sw, 0.004 * br, 0.05 * math.cos(w - 0.5)), euler(4 * math.cos(w - 0.6)))
+    claw(p, CLAW[0] + [0.03 * sw, 0.010 * br + 0.05 * max(0, tw), 0.03 * math.cos(w - 0.8)], curl=36 + 22 * tw)
+
+
+def t_run(t, p):
+    """A falling run: it leads with the head and the feet arrive in time, mostly."""
+    u = t / RUN
+    w = 2 * math.pi * u
+    bob, sn = math.cos(2 * w + 0.9), math.sin(w)
+    p.move("pelvis", (0.045 * sn, -0.115 - 0.036 * bob, 0.05))
+    p.turn("pelvis", x=20, y=11 * sn, z=8 * sn)
+    p.spread(SP, x=33 + 4 * bob, y=-20 * sn, z=6 - 11 * sn)
+    p.turn("clavicle_r", z=10)
+    p.turn("neck_01", x=-16)
+    p.turn("Head", x=-30 - 5 * bob, y=9 * sn, z=12 + 9 * math.sin(w + 0.9))
+    hip = p.at("pelvis")
+    for s, off, lame in (("l", 0.0, 1.0), ("r", 0.5, 0.62)):       # the right leg drags
+        sx = 1 if s == "l" else -1
+        q = (u + off) % 1.0
+        z = keys({0.0: 0.38, 0.16: 0.02, 0.32: -0.44, 0.44: -0.56, 0.66: -0.12, 0.86: 0.44}, 1.0)(q)
+        y = keys({0.0: 0.100, 0.10: 0.086, 0.22: 0.100, 0.32: 0.180, 0.48: 0.420, 0.64: 0.380, 0.84: 0.190}, 1.0)(q)
+        pt = keys({0.0: -10, 0.09: 0, 0.20: 12, 0.33: 50, 0.46: 74, 0.66: 36, 0.86: -8}, 1.0)(q)
+        leg(p, s, (sx * 0.105, 0.086 + (y - 0.086) * lame, hip[2] + z * (0.55 + 0.45 * lame)), pitch=pt * lame, toe=-0.4 * max(0, pt * lame - 10), yaw=sx * (8 + 16 * (1 - lame)), knee=(sx * 0.30, 0.15, 1))
+    drag(p, (-0.05, 0.03 * bob, -0.13 + 0.07 * sn), euler(-34 + 8 * sn, 0, -8))
+    ch = p.at("spine_03")
+    claw(p, ch + [0.170 - 0.05 * sn, -0.085 + 0.035 * bob, 0.430 + 0.060 * sn], (-0.15, 0.15 + 0.2 * bob, 0.96), (-0.25, -0.95, 0.10), 28 + 10 * bob, pole=(1.0, -0.5, -0.4))        # reaching the whole way
+
+
+def t_attack(t, p):
+    """Rears up and rakes down across with the free hand; it lands at 0.36 s."""
+    wd = keys({0: 0, 0.20: 1, 0.27: 1, 0.38: 0, 1.0: 0})(t)
+    h = keys({0: 0, 0.26: 0, 0.36: 0.85, 0.45: 1, 0.60: 0.92, 1.0: 0})(t)
+    hunch(p)
+    p.move("pelvis", (-0.02 * wd + 0.03 * h, 0.075 * wd - 0.075 * h, -0.09 * wd + 0.27 * h))
+    p.turn("pelvis", y=30 * wd - 26 * h, x=-12 * wd + 9 * h)
+    p.spread(SP, x=-34 * wd + 12 * h, y=38 * wd - 34 * h, z=-10 * wd + 6 * h)
+    p.turn("Head", x=24 * wd - 12 * h, y=-46 * wd + 40 * h, z=-10 * wd)
+    st = keys({0: 0, 0.16: 0, 0.26: 1, 0.34: 0, 0.66: 0, 0.80: 0.6, 0.92: 0, 1.0: 0})(t)
+    go = keys({0: 0, 0.16: 0, 0.34: 1, 0.66: 1, 0.92: 0})(t)
+    leg(p, "l", T_FEET["l"][0] + [0, 0.09 * st, 0.29 * go], yaw=16)
+    leg(p, "r", T_FEET["r"][0] + [0, 0.05 * h, 0.07 * h], pitch=36 * h, toe=-36 * h, yaw=-40 + 20 * h)
+    drag(p, np.array([-0.07, 0.09, -0.16]) * wd + np.array([-0.10, 0.07, -0.10]) * h, euler(-22 * wd - 30 * h))
+    ch = p.at("spine_03")
+    a = CLAW[0] - [0, 1.10, 0.14]
+    q = keys({0: a, 0.20: [0.340, 0.330, -0.060], 0.27: [0.350, 0.360, -0.050], 0.32: [0.300, 0.230, 0.340], 0.36: [0.080, 0.000, 0.520], 0.42: [-0.170, -0.220, 0.400], 0.60: [-0.190, -0.300, 0.300], 1.0: a})(t)
+    f = keys({0: CLAW[1], 0.20: [-0.10, 0.92, -0.35], 0.27: [-0.10, 0.85, 0.10], 0.36: [-0.35, 0.05, 0.93], 0.42: [-0.70, -0.62, 0.35], 0.60: [-0.60, -0.75, 0.25], 1.0: CLAW[1]})(t)
+    pl = keys({0: CLAW[2], 0.20: [-0.20, 0.20, 0.96], 0.27: [-0.15, 0.00, 0.98], 0.36: [-0.70, -0.70, -0.10], 0.42: [-0.40, -0.10, -0.90], 0.60: [-0.50, 0.10, -0.85], 1.0: CLAW[2]})(t)
+    claw(p, ch + q, f, pl, keys({0: 36, 0.2: 12, 0.34: 30, 0.42: 58, 0.6: 56, 1.0: 36})(t), pole=(1.0, -0.2 + 0.5 * wd, -0.5))
+
+
+def t_hit(t, p):
+    """It takes the round without minding much."""
+    k = keys({0: 0, 0.06: 1, 0.18: 0.65, 0.55: 0})(t)
+    late = keys({0: 0, 0.05: 0, 0.16: 1, 0.32: 0.3, 0.55: 0})(t)
+    hunch(p)
+    p.move("pelvis", (-0.02 * k, 0.02 * k, -0.10 * k))
+    p.turn("pelvis", x=-8 * k, y=-12 * k)
+    p.spread(SP, x=-24 * k + 8 * late, y=-28 * k + 8 * late, z=-12 * k)
+    p.turn("Head", x=-14 * k + 18 * late, y=22 * late, z=-24 * k)
+    leg(p, "l", T_FEET["l"][0], yaw=16, pitch=-8 * k)
+    sp = keys({0: 0, 0.05: 0, 0.18: 1, 0.38: 1, 0.55: 0})(t)
+    leg(p, "r", T_FEET["r"][0] + [-0.03 * sp, 0.05 * math.sin(math.pi * sp), -0.12 * sp], yaw=-40)
+    drag(p, np.array([-0.08, 0.07, -0.05]) * k, euler(-16 * k))
+    claw(p, CLAW[0] + np.array([0.10, 0.20, -0.04]) * k, curl=36 - 22 * k)
+
+
+def t_call(t, p):
+    """Head back, arms out: the Bloom calling through what is left of a throat."""
+    k = keys({0: 0, 0.35: 1, 1.45: 1, 1.9: 0})(t)
+    sh = math.sin(t * 38) * keys({0: 0, 0.35: 0, 0.5: 1, 1.35: 1, 1.5: 0, 1.9: 0})(t)
+    hunch(p, 1 - 0.75 * k)
+    p.spread(SP, x=-16 * k + 0.8 * sh, y=0.8 * sh)
+    p.turn("Head", x=-24 * k + 1.5 * sh, z=1.5 * sh)
+    for s in "lr":
+        leg(p, s, T_FEET[s][0], yaw=T_FEET[s][1])
+    drag(p, np.array([-0.16, 0.10, -0.03]) * k, euler(-14 * k, 0, -16 * k))
+    claw(p, CLAW[0] * (1 - k) + np.array([0.500, 1.000, 0.080 + 0.004 * sh]) * k, norm(np.array(CLAW[1]) * (1 - k) + np.array([0.60, -0.45, 0.55]) * k), norm(np.array(CLAW[2]) * (1 - k) + np.array([0.05, 0.55, 0.80]) * k), 36 - 16 * k + 3 * sh)
+
+
+def t_change(t, p):
+    """The moment itself: it doubles him up, wrenches him straight, and lets him down as something else."""
+    dbl = keys({0: 0, 0.22: 1, 0.52: 0.95, 0.72: 0, 1.7: 0})(t)
+    arch = keys({0: 0, 0.52: 0, 0.74: 1, 1.10: 0.92, 1.36: 0, 1.7: 0})(t)
+    h = keys({0: 0, 0.9: 0, 1.42: 1, 1.7: 1})(t)
+    sh = math.sin(t * 52) * keys({0: 0, 0.2: 0.7, 0.6: 0.6, 0.8: 1, 1.1: 1, 1.35: 0, 1.7: 0})(t)
+    hunch(p, h)
+    p.move("pelvis", (0, -0.17 * dbl - 0.02 * arch, -0.09 * dbl + 0.06 * arch))
+    p.turn("pelvis", x=20 * dbl - 10 * arch)
+    p.spread(SP, x=54 * dbl - 40 * arch + 1.4 * sh, y=8 * dbl + 1.6 * sh, z=6 * arch)
+    p.turn("neck_01", x=14 * dbl - 16 * arch)
+    p.turn("Head", x=22 * dbl - 30 * arch * (1 - h) + 2 * sh, z=2.5 * sh, y=-10 * arch)
+    e = h
+    for s in "lr":
+        a = FEET[s][0] * (1 - e) + T_FEET[s][0] * e
+        lift = 0.05 * math.sin(math.pi * e) if s == "l" else 0.0
+        leg(p, s, a + [0, lift + 0.035 * arch, 0], pitch=20 * arch, toe=-20 * arch, yaw=FEET[s][1] * (1 - e) + T_FEET[s][1] * e, knee=(0.35 if s == "l" else -0.35, 0.1, 1))
+    drag(p, np.array([0.03, 0.03, 0.10]) * dbl + np.array([-0.17, 0.12, -0.12]) * arch, euler(-8 * dbl - 22 * arch, 0, -14 * arch))
+    ch = p.at("spine_03")
+    clutch = ch + p.G[p.i("spine_03")] @ np.array([0.02, -0.12, 0.225])
+    out = ch + np.array([0.440, 0.020, -0.160])
+    base = CLAW[0]
+    q = base * (1 - max(dbl, arch)) + (clutch * dbl + out * arch) / max(dbl + arch, 1e-6) * max(dbl, arch)
+    f = norm(np.array(CLAW[1]) * (1 - max(dbl, arch)) + np.array([-0.95, 0.10, 0.10]) * dbl + np.array([0.65, 0.55, -0.20]) * arch)
+    pl = norm(np.array(CLAW[2]) * (1 - max(dbl, arch)) + np.array([0, -0.2, -1.0]) * dbl + np.array([0.05, 0.45, 0.90]) * arch)
+    claw(p, q, f, pl, 36 + 26 * dbl - 24 * arch + 4 * sh, pole=(1.0, -0.4, -0.5))
+
+
 def skeleton():
     return S.skeleton()
 
@@ -583,7 +748,9 @@ def clips(sk):
             Clip("Soldier_Call", sk, 2.4, call), Clip("Soldier_Reload", sk, 1.42, reload), Clip("Soldier_Death", sk, 1.9, death), Clip("Soldier_Blown", sk, 1.6, blown),
             Clip("Reaper_Idle", sk, 3.6, r_idle, loop=True), Clip("Reaper_Run", sk, 0.5667, r_run, loop=True), Clip("Reaper_Aim", sk, 3.0, r_aim, loop=True),
             Clip("Reaper_Cleave", sk, 0.95, r_cleave), Clip("Reaper_Hit", sk, 0.55, r_hit), Clip("Reaper_Throw", sk, 1.1, r_throw),
-            Clip("Civilian_Idle", sk, 4.2, c_idle, loop=True), Clip("Civilian_Run", sk, 0.5667, c_run, loop=True), Clip("Civilian_Cower", sk, 1.6, c_cower, loop=True), Clip("Civilian_Hit", sk, 0.55, c_hit)]
+            Clip("Civilian_Idle", sk, 4.2, c_idle, loop=True), Clip("Civilian_Run", sk, 0.5667, c_run, loop=True), Clip("Civilian_Cower", sk, 1.6, c_cower, loop=True), Clip("Civilian_Hit", sk, 0.55, c_hit), Clip("Reaper_Call", sk, 2.4, r_call),
+            Clip("Turned_Idle", sk, 4.4, t_idle, loop=True), Clip("Turned_Run", sk, 0.5667, t_run, loop=True), Clip("Turned_Attack", sk, 1.0, t_attack), Clip("Turned_Hit", sk, 0.55, t_hit),
+            Clip("Turned_Call", sk, 1.9, t_call), Clip("Turned_Change", sk, 1.7, t_change)]
 
 
 def parts():

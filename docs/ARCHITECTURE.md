@@ -688,21 +688,16 @@ in an online match plays the same thing.
   cut. Kills are read from the `died` event queued behind the shot. At game speeds above 1x the
   cinematic plays at `1 + 0.35 * (speed - 1)` (`EventPlayer.clock_speed`). Skipped when
   `EventPlayer.cinematics` is false (C key) or above 3x (autoplay).
-- **Unit models** (`view/unit_view.gd`, `view/skinned_body.gd`, `view/model_kit.gd`): every
-  unit is a skinned character (`assets/characters/*.glb`, built by
-  `tools/build_characters.py` from CC0 Quaternius base bodies plus our gear and growths).
-  Humanoids share one skeleton and play
-  clips from `anims_ual1/2.glb` (Universal Animation Library), advanced from `tick` so slow
-  motion slows them: idle / jog / crouch loops, hit, melee and spit one-shots, death seeked by
-  progress. Armed units carry the weapon on a "gun" bone that is posed procedurally (low ready
+- **Unit models** (`view/unit_view.gd`, `view/skinned_body.gd`, `view/model_kit.gd`): every unit is a skinned
+  character. Soldiers and armed people share one skeleton and play clips from `anims_soldier.glb`, advanced from
+  `tick` so slow motion slows them: idle / run / crouch loops, one-shots, death from its start.
+  Armed units carry the weapon on a "gun" bone that is posed procedurally (low ready
   to shouldered, recoil, chest bladed when aiming) and both arms are bent onto its grips by
-  two-bone IK. Turned soldiers switch to the infected clips. Units that never move
+  two-bone IK. A soldier who is lost convulses (`turn_into`) and moves with the `Turned_*` clips from then on. Units that never move
   (`UnitView.rooted`: nests, roots, valves, the Bore Engine, the Source) never turn either. Per-kind body size is
-  `ModelKit.SIZE`. `view/character.gdshader` adds grime, camo, rim light, spreading infection
-  veins and hit flash (skinned meshes read rest positions from vertex colours so the noise
-  stays put); growth meshes `grow1..3_*` appear per infection tier.
+  `ModelKit.SIZE`. Growth meshes `grow1..3_*` appear per infection tier.
   Calls: `set_moving`, `set_aim`, `recoil`, `hit_react`, `set_lunge`, `muzzle_world`, `chest_world`, `strike`,
-  `throw`, `reload`.
+  `throw`, `reload`, `turn_into`.
 - **Sculpted characters** (`assets/characters/sculpt`, built by `tools/sculpt`, see its README):
   every soldier class, civilians, every infected, the looters, Colony Security, the Halden-Voss contractors, the Choir, the Fallen, the Sharpshooter, every boss, the nests and roots and valves they grow or depend on, all guns and the soldiers' clips are our own models with
   baked textures, drawn by `view/sculpt.gdshader`. Creatures have their own skeletons and

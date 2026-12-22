@@ -1,6 +1,5 @@
 // Shader for the sculpted characters (tools/sculpt): baked albedo, normal, occlusion /
-// roughness / metal and glow maps, plus the states the unit view drives. Uniform names match
-// character.gdshader, so UnitView treats both alike.
+// roughness / metal and glow maps, plus the states the unit view drives.
 //   albedo      a tint over the whole body (white = as painted; variants and the Turned darken it)
 //   team_color  repaints the texels whose albedo alpha marks them as the player's colour
 //   glow map    r = the player's light, g = the Bloom (teal), b = lamps and heat (amber)

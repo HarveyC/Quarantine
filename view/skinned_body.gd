@@ -9,8 +9,6 @@ extends RefCounted
 ## both arms are bent by two-bone IK so the hands keep the grips the clips were made with.
 
 const LIBS: Array[PackedScene] = [
-	preload("res://assets/characters/anims_ual1.glb"),
-	preload("res://assets/characters/anims_ual2.glb"),
 	preload("res://assets/characters/sculpt/anims_soldier.glb"),
 ]
 ## Clips per pose (the importer drops the "_Loop" suffix and sets those clips looping).
@@ -22,23 +20,22 @@ const SOLDIER := {
 ## Bodies with nothing in their hands: civilians and (with MELEE on top) the melee classes.
 const UNARMED := {
 	"idle": "Civilian_Idle", "walk": "Civilian_Run", "aim": "Civilian_Idle", "crouch": "Civilian_Cower",
-	"hit": "Civilian_Hit", "death": "Soldier_Death", "blown": "Soldier_Blown", "melee": "Punch_Cross", "throw": "OverhandThrow",
-	"call": "Idle_Rail_Call",
+	"hit": "Civilian_Hit", "death": "Soldier_Death", "blown": "Soldier_Blown",
 }
+## A Turned soldier: the weapon hangs from one hand and the other does the work.
 const FERAL := {
-	"idle": "Zombie_Idle", "walk": "Zombie_Walk_Fwd", "aim": "Zombie_Idle", "crouch": "Crouch_Idle",
-	"shoot": "Spell_Simple_Shoot", "hit": "Hit_Chest", "death": "Death01", "blown": "Hit_Knockback",
-	"melee": "Zombie_Scratch", "throw": "OverhandThrow", "call": "Consume",
+	"idle": "Turned_Idle", "walk": "Turned_Run", "aim": "Turned_Idle", "crouch": "Turned_Idle",
+	"shoot": "Turned_Attack", "hit": "Turned_Hit", "death": "Soldier_Death", "blown": "Soldier_Blown",
+	"melee": "Turned_Attack", "call": "Turned_Call", "change": "Turned_Change",
 }
 ## Melee classes (view/melee_kit.gd) hold no rifle: the clips pose the arms, with a
 ## one-handed pistol stance to shoot and a strike for melee.
 const MELEE := {
-	"reaper": {"idle": "Reaper_Idle", "walk": "Reaper_Run", "crouch": "Reaper_Idle", "hit": "Reaper_Hit", "aim": "Reaper_Aim", "melee": "Reaper_Cleave", "throw": "Reaper_Throw"},
+	"reaper": {"idle": "Reaper_Idle", "walk": "Reaper_Run", "crouch": "Reaper_Idle", "hit": "Reaper_Hit", "aim": "Reaper_Aim", "melee": "Reaper_Cleave", "throw": "Reaper_Throw", "call": "Reaper_Call"},
 }
 ## Single-pose clips used as base loops (they would otherwise stop after one play).
 const LOOPED := ["Soldier_Idle", "Soldier_Run", "Soldier_Aim", "Soldier_Crouch",
-	"Reaper_Idle", "Reaper_Run", "Reaper_Aim", "Civilian_Idle", "Civilian_Run", "Civilian_Cower"]
-const HELD := ["Pistol_Aim_Neutral", "Pistol_Idle", "Idle_Shield"]
+	"Reaper_Idle", "Reaper_Run", "Reaper_Aim", "Civilian_Idle", "Civilian_Run", "Civilian_Cower", "Turned_Idle", "Turned_Run"]
 const FADE := 0.18
 ## Weapon grip in character space (+Z forward, right hand at -X) when aimed: a long gun with its stock
 ## in the shoulder, a pistol out at arm's length.
@@ -55,7 +52,7 @@ static var TURN := _hand_turns()
 const HAND_OFF := {"Soldier_Throw": "r", "Soldier_Call": "l", "Soldier_Reload": "l"}
 ## When the blow of a melee clip lands, seconds in (the caller plays it so that meets the hit).
 const STRIKE_AT := {"Soldier_Butt": 0.35, "Runner_Attack": 0.36, "TheSource_Attack": 0.46, "BoreEngine_Attack": 0.42, "SourceRoot_Attack": 0.42, "Leaper_Attack": 0.36, "Brute_Attack": 0.42, "Bloater_Attack": 0.32, "Lurker_Attack": 0.36, "Burrower_Attack": 0.42, "Broodling_Attack": 0.26, "BroodMother_Attack": 0.48, "Broker_Attack": 0.44, "ColonelHale_Attack": 0.46, "Hooker_Attack": 0.38, "Stalker_Attack": 0.35, "Sapper_Attack": 0.34,
-	"Carapace_Attack": 0.42, "Drifter_Attack": 0.34, "Cutter_Attack": 0.34, "Fence_Attack": 0.34, "Packrat_Attack": 0.44, "Shieldman_Attack": 0.36, "Emplacement_Attack": 0.06, "Netter_Attack": 0.38, "Collector_Attack": 0.36, "Sterilizer_Attack": 0.06, "Hound_Attack": 0.34, "Loader_Attack": 0.46, "Tender_Attack": 0.36, "ArcWelder_Attack": 0.34, "Breaker_Attack": 0.5, "Reaper_Cleave": 0.34, "Punch_Cross": 0.3, "Shield_OneShot": 0.3, "Zombie_Scratch": 0.5}
+	"Carapace_Attack": 0.42, "Drifter_Attack": 0.34, "Cutter_Attack": 0.34, "Fence_Attack": 0.34, "Packrat_Attack": 0.44, "Shieldman_Attack": 0.36, "Emplacement_Attack": 0.06, "Netter_Attack": 0.38, "Collector_Attack": 0.36, "Sterilizer_Attack": 0.06, "Hound_Attack": 0.34, "Loader_Attack": 0.46, "Tender_Attack": 0.36, "ArcWelder_Attack": 0.34, "Breaker_Attack": 0.5, "Reaper_Cleave": 0.34, "Turned_Attack": 0.36}
 const RELEASE_AT := {"Soldier_Throw": 0.55, "Reaper_Throw": 0.55, "Breaker_Debris": 0.75, "Sapper_Throw": 0.5, "Torchman_Throw": 0.55, "Grenadier_Throw": 0.5, "BroodMother_Throw": 0.34, "Broker_Throw": 0.62, "ColonelHale_Throw": 0.78}
 ## Seconds into each jump or stomp when the foot is back on the ground.
 const DOWN_AT := {"Leaper_Jump": 0.6, "BroodMother_Jump": 0.6, "ColonelHale_Stomp": 0.5, "TheSource_Stomp": 0.55}
@@ -149,11 +146,8 @@ func set_feral(on: bool) -> void:
 ## Pose -> clip for a creature's own clips ("..._Idle", "..._Walk", "..._Attack", ...).
 static func creature_clips(ap: AnimationPlayer) -> Dictionary:
 	var out := {}
-	# the part of the clip name after the rig prefix ("SpiderArmature|Spider_Walk" -> "walk")
-	var by := {"idle": ["idle", "aim", "crouch"], "walk": ["walk"], "run": ["walk"], "gallop": ["walk"],
-		"debris": ["throw"], "throw": ["throw"], "attack": ["melee", "shoot"], "death": ["death"], "jump": ["leap"], "stomp": ["stomp"], "cast": ["call"],
-		"idle_hitreact_left": ["hit"], "hitreact": ["hit"],
-		"walk_f": ["walk"], "run_f": ["walk"], "atk_01": ["melee", "shoot"], "defence": ["hit"], "rise1": ["leap"]}
+	var by := {"idle": ["idle", "aim", "crouch"], "run": ["walk"], "debris": ["throw"], "throw": ["throw"], "attack": ["melee", "shoot"],
+		"hitreact": ["hit"], "death": ["death"], "jump": ["leap"], "stomp": ["stomp"], "cast": ["call"]}
 	for nm in ap.get_animation_list():
 		var key := String(nm).get_slice("|", String(nm).get_slice_count("|") - 1).to_lower()
 		for suffix in by:
@@ -203,7 +197,7 @@ static func library() -> AnimationLibrary:
 					a.remove_track(t)
 				elif a.track_get_type(t) == Animation.TYPE_POSITION_3D and bone not in ["root", "pelvis", "gun"]:
 					a.remove_track(t)
-			if nm in HELD or nm in LOOPED:
+			if nm in LOOPED:
 				a.loop_mode = Animation.LOOP_LINEAR
 			_library.add_animation(nm, a)
 		root.free()
@@ -266,8 +260,7 @@ func throw() -> float:
 
 
 ## Seconds into each death clip when the body hits the floor; clips not listed land just past half way.
-const LAND_AT := {"Death01": 0.95, "Hit_Knockback": 0.3, "SpiderArmature|Spider_Death": 0.5,
-	"Soldier_Death": 0.8, "Soldier_Blown": 0.42, "Runner_Death": 0.72, "Breaker_Death": 1.75,
+const LAND_AT := {"Soldier_Death": 0.8, "Soldier_Blown": 0.42, "Runner_Death": 0.72, "Breaker_Death": 1.75,
 	"Spitter_Death": 0.72, "Leaper_Death": 0.52, "Shrieker_Death": 0.72, "Brute_Death": 0.92, "Bloater_Death": 0.62,
 	"Lurker_Death": 0.48, "Burrower_Death": 0.8, "Broodling_Death": 0.36, "BroodMother_Death": 0.88, "Broker_Death": 0.8, "ColonelHale_Death": 1.42, "ChoirProphet_Death": 1.0, "Hooker_Death": 0.72, "Stalker_Death": 0.74, "Weaver_Death": 0.72,
 	"Sapper_Death": 0.72, "Carapace_Death": 0.84, "Hush_Death": 0.72, "Drifter_Death": 0.6,

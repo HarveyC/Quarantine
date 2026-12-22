@@ -28,6 +28,9 @@ const SHOTS := {
 	"pockets": {"eye": Vector3(0, 1.5, 3.6), "at": Vector3(0, 1.2, 0), "cast": [["trooper", -1.25, 0.0, 15, "idle", 0.4, {"pockets": ["frag_grenade", "medkit"]}], ["breacher", -0.4, 0.0, 10, "idle", 1.0, {"player": 2, "pockets": ["demo_charge", "flashbang"]}], ["vector", 0.4, 0.0, 0, "idle", 1.0, {"gear": {"body": "exo_frame"}, "pockets": ["recon_drone", "smoke_grenade", "breather_mask"]}], ["reaper", 1.2, 0.0, -10, "idle", 1.0, {"player": 1, "gear": {"body": "kevlar_vest"}, "pockets": ["triage_dose", "antiviral_dose"]}]]},
 	"worn_act": {"eye": Vector3(0, 1.8, 6.4), "at": Vector3(0, 0.95, 0), "cast": [["trooper", -2.7, 0.0, 60, "run", 0.5, {"gear": {"body": "plated_rig", "utility": "rig_incinerate", "melee": "reaper_blade"}, "pockets": ["frag_grenade", "medkit"], "grafts": ["servo_arm", "hydraulic_legs"]}], ["medic", -1.5, 0.0, 40, "crouch", 0.6, {"player": 1, "gear": {"body": "flame_coat", "utility": "sig_flashover", "offhand": "riot_shield"}, "pockets": ["medkit", "stim"]}], ["breacher", -0.4, 0.0, 60, "aim", 1.0, {"player": 2, "gear": {"body": "ballistic_plate", "utility": "sig_bring_down"}, "pockets": ["flashbang", "demo_charge"]}],
 		["hazmat", 0.7, 0.0, 50, "run", 0.3, {"player": 3, "gear": {"body": "plated_ribs", "utility": "rig_stim"}, "grafts": ["bloom_limb", "runner_legs"]}], ["vector", 1.9, 0.0, 30, "throw", 0.5, {"gear": {"body": "ember_plating", "utility": "adrenal_pump"}, "pockets": ["smoke_grenade"]}], ["reaper", 3.0, 0.0, 40, "melee", 0.36, {"player": 1, "gear": {"body": "plated_rig", "utility": "rig_stim"}, "pockets": ["flashbang", "stim"]}]]},
+	"lost": {"eye": Vector3(0, 1.8, 6.4), "at": Vector3(0, 0.95, 0), "cast": [["trooper", -2.7, 0.0, 30, "idle", 1.0, {"turned": true}], ["medic", -1.6, 0.0, 20, "run", 0.5, {"player": 1, "turned": true}], ["breacher", -0.4, 0.0, 40, "melee", 0.3, {"player": 2, "turned": true}],
+		["hazmat", 0.7, 0.0, 40, "melee", 0.42, {"player": 3, "turned": true}], ["vector", 1.8, 0.0, -10, "cast", 0.7, {"turned": true}], ["reaper", 2.9, 0.0, -20, "idle", 1.0, {"player": 1, "turned": true}]]},
+	"change": {"eye": Vector3(0, 1.8, 6.4), "at": Vector3(0, 0.95, 0), "cast": [["trooper", -2.75, 0.0, 35, "change", 0.12], ["trooper", -1.65, 0.0, 35, "change", 0.35], ["trooper", -0.55, 0.0, 35, "change", 0.62], ["trooper", 0.55, 0.0, 35, "change", 0.9], ["trooper", 1.65, 0.0, 35, "change", 1.2], ["trooper", 2.75, 0.0, 35, "change", 1.6]]},
 	"mutated": {"eye": Vector3(0, 1.8, 6.4), "at": Vector3(0, 0.95, 0), "cast": [["trooper", -2.7, 0.0, 25, "idle", 0.4, {"infection": 95, "mutations": ["barbed_hide", "second_heart", "patient_zero"]}], ["medic", -1.6, 0.0, 15, "idle", 1.4, {"player": 1, "infection": 95, "mutations": ["adrenal_surge", "chitin_plates", "bloom"]}], ["breacher", -0.5, 0.0, 20, "idle", 1.0, {"player": 2, "infection": 95, "mutations": ["spore_sense", "leech_bite", "rampage"], "grafts": ["runner_legs"]}],
 		["hazmat", 0.6, 0.0, 5, "idle", 0.2, {"player": 3, "infection": 95, "mutations": ["bone_magazine", "kindled_spores", "flies"]}], ["vector", 1.7, 0.0, 10, "aim", 1.0, {"infection": 95, "mutations": ["hollow_bones", "acid_spit", "regenerator"], "grafts": ["servo_arm", "hydraulic_legs"]}], ["reaper", 2.8, 0.0, -20, "idle", 1.0, {"player": 1, "infection": 95, "mutations": ["hollow_voice"], "grafts": ["bloom_limb"]}]]},
 	"squad_act": {"eye": Vector3(0, 1.8, 6.8), "at": Vector3(0, 0.95, 0), "cast": [["medic", -2.9, 0.0, 60, "run", 0.5, {"player": 1}], ["breacher", -1.6, 0.0, 60, "aim", 1.0, {"player": 2}], ["reaper", -0.3, 0.0, 60, "aim", 1.0], ["reaper", 1.0, 0.0, 70, "melee", 0.36, {"player": 3}], ["civilian", 2.3, 0.0, -20, "crouch", 0.6], ["civilian", 3.2, 0.0, -30, "idle", 0.6]]},
@@ -109,6 +112,11 @@ const FILMS := {
 		"cues": [[0.5, "h", "cast"], [1.0, "n", "cast"], [2.2, "e", "hit"], [2.6, "e", "death"], [2.9, "n", "death"], [3.0, "h", "death"]]},
 	"brood": {"secs": 6.4, "fov": 42, "eye": Vector3(0.4, 2.4, 9.4), "at": Vector3(0.2, 1.2, 0), "cast": {"m": ["brood_mother", -5.4, -0.4, 90]},
 		"cues": [[0.0, "m", "go", -1.0], [1.0, "m", "turn", 40], [1.2, "m", "cast"], [2.8, "m", "throw"], [3.7, "m", "melee"], [4.5, "m", "death"]]},
+	"lost": {"secs": 7.0, "fov": 32, "eye": Vector3(0.0, 1.8, 7.0), "at": Vector3(0.0, 1.0, 0), "cast": {
+		"t": ["trooper", -5.2, 0.9, 90, "idle", 0.0, {"gear": {"body": "plated_rig", "utility": "flare_launcher", "melee": "reaper_blade"}, "pockets": ["frag_grenade", "medkit"]}],
+		"b": ["breacher", -6.6, -1.0, 90, "idle", 0.0, {"player": 2, "gear": {"body": "flame_coat", "head": "headhunter", "utility": "rig_breach"}, "pockets": ["demo_charge", "flashbang"]}],
+		"m": ["medic", -4.0, -0.3, 90, "idle", 0.0, {"player": 1, "infection": 96, "gear": {"utility": "sentry_turret"}, "mutations": ["adrenal_surge", "chitin_plates"]}]},
+		"cues": [[0.0, "t", "go", -0.9], [0.0, "b", "go", -2.0], [0.0, "m", "go", 1.2], [1.25, "t", "aim"], [1.5, "t", "shot"], [1.62, "t", "shot"], [1.74, "t", "shot"], [1.5, "m", "turn", 20], [2.1, "t", "lower"], [2.2, "m", "change"], [2.7, "t", "turn", 120], [2.8, "b", "turn", 80], [4.0, "m", "turn", -60], [4.0, "b", "aim"], [4.2, "m", "go", 0.2], [4.9, "m", "melee"], [5.25, "t", "hit"], [5.6, "b", "shot"], [5.72, "b", "shot"], [5.75, "m", "death"]]},
 	"turned": {"secs": 5.0, "fov": 31, "eye": Vector3(0.2, 1.8, 6.6), "at": Vector3(0.0, 1.0, 0), "cast": {"f": ["fallen", -4.4, 0.7, 90], "s": ["sharpshooter", -6.0, -0.5, 90]},
 		"cues": [[0.0, "f", "go", 1.0], [0.0, "s", "go", -1.0], [1.1, "f", "aim"], [1.2, "s", "turn", 50], [1.4, "s", "aim"], [1.6, "f", "shot"], [1.72, "f", "shot"], [1.84, "f", "shot"], [2.3, "s", "shot"], [2.7, "f", "melee"], [3.4, "f", "death"], [3.7, "s", "death"]]},
 	"crew": {"secs": 5.0, "fov": 33, "eye": Vector3(0.4, 2.1, 8.4), "at": Vector3(0.2, 1.25, 0), "cast": {"p": ["sapper", -4.4, 1.2, 90], "c": ["carapace", -5.0, -0.2, 90], "u": ["hush", -6.6, 0.3, 90], "d": ["drifter", -2.8, -1.4, 90]},
@@ -221,6 +229,8 @@ func _unit(v: MissionView, e: Array, at: Vector3) -> UnitView:
 	uv.set_overlays_visible(false)
 	uv.position = at + Vector3(e[1], 0, e[2])
 	uv.set_yaw(deg_to_rad(float(e[3])))
+	if o.get("turned", false):
+		uv.set_turned()
 	_act(uv, str(e[4]), float(e[5]))
 	return uv
 
@@ -238,6 +248,7 @@ func _act(uv: UnitView, act: String, t: float) -> void:
 		for i in 10:
 			uv.tick(1.0 / 30.0)
 	match act:
+		"change": uv.turn_into()
 		"melee": uv.strike(0.5 if uv.kind == "breaker" else 0.35)
 		"hit": uv.hit_react(uv.position + fwd * 2.0, 1.0)
 		"cast": uv.cast()
@@ -291,8 +302,9 @@ func _film(v: MissionView, d: Dictionary) -> void:
 	v.camera_rig.cine_progress(1.0)
 	var cast := {}
 	var goal := {}
+	var change := {}   # who -> seconds since they were lost
 	for who in d.cast:
-		cast[who] = _unit(v, d.cast[who] + ["idle", 0.5], at)
+		cast[who] = _unit(v, d.cast[who] if d.cast[who].size() > 4 else d.cast[who] + ["idle", 0.5], at)
 	var cues: Array = d.cues.duplicate()
 	var dt := 1.0 / 24.0
 	var from := int(_opt.get("from", "0"))
@@ -313,6 +325,9 @@ func _film(v: MissionView, d: Dictionary) -> void:
 				"stomp": uv.stomp()
 				"reload": uv.reload()
 				"hit": uv.hit_react(uv.position + uv.facing() * 2.0, 1.0)
+				"change":
+					uv.turn_into()
+					change[c[1]] = 0.0
 				_: _act(uv, c[2], 0.0)
 		for who in cast:
 			var uv: UnitView = cast[who]
@@ -321,6 +336,9 @@ func _film(v: MissionView, d: Dictionary) -> void:
 				if is_equal_approx(uv.position.x, goal[who]):
 					goal.erase(who)
 					uv.set_moving(false)
+			if change.get(who, 9.0) < 1.7:
+				change[who] += dt
+				uv.pulse_infection(clampf((change[who] / 1.7 - 0.3) / 0.45, 0.0, 1.0))
 			uv.tick(dt)
 		RenderingServer.render_loop_enabled = f >= from - 2
 		await process_frame
