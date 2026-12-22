@@ -58,7 +58,7 @@ const CHARACTERS := {
 	"colonel_hale": preload("res://assets/characters/colonel_hale.glb"),
 	"lurker": preload("res://assets/characters/sculpt/lurker.glb"),
 	"burrower": preload("res://assets/characters/sculpt/burrower.glb"),
-	"hound": preload("res://assets/characters/hound.glb"),
+	"hound": preload("res://assets/characters/sculpt/hound.glb"),
 	"hooker": preload("res://assets/characters/sculpt/hooker.glb"),
 	"stalker": preload("res://assets/characters/sculpt/stalker.glb"),
 	"cutter": preload("res://assets/characters/sculpt/cutter.glb"),
@@ -72,7 +72,11 @@ const CHARACTERS := {
 	"carapace": preload("res://assets/characters/sculpt/carapace.glb"),
 	"weaver": preload("res://assets/characters/sculpt/weaver.glb"),
 	"drifter": preload("res://assets/characters/sculpt/drifter.glb"),
-	"loader": preload("res://assets/characters/loader.glb"),
+	"loader": preload("res://assets/characters/sculpt/loader.glb"),
+	"tender": preload("res://assets/characters/sculpt/tender.glb"),
+	"arc_welder": preload("res://assets/characters/sculpt/arc_welder.glb"),
+	"relay": preload("res://assets/characters/sculpt/relay.glb"),
+	"carrier": preload("res://assets/characters/sculpt/carrier.glb"),
 	"netter": preload("res://assets/characters/sculpt/netter.glb"),
 	"handler": preload("res://assets/characters/sculpt/handler.glb"),
 	"sterilizer": preload("res://assets/characters/sculpt/sterilizer.glb"),
@@ -84,13 +88,12 @@ const CHARACTERS := {
 ## Body size per kind (the characters share one skeleton; bosses and brutes read bigger).
 const SIZE := {
 	"hulk": 1.32, "wailer": 1.1, "brood_mother": 1.85,
-	"colonel_hale": 1.05, "lantern_echoes": 1.2, "loader": 0.8,
+	"colonel_hale": 1.05, "lantern_echoes": 1.2,
 }
-## Bone shots aim at on creature rigs that have no "spine_03" or "Thorax"; "" means the middle of the
-## mesh (rigs whose bones carry scale-compensation, like the Loader's).
-const AIM_BONE := {"loader": "", "hound": "Torso2"}
+## Bone shots aim at when it isn't "spine_03" or "Thorax" (the Relay's is out of reach at the top of its mast).
+const AIM_BONE := {"relay": "spine_02"}
 ## Creature rigs with no death clip: they topple over (see UnitView._death_topple).
-const NO_DEATH_CLIP := ["loader"]
+const NO_DEATH_CLIP: Array[String] = []
 const BODY_TEX := {
 	"male": [preload("res://assets/characters/textures/male_albedo.jpg"), preload("res://assets/characters/textures/male_normal.png")],
 	"female": [preload("res://assets/characters/textures/female_albedo.jpg"), preload("res://assets/characters/textures/female_normal.png")],
@@ -176,10 +179,10 @@ static func _sculpted(role: String, player: int, is_soldier: bool) -> ShaderMate
 
 
 ## How strongly the infection's veins show on a material (0 = never). A sculpted creature has its
-## Bloom painted in and needs few more; guns and machines have none.
+## Bloom painted in and needs few more; guns, machines and people who are not infected have none.
 static func vein_share(role: String, is_soldier: bool) -> float:
 	if role.begins_with("sculpt_"):
-		return 0.0 if role in ["sculpt_guns", "sculpt_breaker"] else (1.0 if is_soldier else 0.5)
+		return 0.0 if role == "sculpt_guns" or not UnitData.ENEMIES.get(role.trim_prefix("sculpt_"), {}).get("infects", true) else (1.0 if is_soldier else 0.5)
 	if not role in VEINABLE:
 		return 0.0
 	# bare infected skin carries fewer veins than the cloth so they don't read as camo
@@ -242,12 +245,6 @@ static func _skinned(m: ShaderMaterial, role: String, mesh_name: String, is_sold
 	if role == "cloth_team" and is_soldier:
 		m.set_shader_parameter("camo", 0.8)
 	if role != "body":
-		return
-	if mesh_name.begins_with("tex_"):   # a body with its own albedo texture (Sketchfab models)
-		m.set_shader_parameter("textured", true)
-		m.set_shader_parameter("albedo_tex", load("res://assets/characters/textures/%s_albedo.jpg" % mesh_name.trim_prefix("tex_")))
-		m.set_shader_parameter("skin_tint", Color(1, 1, 1))
-		m.set_shader_parameter("skin_all", 1.0)
 		return
 	var tex: Array = BODY_TEX.female if mesh_name.contains("Female") else BODY_TEX.male
 	m.set_shader_parameter("textured", true)

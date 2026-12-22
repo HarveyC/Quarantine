@@ -12,7 +12,7 @@ const FactionBeats := preload("res://view/faction_beats.gd")
 ## model (ModelKit.CHARACTERS sizes the rest). Bosses and elites read bigger.
 const SCALE := {
 	"hive_node": [1.3, 0.7], "egg_sac": [0.9, 0.55], "spore_nest": [1.1, 0.6],
-	"source_root": [1.2, 0.9], "relay": [0.7, 1.9], "carrier": [1.4, 0.95], "the_source": [2.6, 2.2], "bore_engine": [0.7, 0.8], "coolant_valve": [1.0, 1.0],
+	"source_root": [1.2, 0.9], "the_source": [2.6, 2.2], "bore_engine": [0.7, 0.8], "coolant_valve": [1.0, 1.0],
 }
 const ELITE_SCALE := 1.2
 
@@ -61,6 +61,10 @@ static func beat(ep: Node, ev: Dictionary) -> Dictionary:
 					fx.burst(uv.position + Vector3(0, 0.2, 0), Vector3.UP, Palette.AMBER, 10, 2.5, true, 0.03)
 					fx.floating_text(head.call(uv), "DEPLOYED", Palette.DANGER, 40)
 				ep._focus(uv)
+			if not infected:
+				var bay: Node3D = view.view_for(int(ev.get("from", -1)))
+				if bay != null:
+					bay.cast()
 			ep._sfx("sting_enemy" if infected else "gadget_deploy", -8.0 if infected else -4.0)
 			return {"dur": 0.45}
 		"telegraph":

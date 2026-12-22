@@ -195,8 +195,6 @@ func _build_model() -> void:
 	if ModelKit.is_skinned(_model):
 		_skin = SkinnedBody.new()
 		_skin.setup(_model, not soldier_body)
-		if ModelKit.AIM_BONE.get(kind, "x") == "":
-			_aim_local = ModelKit.bounds(_model, _rig).get_center()
 		_skin.speed = {"brood_mother": 0.7}.get(kind, 1.0)
 	else:
 		_prop = ModelKit.find(_model, "body")
@@ -242,6 +240,11 @@ func _build_lights() -> void:
 			key.light_color = Color("ffe6c4")
 			key.omni_range = 4.2
 			key.position = Vector3(1.0, 3.6, 1.6)
+		elif UnitData.ENEMIES.get(kind, {}).get("machine", false):
+			_glow.light_color = Color("ffb45a")
+			if _skin != null:
+				_glow.position = _skin.bone_pose("Head").origin * MODEL_SCALE + Vector3(0, 0.1, 0.5)
+			key.light_color = Color("ffe6c4")
 		_set_veins(0.62)
 
 
@@ -618,8 +621,6 @@ func muzzle_world() -> Vector3:
 ## skinned body (or a crawler's thorax), else the middle of the model itself, so a low egg
 ## sac or spore nest is shot down at and the floating Drifter up at. Never a fixed height.
 func aim_point() -> Vector3:
-	if ModelKit.AIM_BONE.get(kind, "x") == "":
-		return _to_world(_rig, _aim_local)
 	var p: Variant = _bone_world([ModelKit.AIM_BONE.get(kind, "spine_03"), "spine_03", "Thorax"])
 	if p != null:
 		return p

@@ -11,21 +11,15 @@ extends RefCounted
 const GunModels := preload("res://view/gun_models.gd")
 
 const BODY := {"broker": "deserter",
-	"relay": "wailer",
-	"tender": "wailer", "carrier": "hulk", "arc_welder": "husk", "choir_prophet": "wailer",
+	"choir_prophet": "wailer",
 	"director": "colonel_hale"}
 const SIZE := {"broker": 1.35,
-	"relay": 0.7, "choir_prophet": 1.45,
-	"tender": 0.9, "carrier": 1.0, "arc_welder": 0.9}
+	"choir_prophet": 1.45}
 ## Parts a boss drops at a phase change (UnitView.shed_part; the Breaker's are meshes of its own model): kind -> {phase: [prop names]}.
 const SHED := {"breaker": {2: ["plate_front"], 3: ["skirts"]}}
 ## Role tints: kind -> {role: lighten (+) or darken (-) amount}.
 const TINT := {
 	"broker": {"body": 0.2, "rags": 0.25},
-	"relay": {"body": -0.3, "skin": -0.3, "flesh": -0.3},
-	"tender": {"body": -0.3, "skin": -0.3, "flesh": -0.3},
-	"carrier": {"body": -0.35, "skin": -0.35, "flesh": -0.35},
-	"arc_welder": {"body": -0.3, "skin": -0.3, "flesh": -0.3},
 	"choir_prophet": {"body": 0.4, "skin": 0.35, "flesh": 0.3, "rags": 0.5},
 	"director": {"body": 0.3, "cloth_team": 0.45, "armor_team": 0.35, "cloak_team": 0.5},
 }
@@ -52,12 +46,6 @@ static func dress(model: Node3D, kind: String) -> void:
 	match kind:
 		"broker":
 			_attach(sk, "spine_03", "haul_pack", _haul_pack())
-		"tender":
-			_attach(sk, "spine_03", "tool_arms", _tool_arms())
-		"carrier":
-			_attach(sk, "spine_03", "drone_bay", _bay())
-		"arc_welder":
-			_attach(sk, "spine_03", "welding_rig", _welder())
 		"director":
 			_attach(sk, "spine_03", "long_coat", _coat())
 			_attach(sk, "Head", "headset", _headset())
@@ -125,48 +113,6 @@ static func _strands() -> Mesh:
 		p.append(["glow", "tube", Vector3(s, 0.1, 0.0), Vector3(s * 3.0, 0.4 + i * 0.05, 0.04 - i * 0.03), 0.006])
 	p.append(["glow", "ball", Vector3(0.0, 0.1, 0.0), 0.022])
 	return GunModels.build_mesh(p, {}, {})
-
-
-# --- 2026-10-28 faction packs: Scavengers, Security, Automata -------------------------------------
-
-## Tender: a pair of servo arms folded over the shoulders, tipped with work lamps.
-static func _tool_arms() -> Mesh:
-	var p := []
-	for sx in [-1.0, 1.0]:
-		p.append(["servo", "tube", Vector3(sx * 0.2, 0.2, -0.1), Vector3(sx * 0.34, 0.5, -0.1), 0.03])
-		p.append(["servo", "tube", Vector3(sx * 0.34, 0.5, -0.1), Vector3(sx * 0.2, 0.7, 0.1), 0.024])
-		p.append(["lamp", "ball", Vector3(sx * 0.2, 0.72, 0.12), 0.04])
-	p.append(["servo", "box", Vector3(0.0, 0.1, -0.2), Vector3(0.4, 0.4, 0.14)])
-	p.append(["amber", "box", Vector3(0.0, 0.1, -0.275), Vector3(0.28, 0.03, 0.01)])
-	return GunModels.build_mesh(p, {}, {"servo": Color("55575a"), "lamp": [Color(0.5, 0.35, 0.1), Color(1.0, 0.7, 0.2)]})
-
-
-## Carrier: a drone bay strapped on a hauler: a box with a hatch, drones in racks, and a beacon.
-static func _bay() -> Mesh:
-	var p := [
-		["hull", "box", Vector3(0.0, 0.3, -0.05), Vector3(0.9, 0.6, 0.7)],
-		["hatch", "box", Vector3(0.0, 0.3, 0.31), Vector3(0.6, 0.4, 0.03)],
-		["amber", "box", Vector3(0.0, 0.3, 0.33), Vector3(0.5, 0.03, 0.01)],
-		["amber", "box", Vector3(0.0, 0.5, 0.33), Vector3(0.5, 0.03, 0.01)],
-		["hull", "tube", Vector3(0.3, 0.6, -0.05), Vector3(0.3, 1.0, -0.05), 0.02],
-		["lamp", "ball", Vector3(0.3, 1.02, -0.05), 0.05],
-	]
-	for sx in [-0.28, 0.0, 0.28]:
-		p.append(["hatch", "box", Vector3(sx, 0.62, -0.05), Vector3(0.2, 0.06, 0.3)])
-	return GunModels.build_mesh(p, {}, {"hull": Color("4a4d4a"), "hatch": Color("2c2e2d"), "lamp": [Color(0.5, 0.35, 0.1), Color(1.0, 0.7, 0.2)]})
-
-
-## Arc-welder: a gas bottle on the back and two arc rods held out front, tipped with blue-white light.
-static func _welder() -> Mesh:
-	var p := [
-		["bottle", "tube", Vector3(0.0, -0.15, -0.22), Vector3(0.0, 0.35, -0.22), 0.09],
-		["steel", "box", Vector3(0.0, 0.38, -0.22), Vector3(0.1, 0.08, 0.1)],
-		["steel", "tube", Vector3(0.0, 0.38, -0.2), Vector3(0.3, 0.2, 0.1), 0.012],
-	]
-	for sx in [-1.0, 1.0]:
-		p.append(["steel", "tube", Vector3(sx * 0.12, 0.05, 0.1), Vector3(sx * 0.14, 0.05, 0.5), 0.016])
-		p.append(["arc", "ball", Vector3(sx * 0.14, 0.05, 0.53), 0.04])
-	return GunModels.build_mesh(p, {}, {"bottle": Color("5a6a7a"), "steel": Color("303234"), "arc": [Color(0.5, 0.6, 0.8), Color(0.7, 0.88, 1.0)]})
 
 
 static func _coat() -> Mesh:
