@@ -42,12 +42,16 @@ static func odds(s: GameState, a: Unit, t: Unit, reaction: bool, cover: int, bre
 
 # --- After a shot (GearFx.after_shot) -------------------------------------------------------
 
-static func after_shot(s: GameState, u: Unit, t: Unit, hit: bool, reaction: bool, dmg: int) -> void:
+## Painter: the first shot each turn, hit or miss, is the one that Marks.
+static func paint(s: GameState, u: Unit, t: Unit, hit: bool) -> void:
 	if _has(u, "laser_sight") and int(u.status.get("painter_turn", -1)) != s.turn:
 		u.status["painter_turn"] = s.turn
 		if hit and t.is_alive():
 			GearFx._mark(s, t, GearFx.MARK_PHASES, u)
 			_gear(s, u, "laser_sight", t)
+
+
+static func after_shot(s: GameState, u: Unit, t: Unit, hit: bool, reaction: bool, dmg: int) -> void:
 	if not hit:
 		return
 	if not reaction and s.phase == Types.Phase.TEAM and _has(u, "light_harness") \
