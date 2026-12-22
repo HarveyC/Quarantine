@@ -16,7 +16,7 @@ extends RefCounted
 ## OWNER: enemies workstream.
 
 ## Boss HP as a share of his 40, by squad size (FightBuilder, instead of SQUAD_BOSS_HEALTH).
-const HEALTH := {1: 0.85, 2: 0.9, 3: 1.1, 4: 1.5}
+const HEALTH := {1: 0.94, 2: 1.26, 3: 1.54, 4: 2.1}
 ## Damage each hit loses while a Cantor sings, and how many Cantors ring him.
 const GUARD := 2
 const CANTORS := {1: 1, 2: 1, 3: 2, 4: 3}

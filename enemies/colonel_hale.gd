@@ -12,7 +12,7 @@ extends RefCounted
 ## Encounter, EnemyBehaviours and FightBuilder call in here. OWNER: enemies workstream.
 
 ## Boss HP as a share of his 36, by squad size (FightBuilder, instead of SQUAD_BOSS_HEALTH).
-const HEALTH := {1: 0.6, 2: 0.7, 3: 1.05, 4: 1.35}
+const HEALTH := {1: 0.65, 2: 0.95, 3: 1.35, 4: 1.7}
 const MOBILITY := {2: 6, 3: 7}
 const HEAL := 0.15              # share of max HP he regains when the Bloom takes him
 const POST_RADIUS := 6          # how far from his start he looks for the highest ground
