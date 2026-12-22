@@ -321,7 +321,7 @@ func _update_hover(force: bool) -> void:
 
 ## Area items (smoke, flashbang, flare, concussion): the square they cover around the aimed tile.
 func _show_move_preview(u: Unit, c: Vector2i) -> void:
-	var path := view.state.grid.find_path(u.pos, c, view.state.occupied(u.id), false, Grafts.climbs(u))
+	var path := Rules.walk_path(view.state, u, c)
 	view.board.show_path(path, spotted_step(path), u.pos)
 	view.board.show_cover(c, view.state.grid.cover_sides(c))
 	# Whoever would land a Parting blow along this path glows red and is named on a warning card.
@@ -337,7 +337,7 @@ func _show_move_preview(u: Unit, c: Vector2i) -> void:
 ## Fighters that get a free Parting blow if `u` walks to `c`, each counted once.
 func blow_swingers(u: Unit, c: Vector2i) -> Array[Unit]:
 	var out: Array[Unit] = []
-	var path := view.state.grid.find_path(u.pos, c, view.state.occupied(u.id), false, Grafts.climbs(u))
+	var path := Rules.walk_path(view.state, u, c)
 	var prev := u.pos
 	for step in path:
 		for w in PartingBlow.provoked(view.state, u, prev, step):

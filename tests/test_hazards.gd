@@ -43,11 +43,34 @@ func test_moving_through_fire_hits_once() -> void:
 	var t := _setup()
 	var s: GameState = t.s
 	var sol: Unit = t.sol
-	Hazards.add(s, [Vector2i(2, 1), Vector2i(3, 1)], "fire", 2)
+	for y in ROWS.size():   # no way round
+		Hazards.add(s, [Vector2i(2, y), Vector2i(3, y)], "fire", 2)
 	var hp := sol.hp
 	assert_true(Rules.apply(s, {"type": Types.MOVE, "unit": sol.id, "to": Vector2i(4, 1)}), "move")
 	assert_eq(sol.hp, hp - Hazards.KINDS.fire.damage, "one hit for crossing two fire cells")
 	assert_eq(_events(s, "hazard_tick").size(), 1, "one tick event")
+
+
+func test_a_soldier_walks_round_a_hazard_when_the_move_still_gets_there() -> void:
+	var t := _setup()
+	var s: GameState = t.s
+	var sol: Unit = t.sol
+	Hazards.add(s, [Vector2i(2, 0), Vector2i(2, 1), Vector2i(2, 2)], "spore", Hazards.PERMANENT)
+	var before := sol.infection
+	var way := Rules.walk_path(s, sol, Vector2i(4, 1))
+	assert_true(way.has(Vector2i(2, 3)), "round the bottom of the cloud: %s" % str(way))
+	assert_true(Rules.apply(s, {"type": Types.MOVE, "unit": sol.id, "to": Vector2i(4, 1)}), "move")
+	assert_eq(sol.pos, Vector2i(4, 1), "got there")
+	assert_eq(sol.infection, before, "and breathed nothing in")
+
+
+func test_a_soldier_crosses_a_hazard_when_the_way_round_is_too_long() -> void:
+	var t := _setup()
+	var s: GameState = t.s
+	var sol: Unit = t.sol
+	sol.mobility = 3
+	Hazards.add(s, [Vector2i(2, 0), Vector2i(2, 1), Vector2i(2, 2)], "spore", Hazards.PERMANENT)
+	assert_eq(Rules.walk_path(s, sol, Vector2i(4, 1)).size(), 3, "straight through")
 
 
 func test_standing_in_spores_infects_soldiers_at_end_of_turn_not_enemies() -> void:

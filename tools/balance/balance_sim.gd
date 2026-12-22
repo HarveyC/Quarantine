@@ -39,6 +39,7 @@ func _init() -> void:
 	boss_kind = str(args.get("boss", ""))
 	build_level = str(args.get("build", "none"))
 	aspect_override = str(args.get("aspect", ""))
+	BuildQuality.force_theme = str(args.get("theme", ""))
 	PartingBlow.enabled = not args.has("nopb")
 	SquadBot.skip_signatures = args.has("nosig")
 	SquadBot.skip_gear = args.has("nogear")
@@ -303,6 +304,6 @@ func run_act(kinds: PackedStringArray, act: int, seed: int, rank: int, tag: Stri
 			break
 	var geared := records.filter(func(r): return r.has("prog"))
 	var links: Array = geared.map(func(r): return BuildQuality.edges(r))
-	return {"tag": tag, "build": build_level, "node": "act", "act": act, "squad": kinds.size(), "seed": seed, "result": result,
+	return {"tag": tag, "build": build_level, "theme": BuildQuality.force_theme, "node": "act", "act": act, "squad": kinds.size(), "seed": seed, "result": result,
 		"fights": fights, "links": float(links.reduce(func(a, b): return a + b, 0)) / maxi(1, links.size()),
 		"keystones": geared.filter(func(r): return BuildQuality.has_keystone(r)).size()}
