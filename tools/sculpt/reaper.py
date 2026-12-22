@@ -168,7 +168,7 @@ def parts():
     k["regulator"].node = k["regulator"].node.at(PACK * 0.12, None, 0.88)
     k["core"].node = k["core"].node.at(PACK * 0.12, None, 0.88)
     Q.put(k,
-          Part("skull", skull(), M.painted("a9a699", 0.6, primer="4a4844", dust=0.1, stripes=stripe), "Head", 0.003, 2600, uv=1.6),
+          Part("skull", skull(), M.painted("7f7d73", 0.6, primer="4a4844", dust=0.1, stripes=stripe), "Head", 0.003, 2600, uv=1.6),
           Part("eyes", eyes(), M.glowing("2a2a2a", 0, 1.0), "Head", 0.0022, 240, uv=1.2),
           Part("skull_fit", skull_fit(), M.metal(DARK), "Head", 0.0028, 700, uv=1.1),
           Part("mantle", mantle(), S.uniform("7a7a7a", camo=False), ["spine_01", "spine_02", "spine_03", "pelvis", "thigh_l", "thigh_r"], 0.0055, 4200, detail=S.weave, soft=0.10),
