@@ -15,16 +15,16 @@ extends RefCounted
 const HEALTH := {1: 0.4, 2: 0.8, 3: 1.15, 4: 1.45}
 const MOBILITY := {1: 5, 2: 6, 3: 7}
 ## Roof snipers covering her in phase 1 and phase 2, by squad size.
-const POSTS := {1: 0, 2: 2, 3: 3, 4: 3}
-const POSTS_2 := {1: 1, 2: 1, 3: 2, 4: 2}
+const POSTS := {1: 0, 2: 1, 3: 2, 4: 3}
+const POSTS_2 := {1: 0, 2: 1, 3: 1, 4: 2}
 const POST_RADIUS := 8          # how far from her start the posts and her fall-back roofs lie
 const POST_GAP := 3             # posts keep this far (Chebyshev) from each other and from her
 const EXPOSED := 2              # soldiers who can see her before she looks for a roof out of sight
 const FALL_BACK := 3
-const WAVE_FIRST := {1: 5, 2: 3, 3: 3, 4: 3}   # a lone soldier gets longer before the first Collector
-const WAVE_EVERY := 4
+const WAVE_FIRST := {1: 5, 2: 4, 3: 4, 4: 3}   # a small squad gets longer before the first team
+const WAVE_EVERY := 5
 ## Recovery adds per wave, by squad size: Netters to hold a soldier and Collectors to drag them off.
-const WAVE_KINDS := {1: ["netter"], 2: ["netter", "collector"], 3: ["netter", "netter", "collector"], 4: ["netter", "netter", "collector"]}
+const WAVE_KINDS := {1: ["netter"], 2: ["collector"], 3: ["netter", "collector"], 4: ["netter", "netter", "collector"]}
 
 
 static func setup(s: GameState, d: Unit, squad: int) -> void:
@@ -159,7 +159,7 @@ static func _step(s: GameState, u: Unit, hostiles: Array[Unit]) -> bool:
 			return true
 	var lock := lock_target(s, u, hostiles)
 	if lock != null and _act(s, {"type": Types.ABILITY, "unit": u.id, "ability": "sight", "target": lock.id}):
-		return true
+		return false   # her turn ends on the lock: it fires next round, so the squad gets a turn to break sight
 	return _relocate(s, u, hostiles, 3.0)
 
 

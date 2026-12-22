@@ -72,6 +72,26 @@ func test_each_phase_gate_stops_a_single_hit() -> void:
 	assert_true(not d.is_alive(), "and she can die")
 
 
+func test_her_lock_fires_a_round_later_and_breaking_sight_loses_it() -> void:
+	var s := _fight(["trooper", "hazmat"])
+	var d: Unit = _of(s, "director")[0]
+	for p in _of(s, "sharpshooter"):
+		p.hp = 0
+	var a: Unit = s.living(Types.Team.PLAYER)[0]
+	var b: Unit = s.living(Types.Team.PLAYER)[1]
+	a.pos = Vector2i(9, 9)
+	b.pos = Vector2i(19, 19)
+	d.actions_left = 2
+	DirectorBoss.take_turn(s, d)
+	var target := s.get_unit(int(d.status.get("sighted", -1)))
+	assert_true(target != null, "she lays a lock")
+	assert_eq([a.hp, b.hp], [a.max_hp, b.max_hp], "and does not fire it the same turn")
+	d.actions_left = 2
+	DirectorBoss.take_turn(s, d)
+	assert_true(target.hp < target.max_hp, "it fires the round after")
+	assert_true(d.status.has("sighted"), "and she lays the next one")
+
+
 func test_the_mark_goes_to_the_most_infected_and_hurts() -> void:
 	var s := _fight(["trooper", "hazmat", "medic"])
 	var d: Unit = _of(s, "director")[0]

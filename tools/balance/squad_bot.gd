@@ -56,6 +56,13 @@ static func choose(s: GameState, u: Unit) -> Dictionary:
 		var dodge := _best_move(s, u, hostiles, {}, true)
 		if not dodge.is_empty() and not danger_cells(s).has(dodge.to):
 			return dodge
+	if locked_at(s, u, u.pos):   # a laser sight never misses: kill or dodge it before anything else
+		var kill := _best_shot(s, u, u.pos)
+		if not kill.is_empty() and int(kill.target.status.get("sighted", -1)) == u.id and kill.hit >= 60 and u.damage.x >= kill.target.hp:
+			return kill.action
+		var slip := _best_move(s, u, hostiles, {}, true)
+		if not slip.is_empty() and not locked_at(s, u, slip.to):
+			return slip
 	var a := _support(s, u)
 	if not a.is_empty():
 		return a
@@ -507,6 +514,12 @@ static func _in_melee_reach(s: GameState, u: Unit) -> bool:
 	return false
 
 
+## True when a laser sight laid on `u` would still have its line to cell `c`.
+static func locked_at(s: GameState, u: Unit, c: Vector2i) -> bool:
+	return s.living(Types.Team.ENEMY).any(func(h: Unit) -> bool:
+		return int(h.status.get("sighted", -1)) == u.id and not Combat.has_status(s, h, "suppressed") and Combat.can_see(s, h.pos, c))
+
+
 ## Cells something lands on next enemy phase, with the damage: strike telegraphs (airstrikes,
 ## acid rain, core slams), burrowers' eruptions, Leapers' landings and swelling Bloaters.
 static func danger_cells(s: GameState) -> Dictionary:
@@ -563,6 +576,10 @@ static func _cell_score(s: GameState, u: Unit, c: Vector2i, hostiles: Array[Unit
 			_: score -= FLANKED_PENALTY
 		if UnitData.is_melee_only(h.kind) and Kit.cheb(c, h.pos) <= 1:
 			score -= 1.5
+		if int(h.status.get("sighted", -1)) == u.id and not Combat.has_status(s, h, "suppressed"):
+			# Its laser sight fires next turn and never misses, unless this soldier is out of its line by then.
+			var full: bool = Combat.cover_against(s.grid, c, h.pos) == Types.Cover.FULL
+			score -= (h.damage.x + h.damage.y) * (0.5 if full else 1.0)
 	# Approach: when nothing is awake or in reach, walk toward the enemy, keeping near the squad.
 	score -= float(field.get(c, 99)) * (0.25 if best_ev <= 0.0 else 0.08)
 	var allies := 0
