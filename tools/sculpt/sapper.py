@@ -263,6 +263,8 @@ def throw(t, p):
     sh, r = p.at("upperarm_r"), G.rest_hand(p, "r")
     q = keys({0: r, 0.24: sh + [-0.14, -0.22, -0.42], 0.36: sh + [-0.06, -0.42, -0.10], 0.44: sh + [0.02, -0.28, 0.34], 0.50: sh + [0.06, 0.06, 0.47], 0.64: sh + [0.10, 0.34, 0.30], 1.0: r})(t)
     G.hands(p, "r", q, curl=keys({0: 62, 0.48: 62, 0.54: -6, 0.75: 0, 1.0: 62})(t))
+    if 0.50 < t < 0.86:      # it has gone; the next one is still in the pack
+        p.move("charge", p.G[p.i("hand_r")].T @ (p.at("pack") + [0, -0.02, 0.02] - p.at("charge")))
     G.hands(p, "l", G.rest_hand(p, "l") + [0.14 * back + 0.05 * out, 0.26 * back, 0.30 * back - 0.20 * out], curl=8, spread=6)
 
 

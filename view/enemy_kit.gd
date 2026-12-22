@@ -10,35 +10,30 @@ extends RefCounted
 
 const GunModels := preload("res://view/gun_models.gd")
 
-const BODY := {"torchman": "fallen", "fence": "fallen", "broker": "fallen",
-	"shieldman": "fallen", "overwatcher": "fallen", "emplacement": "fallen",
+const BODY := {"broker": "deserter",
+	"shieldman": "deserter", "overwatcher": "deserter", "emplacement": "deserter",
 	"relay": "wailer",
-	"packrat": "hulk", "rigger": "husk", "lookout": "fallen", "sergeant": "fallen", "grenadier": "fallen", "field_medic": "fallen",
+	"sergeant": "deserter", "grenadier": "deserter", "field_medic": "deserter",
 	"tender": "wailer", "carrier": "hulk", "arc_welder": "husk", "choir_prophet": "wailer",
-	"netter": "fallen", "handler": "fallen", "collector": "fallen",
+	"netter": "deserter", "handler": "deserter", "collector": "deserter",
 	"acolyte": "husk", "cantor": "wailer", 
 	"director": "colonel_hale"}
-const SIZE := {"torchman": 1.05, "fence": 0.95, "broker": 1.35,
+const SIZE := {"broker": 1.35,
 	"shieldman": 1.1, "overwatcher": 1.0, "emplacement": 1.0,
 	"relay": 0.7, "choir_prophet": 1.45,
 	"netter": 1.05, "handler": 0.95, "collector": 1.15,
 	"acolyte": 0.85, "cantor": 1.0, 
-	"packrat": 0.95, "rigger": 0.9, "lookout": 0.95, "sergeant": 1.05, "grenadier": 1.0, "field_medic": 1.0,
+	"sergeant": 1.05, "grenadier": 1.0, "field_medic": 1.0,
 	"tender": 0.9, "carrier": 1.0, "arc_welder": 0.9}
 ## Parts a boss drops at a phase change (UnitView.shed_part; the Breaker's are meshes of its own model): kind -> {phase: [prop names]}.
 const SHED := {"breaker": {2: ["plate_front"], 3: ["skirts"]}}
 ## Role tints: kind -> {role: lighten (+) or darken (-) amount}.
 const TINT := {
-	"torchman": {"body": -0.1},
-	"fence": {"body": 0.1, "rags": 0.2},
 	"broker": {"body": 0.2, "rags": 0.25},
 	"shieldman": {"body": 0.2},
 	"overwatcher": {"body": -0.2},
 	"emplacement": {"body": 0.1},
 	"relay": {"body": -0.3, "skin": -0.3, "flesh": -0.3},
-	"packrat": {"body": 0.1, "rags": 0.25},
-	"rigger": {"body": 0.05, "rags": 0.15},
-	"lookout": {"body": 0.1, "rags": 0.1},
 	"sergeant": {"body": 0.25},
 	"grenadier": {"body": -0.05},
 	"field_medic": {"body": 0.3},
@@ -72,20 +67,12 @@ static func dress(model: Node3D, kind: String) -> void:
 	var sk := skels[0] as Skeleton3D
 	model.set_meta("variant", kind)
 	match kind:
-		"torchman":
-			_attach(sk, "spine_03", "fuel_tank", _tank())
 		"broker":
 			_attach(sk, "spine_03", "haul_pack", _haul_pack())
 		"shieldman":
 			_attach(sk, "spine_03", "riot_shield", _shield())
 		"emplacement":
 			_attach(sk, "pelvis", "sandbags", _sandbags())
-		"packrat":
-			_attach(sk, "spine_03", "scrap_plates", _scrap())
-		"rigger":
-			_attach(sk, "spine_03", "wire_spool", _spool())
-		"lookout":
-			_attach(sk, "spine_03", "signal_lamp", _lamp())
 		"sergeant":
 			_attach(sk, "spine_03", "radio_mast", _mast())
 		"grenadier":
@@ -151,15 +138,6 @@ static func _haul_pack() -> Mesh:
 		"lamp": [Color(0.55, 0.3, 0.08), Color(1.0, 0.7, 0.2)]})
 
 
-static func _tank() -> Mesh:
-	var p := [
-		["metal", "tube", Vector3(0.0, -0.18, -0.19), Vector3(0.0, 0.2, -0.19), 0.1],
-		["amber", "box", Vector3(0.0, 0.0, -0.29), Vector3(0.16, 0.03, 0.01)],
-		["lamp", "ball", Vector3(0.0, 0.26, -0.19), 0.035],
-	]
-	return GunModels.build_mesh(p, {}, {"metal": Color("a0412c"), "lamp": [Color(0.55, 0.2, 0.08), Color(1.0, 0.55, 0.15)]})
-
-
 static func _shield() -> Mesh:
 	var p := [
 		["glass", "box", Vector3(0.0, 0.05, 0.28), Vector3(0.5, 0.7, 0.04)],
@@ -200,46 +178,6 @@ static func _strands() -> Mesh:
 
 
 # --- 2026-10-28 faction packs: Scavengers, Security, Automata -------------------------------------
-
-## Packrat: salvage hung off the body as plates: a hubcap on the chest, a door panel on the back, pans on the shoulders.
-static func _scrap() -> Mesh:
-	var p := [
-		["scrap", "box", Vector3(0.0, 0.1, 0.22), Vector3(0.46, 0.5, 0.04), Vector3(0.0, 0.0, 0.08)],
-		["rust", "box", Vector3(0.0, 0.05, -0.2), Vector3(0.56, 0.62, 0.05), Vector3(0.0, 0.0, -0.06)],
-		["scrap", "box", Vector3(0.3, 0.38, 0.0), Vector3(0.24, 0.05, 0.3), Vector3(0.0, 0.0, 0.3)],
-		["scrap", "box", Vector3(-0.3, 0.38, 0.0), Vector3(0.24, 0.05, 0.3), Vector3(0.0, 0.0, -0.3)],
-		["rust", "box", Vector3(0.0, -0.22, 0.22), Vector3(0.4, 0.18, 0.04)],
-		["amber", "box", Vector3(0.0, 0.1, 0.25), Vector3(0.3, 0.03, 0.01)],
-	]
-	for i in 3:
-		p.append(["scrap", "tube", Vector3(-0.18 + i * 0.18, -0.35, -0.22), Vector3(-0.18 + i * 0.18, -0.55, -0.22), 0.025])
-	return GunModels.build_mesh(p, {}, {"scrap": Color("8c8e86"), "rust": Color("6a4a32")})
-
-
-## Rigger: a drum of wire on the back and hooks on the belt.
-static func _spool() -> Mesh:
-	var p := [
-		["drum", "tube", Vector3(-0.14, 0.05, -0.2), Vector3(0.14, 0.05, -0.2), 0.17],
-		["wire", "tube", Vector3(-0.1, 0.05, -0.2), Vector3(0.1, 0.05, -0.2), 0.2],
-		["drum", "box", Vector3(0.0, -0.17, -0.2), Vector3(0.32, 0.04, 0.12)],
-		["amber", "ball", Vector3(0.0, 0.05, -0.38), 0.025],
-	]
-	for i in 3:
-		p.append(["drum", "tube", Vector3(0.16, -0.18, -0.05 + i * 0.05), Vector3(0.16, -0.3, -0.05 + i * 0.05), 0.012])
-	return GunModels.build_mesh(p, {}, {"drum": Color("4a4a44"), "wire": Color("a49a7a")})
-
-
-## Lookout: a signal lamp on a shoulder mast and a flare pistol holster.
-static func _lamp() -> Mesh:
-	var p := [
-		["steel", "tube", Vector3(0.18, 0.2, -0.05), Vector3(0.18, 0.62, -0.05), 0.02],
-		["steel", "box", Vector3(0.18, 0.66, -0.05), Vector3(0.16, 0.12, 0.12)],
-		["lamp", "ball", Vector3(0.18, 0.66, 0.03), 0.055],
-		["steel", "box", Vector3(-0.2, -0.2, 0.12), Vector3(0.08, 0.2, 0.1)],
-		["amber", "box", Vector3(-0.2, -0.1, 0.18), Vector3(0.05, 0.05, 0.02)],
-	]
-	return GunModels.build_mesh(p, {}, {"steel": Color("3a3a38"), "lamp": [Color(0.55, 0.2, 0.08), Color(1.0, 0.45, 0.15)]})
-
 
 ## Sergeant: a tall radio mast on the back and a rank band across the chest.
 static func _mast() -> Mesh:

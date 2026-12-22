@@ -1,6 +1,6 @@
 # Sculpted characters
 
-The squad, civilians, the Runner, the Breaker, every gun and the soldiers' clips are modelled here in plain
+The squad, civilians, the infected, the looters, the Breaker, every gun and the soldiers' clips are modelled here in plain
 Python: no Blender, no bought or downloaded art.
 
     pip install numpy scipy scikit-image numba xatlas fast-simplification pillow
@@ -14,6 +14,8 @@ Then let Godot reimport (`godot --headless --import`) and look at the result in 
     xvfb-run godot --fixed-fps 24 --rendering-driver opengl3 -s tools/shot_models.gd -- out=/tmp/f film=runner
 
 Soldiers start from `trooper.kit()` (parts by name, shapes in `soldier.py`) and swap in their own.
+People on the other side start from `people.py`: clothes to share, and the walks, flinches and falls of those
+who carry no gun. Colony Security's uniform is `security.py`; infected bodies share `infected.py`.
 
 ## How a model is made
 
@@ -36,5 +38,5 @@ Axes: metres, Y up, facing +Z, the character's left is +X.
   clips in `soldier_anims.py` also drive the older bodies. Creatures have their own skeletons, and
   `SkinnedBody` finds their clips by the end of the name (`_Idle`, `_Run`, `_Attack`, ...).
 - Numbers that must agree with the game: hit and release times (`STRIKE_AT`, `RELEASE_AT`,
-  `LAND_AT` in `view/skinned_body.gd`), stride length (`STRIDE` in `view/unit_view.gd`), and gun
+  `LAND_AT` in `view/skinned_body.gd`), the length of each `_Run` clip (one stride at the speed units move), and gun
   sockets (`python3 tools/sculpt/guns.py` prints the table in `view/gun_models.gd`).

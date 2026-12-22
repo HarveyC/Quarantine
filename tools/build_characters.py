@@ -903,8 +903,7 @@ def _sk_body(kind, src, height, keep=None, slices=None, renames=None):
 
 # One-clip Sketchfab bodies: the clip serves as idle and walk, the game adds procedural lunge,
 # stagger and topple (see SkinnedBody.creature_clips).
-CREATURES = {"cutter": lambda rnd: _sk_body("cutter", "axe_brute", 1.9, keep=lambda n: False),
-             "loader": lambda rnd: _sk_body("loader", "mech_drone", 2.1, renames={"Take 001": "Loader_Idle"}),
+CREATURES = {"loader": lambda rnd: _sk_body("loader", "mech_drone", 2.1, renames={"Take 001": "Loader_Idle"}),
              "sterilizer": lambda rnd: _sk_body("sterilizer", "hazmat_zombie", 1.9, renames={
                  "Zombie_Idle": "Sterilizer_Idle", "Zombie_Walk_Root": "Sterilizer_Walk", "Zombie_Skill": "Sterilizer_Attack",
                  "Zombie_EnemySpotted": "Sterilizer_Hitreact"}),
@@ -922,10 +921,11 @@ NAMES = {
 }
 for _k in ("runner", "shrieker", "brood_mother"):
     NAMES[_k] = (lambda k: lambda: build_infected(k))(_k)
-for _k in ("hound", "cutter", "loader", "sterilizer"):
+for _k in ("hound", "loader", "sterilizer"):
     NAMES[_k] = (lambda k: lambda: build_creature(k))(_k)
 NAMES["hulk"] = lambda: build_infected("brute", out="hulk")
-for _k in ("fallen", "sharpshooter", "colonel_hale"):
+NAMES["deserter"] = lambda: build_turned("deserter")
+for _k in ("colonel_hale",):
     NAMES[_k] = (lambda k: lambda: build_turned(k))(_k)
 
 
