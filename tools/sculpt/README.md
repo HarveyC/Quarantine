@@ -40,3 +40,7 @@ Axes: metres, Y up, facing +Z, the character's left is +X.
 - Numbers that must agree with the game: hit and release times (`STRIKE_AT`, `RELEASE_AT`,
   `LAND_AT` in `view/skinned_body.gd`), the length of each `_Run` clip (one stride at the speed units move), and gun
   sockets (`python3 tools/sculpt/guns.py` prints the table in `view/gun_models.gd`).
+- What soldiers wear is in `worn_armour.py`, `worn_kit.py` and `worn_growths.py`, one function per look, named after
+  the item, mutation or body part. Each is modelled in place on the Trooper and cut into one mesh per bone
+  (`<look>__<bone>`), which `view/worn_parts.gd` hangs on any soldier. Pocket items are modelled round the origin
+  instead and placed by `view/gear_kit.gd`. A new item needs a look here; `tests/test_view.gd` says which are missing.

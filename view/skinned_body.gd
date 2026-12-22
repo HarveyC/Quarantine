@@ -31,18 +31,14 @@ const FERAL := {
 	"melee": "Zombie_Scratch", "throw": "OverhandThrow", "call": "Consume",
 }
 ## Melee classes (view/melee_kit.gd) hold no rifle: the clips pose the arms, with a
-## one-handed pistol stance to shoot, a strike or a shield bash for melee and (the
-## Warden) a shield-up guard stance.
+## one-handed pistol stance to shoot and a strike for melee.
 const MELEE := {
 	"reaper": {"idle": "Reaper_Idle", "walk": "Reaper_Run", "crouch": "Reaper_Idle", "hit": "Reaper_Hit", "aim": "Reaper_Aim", "melee": "Reaper_Cleave", "throw": "Reaper_Throw"},
-	"warden": {"aim": "Pistol_Aim_Neutral", "shoot": "Pistol_Shoot", "melee": "Shield_OneShot", "guard": "Idle_Shield"},
 }
 ## Single-pose clips used as base loops (they would otherwise stop after one play).
 const LOOPED := ["Soldier_Idle", "Soldier_Run", "Soldier_Aim", "Soldier_Crouch",
 	"Reaper_Idle", "Reaper_Run", "Reaper_Aim", "Civilian_Idle", "Civilian_Run", "Civilian_Cower"]
 const HELD := ["Pistol_Aim_Neutral", "Pistol_Idle", "Idle_Shield"]
-## Warden aiming: where the shield hand is held (character space, riding the chest).
-const SHIELD_BRACE := Vector3(-0.02, 1.08, 0.34)
 const FADE := 0.18
 ## Weapon grip in character space (+Z forward, right hand at -X) when aimed: a long gun with its stock
 ## in the shoulder, a pistol out at arm's length.
@@ -324,9 +320,6 @@ func advance(delta: float, aim := 0.0, recoil := 0.0) -> void:
 	if armed and _shot != "" and _shot != clips.get("hit", ""):
 		aim = 0.0   # both arms are busy with the butt, the throw or the magazine
 	_pitch_chest(aim, recoil)
-	if melee == "warden" and aim > 0.3 and _shot != clips.get("melee", ""):
-		# the revolver is one-handed: the shield stays braced low across the body
-		_reach("l", SHIELD_BRACE + _global(_bones.spine_03).origin - skel.get_bone_global_rest(_bones.spine_03).origin, Vector3(1.0, -0.4, 0.2))
 	if armed:
 		_pose_gun(aim, recoil)
 		_hold("r", "gun", Vector3(-1.0, -1.0, -0.3))

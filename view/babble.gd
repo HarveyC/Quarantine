@@ -20,7 +20,6 @@ const CLASSES := {
 	"hazmat": {"f0": 150.0, "wave": "square", "bright": 0.6, "rate": 8.0, "spread": 3.0, "grille": 900.0},
 	"vector": {"f0": 175.0, "wave": "bell", "bright": 1.0, "rate": 10.5, "spread": 5.0, "grille": 2400.0},
 	"reaper": {"f0": 105.0, "wave": "saw", "bright": 0.5, "rate": 6.5, "spread": 1.5, "grille": 1100.0},
-	"warden": {"f0": 125.0, "wave": "square", "bright": 0.9, "rate": 7.0, "spread": 2.0, "grille": 1400.0},
 }
 ## Vowel -> first and second formant (Hz).
 const VOWELS := {"a": Vector2(750, 1250), "e": Vector2(480, 1900), "i": Vector2(330, 2300),

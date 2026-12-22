@@ -184,7 +184,6 @@ func _build_model() -> void:
 		MutationKit.dress(_model, mutations)
 	_rig.add_child(_model)
 	_mats = ModelKit.apply_materials(_model, owner_player, soldier_body)
-	MeleeKit.tint(kind, _mats)
 	_growths = ModelKit.growths(_model)
 	_mut_nodes = MutationKit.nodes(_model)
 	_sac = ModelKit.find(_model, "sac")
