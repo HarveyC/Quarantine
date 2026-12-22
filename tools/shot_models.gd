@@ -2,6 +2,7 @@ extends SceneTree
 ## Poses units on a real mission map under the game's own lighting and camera, to judge models and
 ## movement as the player sees them:
 ##   godot -s tools/shot_models.gd -- out=DIR shots=name[,name...]
+##   godot --fixed-fps 24 -s tools/shot_models.gd -- out=DIR film=name      (numbered JPEG frames, from=N to=N for a part)
 ## Needs a real renderer (xvfb-run ... --rendering-driver opengl3). Add a shot to SHOTS to look at
 ## something else. A cast entry is [kind, x, z, yaw, act, seconds, options]; act is one of the names
 ## in _act; a strip repeats one unit at even steps through its act.
@@ -33,6 +34,20 @@ const SHOTS := {
 	"runner_strip": {"eye": Vector3(0, 2.4, 8.6), "at": Vector3(0, 0.7, 0), "strip": ["runner", "run", 0.6, 1.05, 6, 80, 1.7]},
 }
 
+## name -> {secs, eye, at, cast: {who: [kind, x, z, yaw]}, cues: [[second, who, act, argument]]}. "go"
+## moves the unit to an x at its run speed; "aim" and "lower" raise and drop the gun; "shot" is one round.
+const FILMS := {
+	"trooper": {"secs": 8.0, "fov": 27, "eye": Vector3(0.4, 1.7, 5.4), "at": Vector3(0.0, 0.92, 0), "cast": {"a": ["trooper", -4.2, 0.0, 90]},
+		"cues": [[0.0, "a", "go", -0.2], [0.95, "a", "turn", 50], [1.1, "a", "aim"], [1.7, "a", "shot"], [1.82, "a", "shot"], [1.94, "a", "shot"], [2.4, "a", "lower"], [2.6, "a", "reload"], [4.0, "a", "throw"], [5.3, "a", "melee"], [6.4, "a", "death"]]},
+	"runner": {"secs": 5.8, "fov": 29, "eye": Vector3(0.6, 1.6, 5.6), "at": Vector3(0.5, 0.85, 0), "cast": {"r": ["runner", -4.4, 0.0, 90], "a": ["trooper", 1.45, 0.0, -90]},
+		"cues": [[0.0, "a", "aim"], [0.1, "r", "go", 0.1], [1.2, "r", "melee"], [1.55, "a", "hit"], [2.5, "a", "melee"], [2.85, "r", "hit"], [3.7, "a", "shot"], [3.75, "r", "blown"]]},
+	"breaker": {"secs": 9.0, "fov": 33, "eye": Vector3(1.0, 2.4, 8.6), "at": Vector3(0.6, 1.55, 0), "cast": {"b": ["breaker", -5.6, 0.0, 90], "a": ["trooper", 2.7, 0.3, -90]},
+		"cues": [[0.0, "a", "aim"], [0.0, "b", "go", 0.2], [1.4, "b", "aim"], [2.1, "b", "lower"], [2.4, "b", "melee"], [2.92, "a", "blown"], [3.9, "b", "turn", 35], [4.2, "b", "throw"], [5.6, "b", "death"]]},
+}
+
+## How fast the game moves a unit between tiles, metres a second.
+const WALK := 5.0
+
 var _opt := {}
 
 
@@ -43,6 +58,10 @@ func _init() -> void:
 	var v := _mission()
 	for i in 4:
 		await process_frame
+	if _opt.has("film"):
+		await _film(v, FILMS[_opt.film])
+		quit()
+		return
 	for nm in String(_opt.get("shots", "tactical")).split(","):
 		await _shoot(v, nm, SHOTS[nm])
 	quit()
@@ -168,6 +187,53 @@ func _shoot(v: MissionView, nm: String, d: Dictionary) -> void:
 	for uv in made:
 		uv.queue_free()
 	await process_frame
+
+
+func _film(v: MissionView, d: Dictionary) -> void:
+	var cell := _spot(v)
+	var at := Board.cell_to_world(cell)
+	_clear(v, cell)
+	v.camera_rig.set_process(true)
+	var pose = CameraRigScript.look_pose(at + d.eye, at + d.at)
+	v.camera_rig.cine(pose, pose, Vector2(1, 1) * float(d.get("fov", 38)))
+	v.camera_rig.cine_progress(1.0)
+	var cast := {}
+	var goal := {}
+	for who in d.cast:
+		cast[who] = _unit(v, d.cast[who] + ["idle", 0.5], at)
+	var cues: Array = d.cues.duplicate()
+	var dt := 1.0 / 24.0
+	var from := int(_opt.get("from", "0"))
+	RenderingServer.render_loop_enabled = from == 0
+	for f in mini(int(float(d.secs) * 24.0), int(_opt.get("to", "9999"))):
+		while not cues.is_empty() and cues[0][0] <= f * dt:
+			var c: Array = cues.pop_front()
+			var uv: UnitView = cast[c[1]]
+			match c[2]:
+				"go":
+					goal[c[1]] = at.x + c[3]
+					uv.set_moving(true)
+				"turn": uv.face_towards(uv.position + Vector3(sin(deg_to_rad(c[3])), 0, cos(deg_to_rad(c[3]))) * 4.0)
+				"lower": uv.set_aim(0.0)
+				"shot": uv.recoil()
+				"melee": uv.strike(0.5 if uv.kind == "breaker" else 0.35)
+				"throw": uv.throw()
+				"reload": uv.reload()
+				"hit": uv.hit_react(uv.position + uv.facing() * 2.0, 1.0)
+				_: _act(uv, c[2], 0.0)
+		for who in cast:
+			var uv: UnitView = cast[who]
+			if goal.has(who):
+				uv.position.x = move_toward(uv.position.x, goal[who], WALK * dt)
+				if is_equal_approx(uv.position.x, goal[who]):
+					goal.erase(who)
+					uv.set_moving(false)
+			uv.tick(dt)
+		RenderingServer.render_loop_enabled = f >= from - 2
+		await process_frame
+		if f < from:
+			continue
+		root.get_texture().get_image().save_jpg("%s/%04d.jpg" % [_opt.get("out", "user://"), f], 0.93)
 
 
 const CameraRigScript := preload("res://view/camera_rig.gd")
