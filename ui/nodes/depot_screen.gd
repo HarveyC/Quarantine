@@ -14,16 +14,13 @@ var _tab := "buy"
 
 
 func _build(into: VBoxContainer) -> void:
+	set_scene("depot", NodeUi.SUPPLY)
 	into.add_child(header("Supply depot · Act %d" % run.act, "Quartermaster's cage", NodeUi.SUPPLY, wallet(), "depot"))
 	var main := NodeUi.vbox(18)
 	# The squad panel has to exist before the buy buttons hook their previews to it.
 	into.add_child(with_squad(main))
-	# Margin keeps the active tab's glow inside the scroll box.
-	var tabs := MarginContainer.new()
-	tabs.add_theme_constant_override("margin_left", 14)
-	tabs.add_theme_constant_override("margin_top", 10)
-	tabs.add_child(_tabs())
-	main.add_child(tabs)
+	main.add_child(art_window())
+	main.add_child(_tabs())
 	if _tab == "upgrade" and _armorer() < 0:
 		_tab = "buy"
 	if _tab == "sell":
@@ -140,7 +137,7 @@ func _tile(i: int) -> Control:
 	var e: Dictionary = ns().stock[i]
 	var info := _info(e)
 	var card := NodeUi.panel()
-	card.custom_minimum_size = Vector2(250, 84)
+	card.custom_minimum_size = Vector2(250, 92)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.marks = not e.sold
 	if i == _sel:
@@ -176,7 +173,7 @@ func _detail(i: int) -> Control:
 	var e: Dictionary = ns().stock[i]
 	var info := _info(e)
 	var card := NodeUi.panel(Color(0, 0, 0, 0), 22)
-	card.custom_minimum_size = Vector2(380, 0)
+	card.custom_minimum_size = Vector2(360, 0)
 	var v := NodeUi.vbox(14)
 	card.add_child(v)
 	var top := NodeUi.hbox(14)
@@ -184,7 +181,10 @@ func _detail(i: int) -> Control:
 	var names := NodeUi.vbox(0)
 	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	names.add_child(NodeUi.caption(info.slot if info.rarity == "" or info.rarity == info.slot else "%s · %s" % [info.slot, info.rarity], NodeUi.FAINT, 13))
-	names.add_child(NodeUi.title(info.name, 30, NodeUi.TEAL if e.type == "serum" else NodeUi.TEXT))
+	var big := NodeUi.title(info.name, 25, NodeUi.TEAL if e.type == "serum" else NodeUi.TEXT)
+	big.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	big.custom_minimum_size.x = 200
+	names.add_child(big)
 	top.add_child(names)
 	v.add_child(top)
 	if info.tag != "":

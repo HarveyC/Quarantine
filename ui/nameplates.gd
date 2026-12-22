@@ -206,6 +206,10 @@ func _layout() -> void:
 			plate.visible = false
 			continue
 		var sp := cam.unproject_position(p) / get_viewport().get_visible_rect().size * size
+		# Off screen: no plate, rather than one stuck to the edge over the panels there.
+		if not Rect2(Vector2.ZERO, size).grow(24.0).has_point(sp):
+			plate.visible = false
+			continue
 		plate.visible = true
 		var pos := sp - Vector2(plate.size.x * 0.5, plate.size.y)
 		pos.x = clampf(pos.x, 4.0, size.x - plate.size.x - 4.0)

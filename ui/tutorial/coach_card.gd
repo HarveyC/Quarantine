@@ -185,7 +185,7 @@ class Diagram extends Control:
 		draw_string(f, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, col)
 
 	func _soldier(at: Vector2, col: Color) -> void:
-		draw_circle(at + Vector2(0, -22), 5.0, col)
+		draw_circle(at + Vector2(0, -22), 5.0, col, true, -1.0, true)
 		draw_rect(Rect2(at + Vector2(-5, -16), Vector2(10, 16)), col)
 
 	func _cover() -> void:
@@ -212,7 +212,7 @@ class Diagram extends Control:
 		_soldier(Vector2(52, ground - 30), Styles.player_color(0))
 		draw_dashed_line(Vector2(62, ground - 50), Vector2(176, ground - 22), Styles.AMBER, 1.5, 6.0)
 		draw_rect(Rect2(170, ground - 14, 8, 14), Styles.DIM)
-		draw_circle(Vector2(186, ground - 20), 5.0, Styles.DANGER)
+		draw_circle(Vector2(186, ground - 20), 5.0, Styles.DANGER, true, -1.0, true)
 		draw_rect(Rect2(181, ground - 15, 10, 15), Styles.DANGER)
 		_text(Vector2(220, ground - 42), "+%d AIM" % Elevation.AIM_BONUS, Styles.AMBER, 13, true)
 		_text(Vector2(220, ground - 24), "+%d SIGHT" % Vision.HIGH_GROUND_BONUS, Styles.AMBER, 13, true)
@@ -234,7 +234,7 @@ class Diagram extends Control:
 				draw_rect(Rect2(x0 + i * tile, ground, tile - 2, 8), Color(Styles.DANGER, 0.85), false, 1.0)
 		_soldier(Vector2(x0 + tile * 1.5 - 1, ground), Styles.player_color(0))
 		var ex := x0 + enemy * tile + tile * 0.5 - 1
-		draw_circle(Vector2(ex, ground - 22), 5.0, Styles.DANGER)
+		draw_circle(Vector2(ex, ground - 22), 5.0, Styles.DANGER, true, -1.0, true)
 		draw_rect(Rect2(ex - 5, ground - 16, 10, 16), Styles.DANGER)
 		_text(Vector2(ex - 4, ground - 32), "z", Styles.DIM, 12)
 		_text(Vector2(x0, ground + 24), "CONCEALED", Styles.STEALTH, 12)
@@ -247,7 +247,7 @@ class Diagram extends Control:
 		var labels := ["MOVE", "SHOOT"]
 		for i in 2:
 			var x := 30.0 + i * 130.0
-			draw_circle(Vector2(x, y), 11.0, Color(Styles.AMBER, 0.95))
+			draw_circle(Vector2(x, y), 11.0, Color(Styles.AMBER, 0.95), true, -1.0, true)
 			draw_arc(Vector2(x, y), 11.0, 0, TAU, 24, Styles.AMBER, 1.5)
 			_text(Vector2(x + 18, y + 5), labels[i], Styles.TEXT, 13)
 		draw_line(Vector2(30, y + 22), Vector2(size.x - 20, y + 22), Styles.BORDER_STRONG, 1.0)
@@ -261,7 +261,7 @@ class Diagram extends Control:
 			var reach := i >= 2 and i <= 4
 			draw_rect(Rect2(10 + i * tile, ground, tile - 2, 8), Color(Styles.DANGER, 0.35) if reach else Color(Styles.STEALTH, 0.12))
 		_soldier(Vector2(10 + 3 * tile + 10, ground), Styles.player_color(0))
-		draw_circle(Vector2(10 + 2 * tile + 10, ground - 22), 5.0, Styles.DANGER)
+		draw_circle(Vector2(10 + 2 * tile + 10, ground - 22), 5.0, Styles.DANGER, true, -1.0, true)
 		draw_rect(Rect2(10 + 2 * tile + 5, ground - 16, 10, 16), Styles.DANGER)
 		draw_line(Vector2(10 + 3 * tile + 14, ground - 30), Vector2(10 + 6 * tile + 10, ground - 30), Styles.DANGER_TEXT, 1.5)
 		_text(Vector2(10 + 3 * tile + 16, ground - 36), "WALK: FREE STRIKE", Styles.DANGER_TEXT, 12)

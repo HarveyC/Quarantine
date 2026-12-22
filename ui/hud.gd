@@ -118,8 +118,8 @@ func setup(v: MissionView) -> void:
 
 func _build_stealth_edge() -> void:
 	var g := Gradient.new()
-	g.offsets = PackedFloat32Array([0.0, 0.58, 0.84, 1.0])
-	g.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0), Color(1, 1, 1, 0.3), Color(1, 1, 1, 0.75)])
+	g.offsets = PackedFloat32Array([0.0, 0.68, 0.88, 1.0])
+	g.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0), Color(1, 1, 1, 0.12), Color(1, 1, 1, 0.45)])
 	_stealth_edge_mat = GradientTexture2D.new()
 	_stealth_edge_mat.gradient = g
 	_stealth_edge_mat.fill = GradientTexture2D.FILL_RADIAL
@@ -261,12 +261,12 @@ func _key_legend() -> Control:
 	var row := Styles.hbox(6)
 	row.alignment = BoxContainer.ALIGNMENT_END
 	row.size_flags_horizontal = Control.SIZE_SHRINK_END
-	# Quiet reminders, at half strength: they matter on the first fight, not every turn.
-	row.modulate.a = 0.55
+	# Quiet reminders: they matter on the first fight, not every turn.
+	row.modulate.a = 0.8
 	for k in [["1-9", "Actions"], ["Tab", "Next"], ["I", "Loadout"], ["Space", "Ready"], ["Esc", "Menu"]]:
 		var item := Styles.hbox(6)
 		item.add_child(W.keycap(k[0], 11))
-		var l := Styles.caps(k[1], 11, Styles.MUTED)
+		var l := Styles.caps(k[1], 11, Styles.DIM)
 		_outline(l, 4)
 		item.add_child(l)
 		if k[0] == "I":

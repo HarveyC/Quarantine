@@ -34,6 +34,9 @@ const Icons := preload("res://ui/icons.gd")
 const Feel := preload("res://ui/ui_feel.gd")
 const FieldHQ := preload("res://ui/meta/field_hq.gd")
 const Tips := preload("res://ui/tips/tips.gd")
+const Backdrop := preload("res://ui/backdrop.gd")
+
+var _backdrop: Control
 const SETTINGS_SCRIPT := "res://view/game_settings.gd"
 const COLUMN_W := 400.0
 
@@ -85,9 +88,8 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	theme = Styles.make_theme()
-	var bg := Backdrop.new()
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
+	_backdrop = Backdrop.heart()
+	add_child(_backdrop)
 	var fit := W.FitBox.new()
 	fit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_fit = fit
@@ -240,7 +242,7 @@ func _keys_hint() -> Control:
 	var h := Styles.hbox(6)
 	h.alignment = BoxContainer.ALIGNMENT_END
 	h.add_child(W.keycap("F10"))
-	h.add_child(Styles.caps("Sound", 11, Styles.MUTED))
+	h.add_child(Styles.caps("Settings", 11, Styles.MUTED))
 	return h
 
 
@@ -362,6 +364,7 @@ func _build_lobby(body: Control) -> void:
 
 
 func show_menu(message: String = "") -> void:
+	_backdrop.hush(false)
 	var saved := RunSave.read() if RunSave.exists() else null
 	_continue_btn.visible = saved != null
 	_continue_sub.visible = saved != null
@@ -548,6 +551,7 @@ func _refresh_lobby() -> void:
 ## The parts the online and local lobbies share: player slots, the squad meter and the builder.
 ## `plan` is player -> Array of classes; `room` is how many soldiers the edited player can field.
 func _render_lobby(entries: Array, plan: Dictionary, room: int, first: bool) -> void:
+	_backdrop.hush(true)   # the class tiles sit over the heart
 	_menu_box.visible = false
 	_lobby_box.visible = true
 	_status.visible = false
@@ -956,89 +960,3 @@ class SquadMeter extends Control:
 		for i in MatchConfig.MAX_SQUAD:
 			var r := Rect2(i * (SEG.x + GAP), y, SEG.x, SEG.y)
 			W.Draw.capsule(self, r, cols[i] if i < cols.size() else Styles.HP_OFF)
-
-
-## Title backdrop: night blue deepening to the Bloom's teal on the right, where the Bloom's heart
-## pulses with tendrils creeping out of it toward the menu, and slow spores drifting up.
-class Backdrop extends Control:
-	const COUNT := 70
-	var _spores: Array = []
-	var _t := 0.0
-	var _veins: Control
-
-	func _init() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 7
-		for i in COUNT:
-			_spores.append({"p": Vector2(rng.randf(), rng.randf()), "v": rng.randf_range(0.004, 0.016),
-				"r": rng.randf_range(1.0, 3.2), "ph": rng.randf() * TAU, "a": rng.randf_range(0.15, 0.6),
-				"hot": rng.randf() < 0.12})
-
-	func _ready() -> void:
-		var v := W.Veins.new("center", 0.55, 8, 11)
-		v.origin = Vector2(0.78, 0.5)
-		v.alpha = 0.55
-		v.branching = 0.12
-		v.start_radius = 150.0
-		v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		add_child(v)
-		_veins = v
-
-	func _process(delta: float) -> void:
-		if not is_visible_in_tree():
-			return
-		_t += delta
-		for s in _spores:
-			s.p.y -= s.v * delta
-			s.p.x += sin(_t * 0.4 + s.ph) * 0.0006
-			if s.p.y < -0.02:
-				s.p.y = 1.02
-		queue_redraw()
-
-	func _draw() -> void:
-		var r := Rect2(Vector2.ZERO, size)
-		draw_rect(r, Styles.GROUND)
-		# The Bloom's light: wide soft rings toward the heart on the right.
-		var heart := Vector2(size.x * 0.78, size.y * 0.5)
-		for i in 48:
-			var k := float(i) / 48.0
-			draw_circle(heart, size.y * (1.1 - k * 0.95), Color(Color("0f2a2e").lerp(Styles.TEAL, k * 0.2), 0.035 + k * 0.012))
-		# Faint contour lines, like a survey of the colony.
-		for i in 6:
-			var pts := PackedVector2Array()
-			var y0 := size.y * (0.12 + i * 0.16)
-			for xi in 33:
-				var x := size.x * xi / 32.0
-				pts.append(Vector2(x, y0 + sin(xi * 0.45 + i * 1.7) * 14.0))
-			draw_polyline(pts, Color(Styles.DIM, 0.05), 1.0, true)
-		# The heart itself: an irregular glowing blob that breathes.
-		var pulse := 1.0 + 0.03 * sin(_t * 1.1)
-		var R := size.y * 0.15 * pulse
-		W.Draw.glow(self, heart, R * 3.0, Styles.TEAL, 1.2)
-		# A soft radial ramp from the dark rind to a pale hot core, each ring a little lumpy.
-		var ramp := [Color("0a2a2a"), Color("127a6b"), Styles.TEAL, Color("b6fff1")]
-		var rings := 22
-		for i in rings:
-			var k := float(i) / (rings - 1)
-			var seg := k * (ramp.size() - 1)
-			var col: Color = ramp[mini(int(seg), ramp.size() - 2)].lerp(ramp[mini(int(seg) + 1, ramp.size() - 1)], seg - int(seg))
-			var poly := PackedVector2Array()
-			var rk := 1.0 - k * 0.85
-			for j in 56:
-				var a := TAU * j / 56.0
-				var wob := 1.0 + 0.08 * sin(a * 3.0 + _t * 0.5) * rk + 0.05 * sin(a * 5.0 - _t * 0.7) * rk
-				poly.append(heart + Vector2(cos(a), sin(a)) * R * rk * wob + Vector2(-R * 0.15, -R * 0.12) * k)
-			draw_colored_polygon(poly, Color(col, 0.55 + 0.45 * k))
-		var spot := heart + Vector2(-R * 0.1, -R * 0.2)
-		W.Draw.glow(self, spot, R * 0.5, Color("ff5fa2"), 0.6)
-		for s in _spores:
-			var p: Vector2 = s.p * size
-			var a: float = s.a * (0.6 + 0.4 * sin(_t * 1.3 + s.ph))
-			var c: Color = Styles.DANGER if s.hot else Styles.TEAL
-			draw_circle(p, s.r * 2.6, Color(c, a * 0.12))
-			draw_circle(p, s.r, Color(c, a))
-		# Vignette.
-		for i in 12:
-			var w := 30.0 + i * 18.0
-			draw_rect(r.grow(-i * 6.0), Color(0, 0, 0, 0.03), false, w)

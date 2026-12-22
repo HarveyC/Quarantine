@@ -427,7 +427,7 @@ func _draw_ping(p: Dictionary, now: float) -> void:
 		badge = at + d * (ring + 34.0 * pop)
 	else:
 		draw_arc(at, 10.0 + 3.0 * breathe, 0, TAU, 32, Color(col, 0.55 * a), 2.0, true)
-		draw_circle(at, 4.0, Color(col, a))
+		draw_circle(at, 4.0, Color(col, a), true, -1.0, true)
 		stem_from = at - Vector2(0, 6)
 		badge = at - Vector2(0, 52) * pop
 		badge.y = maxf(badge.y, BADGE_R + 8.0)   # near the top edge the stem shortens instead
@@ -443,7 +443,7 @@ func _draw_ping(p: Dictionary, now: float) -> void:
 func _badge(c: Vector2, col: Color, info: Dictionary, danger: bool, a: float, scale := 1.0) -> void:
 	var r := BADGE_R * scale
 	W.Draw.glow(self, c, r * 2.1, Styles.DANGER if danger else col, 0.55 * a)
-	draw_circle(c, r, Color(Styles.GROUND, 0.94 * a))
+	draw_circle(c, r, Color(Styles.GROUND, 0.94 * a), true, -1.0, true)
 	draw_arc(c, r, 0, TAU, 40, Color(col, a), 2.5, true)
 	var isz := r * 1.15
 	Icons.draw(self, info.icon, Rect2(c - Vector2(isz, isz) * 0.5, Vector2(isz, isz)),

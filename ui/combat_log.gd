@@ -3,7 +3,7 @@ extends "res://ui/frame.gd"
 ## the scene over a soft haze (no box), and fades back once nothing new has come in for a while,
 ## until the pointer is over it.
 
-const IDLE := 0.4      # how far it fades when nothing is happening
+const IDLE := 0.55      # how far it fades when nothing is happening
 const HOLD := 4.0      # seconds a new line keeps it at full strength
 
 const MAX_LINES := 200
@@ -19,7 +19,7 @@ func _init() -> void:
 
 func build() -> void:
 	name = "CombatLog"
-	custom_minimum_size = Vector2(320, 150)
+	custom_minimum_size = Vector2(340, 156)
 	set_haze(0.5)
 	var box := Styles.vbox(4)
 	add_child(box)
@@ -29,8 +29,8 @@ func build() -> void:
 	_text.selection_enabled = false
 	_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_text.add_theme_font_size_override("normal_font_size", 13)
-	_text.add_theme_font_size_override("bold_font_size", 13)
+	_text.add_theme_font_size_override("normal_font_size", 14)
+	_text.add_theme_font_size_override("bold_font_size", 14)
 	_text.add_theme_constant_override("line_separation", 3)
 	box.add_child(_text)
 
@@ -61,4 +61,5 @@ func _process(delta: float) -> void:
 	var want := 1.0 if near or _fresh > 0.0 else IDLE
 	# Not `modulate`: the HUD owns that one to hide the log during shot cinematics.
 	_text.modulate.a = move_toward(_text.modulate.a, want, delta * 2.5)
-	self_modulate.a = _text.modulate.a
+	# An empty log draws nothing at all.
+	self_modulate.a = _text.modulate.a if _count > 0 else 0.0

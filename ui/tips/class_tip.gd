@@ -179,20 +179,9 @@ static func _gun_block(card: Control, kind: String, inner: float, full: bool, id
 
 ## A tinted item picture from the generated art, or the line glyph `fallback` without one.
 static func _item_icon(id: String, fallback: String) -> Control:
-	var tex := IconArt.item(id)
-	if tex == null:
-		var ic := W.Icon.new(fallback, Styles.AMBER, 26, 1.8)
-		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		return ic
-	var t := TextureRect.new()
-	t.texture = tex
-	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	t.custom_minimum_size = Vector2(30, 30)
-	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	t.modulate = Styles.AMBER
-	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return t
+	var ic := W.Icon.new("items/" + id if IconArt.item(id) != null else fallback, Styles.AMBER, 26, 1.8)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return ic
 
 
 static func _item_row(card: Control, id: String, name: String, line: String, tail: String, inner: float, fallback: String) -> Control:

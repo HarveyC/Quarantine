@@ -216,8 +216,8 @@ class Diamonds extends Control:
 			var c := Vector2(d * 0.72 + i * step, size.y * 0.5)
 			if i < filled:
 				Draw.glow(self, c, rad * 2.0, color, 0.9)
-				draw_circle(c, rad, color)
-				draw_circle(c + Vector2(-rad, -rad) * 0.3, rad * 0.35, Color(1, 1, 1, 0.45))
+				draw_circle(c, rad, color, true, -1.0, true)
+				draw_circle(c + Vector2(-rad, -rad) * 0.3, rad * 0.35, Color(1, 1, 1, 0.45), true, -1.0, true)
 			else:
 				draw_arc(c, rad - 0.5, 0, TAU, 20, Color(Styles.DIM, 0.45), 1.2, true)
 
@@ -382,8 +382,8 @@ class Portrait extends Control:
 			draw_arc(c, r, -PI * 0.5, a1, 64, Color(Styles.TEAL, 0.3), ring + 4.0, true)
 			draw_arc(c, r, -PI * 0.5, a1, 64, Styles.TEAL, ring, true)
 		var inner := r - ring * 0.5 - 2.0
-		draw_circle(c, inner, Styles.GROUND)
-		draw_circle(c, inner - 1.0, Color("1a2433") if not dim else Color("121822"))
+		draw_circle(c, inner, Styles.GROUND, true, -1.0, true)
+		draw_circle(c, inner - 1.0, Color("1a2433") if not dim else Color("121822"), true, -1.0, true)
 		draw_arc(c, inner - 1.0, 0, TAU, 48, Styles.AMBER if lit else Color(owner_color, 0.85), 2.0, true)
 		var icol := (Styles.AMBER_LIGHT if lit else Styles.TEXT) if not dim else Styles.MUTED
 		var ip := inner * 1.05
@@ -480,22 +480,53 @@ class Veins extends Control:
 			if depth < 2 and k > 1 and rng.randf() < branching:
 				var side := 1.0 if rng.randf() < 0.5 else -1.0
 				_grow(rng, p, d.rotated(side * rng.randf_range(0.6, 1.1)), length * rng.randf_range(0.25, 0.45), width * 0.55, depth + 1)
-		_paths.append({"pts": pts, "w": width, "phase": rng.randf() * TAU, "depth": depth})
+		_paths.append({"pts": _smooth(pts), "w": width, "phase": rng.randf() * TAU, "depth": depth})
+
+	## Rounds the walk's corners off (Catmull-Rom, three points a step).
+	static func _smooth(p: PackedVector2Array) -> PackedVector2Array:
+		var out := PackedVector2Array()
+		for k in p.size() - 1:
+			for j in 3:
+				out.append(p[k].cubic_interpolate(p[k + 1], p[maxi(k - 1, 0)], p[mini(k + 2, p.size() - 1)], j / 3.0))
+		out.append(p[p.size() - 1])
+		return out
 
 	func _draw() -> void:
 		for path in _paths:
 			var pts: PackedVector2Array = path.pts
+			var n := pts.size()
 			var sway := PackedVector2Array()
-			for k in pts.size():
-				var wob := sin(_t * 0.6 + path.phase + k * 0.7) * 1.6 * (float(k) / pts.size())
+			for k in n:
+				var wob := sin(_t * 0.6 + path.phase + k * 0.35) * 1.6 * (float(k) / n)
 				sway.append(pts[k] + Vector2(wob, -wob))
 			var w: float = path.w
-			draw_polyline(sway, Color(color, alpha * 0.18), w + 6.0, true)
-			draw_polyline(sway, Color(color, alpha), w, true)
-			var tip := sway[sway.size() - 1]
+			_ribbon(sway, w)
+			var tip := sway[n - 1]
 			var pulse := 0.75 + 0.25 * sin(_t * 1.4 + path.phase)
 			Draw.glow(self, tip, (w + 3.0) * 3.0, color, alpha * pulse)
-			draw_circle(tip, w + 1.2, Color(color, alpha))
+			draw_circle(tip, w * 0.6 + 1.0, Color(color, alpha), true, -1.0, true)
+
+	## The strand as one tapering strip: a bright core with a soft glow either side of it.
+	func _ribbon(pts: PackedVector2Array, w: float) -> void:
+		var n := pts.size()
+		var verts := PackedVector2Array()
+		var uvs := PackedVector2Array()
+		var cols := PackedColorArray()
+		var idx := PackedInt32Array()
+		for k in n:
+			var f := float(k) / (n - 1)
+			var dir := (pts[mini(k + 1, n - 1)] - pts[maxi(k - 1, 0)]).normalized()
+			var side := Vector2(-dir.y, dir.x) * (w * lerpf(1.25, 0.45, f) * 2.6 + 1.0)
+			verts.append(pts[k] + side)
+			verts.append(pts[k] - side)
+			uvs.append(Vector2(0.5, 0.0))
+			uvs.append(Vector2(0.5, 1.0))
+			var c := Color(color, alpha)
+			cols.append(c)
+			cols.append(c)
+			if k < n - 1:
+				idx.append_array([k * 2, k * 2 + 1, k * 2 + 2, k * 2 + 1, k * 2 + 3, k * 2 + 2])
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, verts, cols, uvs, PackedInt32Array(), PackedFloat32Array(), Draw.strand().get_rid())
 
 
 ## A line icon from Icons, sized by custom_minimum_size.
@@ -527,9 +558,15 @@ class FitBox extends Container:
 	var _fitting := false
 	var _scale := 1.0
 	var _for_size := Vector2.ZERO
+	var _refit_queued := false
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _ready() -> void:
+		# Unseen until the first fit has settled, so the opening frames don't show the zoom-out.
+		modulate.a = 0.0
+		refit()
 
 	func _get_minimum_size() -> Vector2:
 		return Vector2.ZERO
@@ -550,6 +587,25 @@ class FitBox extends Container:
 	func refit() -> void:
 		_for_size = Vector2.ZERO
 		queue_sort()
+		# Freshly built content measures its wrapped text at no width, so its first pass is far too
+		# tall and the zoom would stay down: start over once the frame's layout has settled.
+		if not _refit_queued and is_inside_tree():
+			_refit_queued = true
+			_refit_again.call_deferred()
+
+	func _refit_again() -> void:
+		for i in 2:
+			if not is_inside_tree():
+				break
+			await get_tree().process_frame
+		_refit_queued = false
+		_for_size = Vector2.ZERO
+		queue_sort()
+		modulate.a = 1.0
+
+	## The zoom the content is drawn at now (1 = full size).
+	func zoom() -> float:
+		return _scale
 
 	## Wrapped and flowing content needs less height when it gets more width, so the scale only
 	## ever steps down for a given box size: it settles instead of flickering between two fits.
@@ -562,6 +618,18 @@ class FitBox extends Container:
 			if next >= _scale - 0.002:
 				break
 			_scale = next
+
+
+## A small solid pill, taller or wider as its size says: a player's colour mark.
+class Pill extends Control:
+	var col: Color
+
+	func _init(c := Styles.TEXT) -> void:
+		col = c
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		Draw.capsule(self, Rect2(Vector2.ZERO, size), col)
 
 
 ## Round class-icon tile used on soldier cards: a dark disc with a coloured ring.
