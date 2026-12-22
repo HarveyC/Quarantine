@@ -8,7 +8,7 @@ extends SceneTree
 ## boss (forces a boss kind, e.g. broker), bosshp (multiplies boss health), seed (first seed), enemies (comma enemy specs: overrides FightBuilder), rank (default by act),
 ## tag (free text echoed in every line), guns (comma weapon ids lined up with squad; "-" keeps
 ## the signature gun), order (a DeployOrders id every soldier deploys with, e.g. bloom_cache;
-## "none" or unset means no starting gear), build (none|scattered|lane|full: gear, perks, mutations and
+## "none" or unset means no starting gear), build (none|scattered|lane|full: gear, overclocks, mutations and
 ## Grafts of that quality, see build_quality.gd; node=act plays a whole act, three skirmishes then
 ## the boss, with HP, Infection and deaths carried over and the after-fight heal).
 

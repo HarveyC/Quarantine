@@ -462,9 +462,9 @@ static func _run_effects(run, ns: Dictionary, effects: Array, ctx: Dictionary) -
 					if not muts.is_empty():
 						RunAccess.remove_mutation(run, rec, muts[-1])
 						RunAccess.add_serum(run, rec.owner, e.get("serum", 0))
-			"perk_pick":
+			"overclock":
 				for rec in _targets(run, ns, e.who, ctx):
-					RunAccess.grant_perk_pick(run, rec)
+					RunAccess.grant_pick(run, rec)
 			"serum":
 				var to: int = ctx.player if e.get("to", "player") == "player" else RunAccess.least_serum(run)
 				if to != -1:
@@ -522,7 +522,7 @@ static func _run_effects(run, ns: Dictionary, effects: Array, ctx: Dictionary) -
 					ns.results.append("+1 Revive charge")
 					var keeper: Array = run.soldiers_of(rec.owner)
 					if not keeper.is_empty():
-						RunAccess.grant_perk_pick(run, keeper[0])
+						RunAccess.grant_pick(run, keeper[0])
 			"chance":
 				var hit: bool = run.rng.randf() < RunAccess.event_risk(run, e.p)
 				_run_effects(run, ns, e.then if hit else e.get("else", []), ctx)
@@ -574,7 +574,7 @@ static func _fill(run, ns: Dictionary, text: String, ctx: Dictionary = {}) -> St
 
 ## What picking option `id` would do to each soldier, without touching the run, for the squad
 ## panel's hover preview: {soldier id: {"infection": new value, "hp": new value, "mutation": +n,
-## "lose_mutation": n, "perk": n, "items": n, "gun": n, "sit_out": n, "leaves": true,
+## "lose_mutation": n, "overclock": n, "items": n, "gun": n, "sit_out": n, "leaves": true,
 ## "graft": id, "maybe": true}}. Walks the same effect list as _run_effects; a chance roll previews its
 ## hit branch, marked "maybe".
 static func preview(run, ns: Dictionary, id: String, player: int, soldier_id := -1) -> Dictionary:
@@ -627,8 +627,8 @@ static func _preview_effects(run, ns: Dictionary, effects: Array, ctx: Dictionar
 								d.graft = g
 								var from: int = d.get("infection", rec.infection)
 								d.infection = mini(RunAccess.MAX_INFECTION_OUT_OF_FIGHT, from + Grafts.bloom_infection(rec))
-						"perk_pick":
-							d.perk = d.get("perk", 0) + 1
+						"overclock":
+							d.overclock = d.get("overclock", 0) + 1
 						"item":
 							d.items = d.get("items", 0) + int(e.get("count", 1))
 						"gun":

@@ -22,8 +22,7 @@ func test_item_tables_are_consistent() -> void:
 		assert_true(GearData.TAGS.has(d.tag), "%s tag" % id)
 		assert_true(GearData.SLOTS.has(d.slot), "%s slot" % id)
 		assert_true(["common", "uncommon", "rare"].has(d.rarity), "%s rarity" % id)
-		assert_true(d.desc != "" and d.desc_mk2 != "", "%s text" % id)
-		assert_true(d.desc != d.desc_mk2 or GearData.CONSUMABLES.has(id), "%s Mk II must change something" % id)
+		assert_true(d.desc != "", "%s text" % id)
 	for t in GearData.TAGS:
 		assert_true(GearData.items_with(t).size() >= 4, "%s has 4+ items" % t)
 	for id in GearData.KEYSTONES:
@@ -31,21 +30,22 @@ func test_item_tables_are_consistent() -> void:
 		assert_eq(GearData.slot_of(id), "keystone", "%s slot" % id)
 	assert_eq(GearData.price("laser_sight"), 35, "common price")
 	assert_eq(GearData.price("ks_warrant"), -1, "keystones not sold")
-	assert_eq(GearData.upgrade_price("echo_array"), 50, "rare upgrade")
 
 
-func test_equip_duplicate_upgrades_and_replace_goes_to_stash() -> void:
+func test_equip_duplicate_and_replace_go_to_the_stash() -> void:
 	var run := make_run()
 	var r: Dictionary = run.soldiers[1]
 	assert_eq(Loadout.equip(run, r, "laser_sight").mode, "equip", "empty slot")
-	assert_eq(Loadout.equip(run, r, "laser_sight").mode, "upgrade", "duplicate")
-	assert_eq(Loadout.mk_of(r, "laser_sight"), 2, "now Mk II")
+	assert_eq(Loadout.equip(run, r, "laser_sight").mode, "stash", "a duplicate is a spare")
+	Loadout.stash(run).clear()
+	assert_true(Loadout.overclock(r, "laser_sight", 2), "overclocked")
+	assert_true(not Loadout.overclock(r, "laser_sight", 1), "once")
 	var res := Loadout.equip(run, r, "echo_array")
 	assert_eq(res.mode, "replace", "same slot")
-	assert_eq(Loadout.stash(run), [{"id": "laser_sight", "mk": 2}], "old item kept at Mk II in stash")
+	assert_eq(Loadout.stash(run), [{"id": "laser_sight", "oc": 2}], "old item keeps its overclock in the stash")
 	# Another soldier takes it from the stash.
 	Loadout.take_from_stash(run, run.soldiers[0], 0)
-	assert_eq(Loadout.mk_of(run.soldiers[0], "laser_sight"), 2, "teammate gets the Mk II")
+	assert_eq(Loadout.oc_of(run.soldiers[0], "laser_sight"), 2, "and brings it to a teammate")
 	assert_true(Loadout.stash(run).is_empty(), "stash emptied")
 
 
@@ -70,7 +70,7 @@ func test_take_from_full_stash_swaps_without_loss() -> void:
 	var res := Loadout.take_from_stash(run, r, 3)
 	assert_true(not res.scrapped, "swap fits in the freed slot")
 	assert_eq(Loadout.item_at(r, "body").id, "plated_rig", "equipped")
-	assert_true(Loadout.stash(run).has({"id": "kevlar_vest", "mk": 1}), "vest in stash")
+	assert_true(Loadout.stash(run).has({"id": "kevlar_vest", "oc": 0}), "vest in stash")
 
 
 func test_tag_counts_and_a_single_keystone() -> void:
@@ -85,8 +85,7 @@ func test_tag_counts_and_a_single_keystone() -> void:
 	Loadout.equip(run, r, "ks_warrant")
 	Loadout.equip(run, r, "ks_aegis")
 	assert_eq(Loadout.item_at(r, "keystone").id, "ks_aegis", "one Keystone at a time")
-	Loadout.equip(run, r, "ks_aegis")
-	assert_eq(Loadout.mk_of(r, "ks_aegis"), 1, "and it has no Mk II")
+	assert_true(not Loadout.overclock(r, "ks_aegis", 1), "and it takes no overclock")
 
 
 func test_progression_tags_add_on_top() -> void:
@@ -350,8 +349,8 @@ func test_no_gear_changes_max_hp() -> void:
 	r["max_hp"] = 6
 	r["hp"] = 5
 	Loadout.equip(run, r, "exo_frame")
-	Loadout.equip(run, r, "exo_frame")
-	assert_eq([r.max_hp, r.hp], [6, 5], "Mk II adds no flat HP")
+	Loadout.overclock(r, "exo_frame", 1)
+	assert_eq([r.max_hp, r.hp], [6, 5], "no flat HP")
 
 
 func test_gun_cards_pick_and_swap() -> void:

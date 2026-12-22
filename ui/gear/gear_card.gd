@@ -1,5 +1,5 @@
 extends PanelContainer
-## One reward card (gear, Keystone, alternate gun, perk, mutation, Bloom graft, consumable,
+## One reward card (gear, Keystone, alternate gun, mutation, Bloom graft, consumable,
 ## cache, or a run-start deployment order bundling several of those). Shows the slot,
 ## rarity and Mk, the tags, the effect, the threshold preview (a tag about to reach 3 glows
 ## gold with the bonus it switches on), and what it replaces. Hover lifts it; selected cards
@@ -41,7 +41,7 @@ func setup(c: Dictionary, rec: Dictionary, index: int) -> void:
 	match str(c.get("kind", "gear")):
 		"gear": _build_gear(v)
 		"gun": _build_gun(v)
-		"perk", "mutation": _build_power(v)
+		"mutation": _build_power(v)
 		"consumable": _build_consumable(v)
 		"cache": _build_cache(v)
 		"order": _build_order(v)
@@ -67,7 +67,7 @@ func setup(c: Dictionary, rec: Dictionary, index: int) -> void:
 	for n in v.get_children():
 		if n is Control and not n.has_method("tip_at"):   # rules text keeps the pointer for its bold terms
 			n.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# Parts with a hover card (tag chips, set previews, Mk II, ...) still take the pointer;
+	# Parts with a hover card (tag chips, set previews, ...) still take the pointer;
 	# PASS hands their clicks on to the card.
 	for n in v.find_children("*", "Control", true, false):
 		if n.has_meta(Tips.META):
@@ -128,10 +128,8 @@ func _build_gear(v: VBoxContainer) -> void:
 	var id: String = card.id
 	var item := GearData.get_item(id)
 	var pv := Loadout.preview_equip(record, id)
-	var mk := 2 if pv.mode == "upgrade" else 1
 	var rar := UI.rarity_color(item.rarity)
-	var rar_text: String = GearData.RARITY_NAMES[item.rarity] if item.rarity == "keystone" else "%s · %s" % [GearData.RARITY_NAMES[item.rarity], "Upgrade" if pv.mode == "upgrade" else "Mk %s" % ("II" if mk == 2 else "I")]
-	var rar_label := UI.caps(rar_text, 13, rar)
+	var rar_label := UI.caps(GearData.RARITY_NAMES[item.rarity], 13, rar)
 	if item.rarity == "keystone":
 		Tips.term(rar_label, "keystone")
 	_row(v, UI.label(GearData.SLOT_NAMES[item.slot].to_upper(), 12, UI.FAINT, "mono"), rar_label)
@@ -144,22 +142,14 @@ func _build_gear(v: VBoxContainer) -> void:
 		tags.add_theme_constant_override("separation", 12)
 		tags.add_child(RoleMark.labelled(item.role, GearData.tag_color(item.tag)))
 	v.add_child(tags)
-	var cells := ActionCard.gear_cells(id, mk)
-	v.add_child(UI.text(ActionCard.gear_effect(GearData.desc(id, mk)) if not cells.is_empty() else GearData.desc(id, mk), 15, UI.COPY, W - 40))
+	var cells := ActionCard.gear_cells(id)
+	v.add_child(UI.text(ActionCard.gear_effect(GearData.desc(id)) if not cells.is_empty() else GearData.desc(id), 15, UI.COPY, W - 40))
 	if not cells.is_empty():
 		v.add_child(ActionCard.fact_row(cells, W - 40, UI.AMBER, true))
 	_art_at = v.get_child_count()
 	# What taking it does to the slot.
-	if pv.mode == "upgrade":
-		var b := _boxed(v, rar)
-		var h := HBoxContainer.new()
-		h.add_child(UI.caps("Mk I  →  Mk II", 20, rar))
-		Tips.term(h, "mk2")
-		b.add_child(h)
-		b.add_child(UI.text(GearData.desc(id, 2), 14, UI.TEXT, W - 70))
-		v.add_child(UI.label("Duplicate of an item %s owns. No slot used." % UI.short_name(record), 13, UI.FAINT))
-	elif pv.mode == "stash":
-		v.add_child(UI.text("Already at Mk II: this copy goes to the stash.", 13, UI.FAINT, W - 40))
+	if pv.mode == "stash":
+		v.add_child(UI.text("%s wears one: this copy goes to the stash." % UI.short_name(record), 13, UI.FAINT, W - 40))
 	else:
 		if pv.mode == "replace":
 			v.add_child(UI.label("Replaces %s" % GearData.item_name(pv.old.id), 13, UI.FAINT))
@@ -184,17 +174,10 @@ func _build_gun(v: VBoxContainer) -> void:
 
 
 func _build_power(v: VBoxContainer) -> void:
-	var is_mut: bool = card.kind == "mutation"
-	var col := UI.TEAL if is_mut else UI.GOOD
-	# The left caption already says Mutation / Class perk; the right one adds only the tier.
-	var sub := "Mutation" if is_mut else "Perk"
-	if card.has("tier"):
-		sub = Infection.tier_name(int(card.tier))
-	elif card.has("rarity"):
-		sub = str(card.rarity).capitalize()
-	var sub_label := UI.caps(sub, 13, col)
-	Tips.term(sub_label, "mutation" if is_mut else "perk", {"value": Infection.THRESHOLDS[clampi(int(card.get("tier", 1)), 0, 4)]} if is_mut else {})
-	_row(v, UI.label(("MUTATION" if is_mut else "CLASS PERK"), 12, UI.FAINT, "mono"), sub_label)
+	var tier := int(card.get("tier", 1))
+	var sub_label := UI.caps(Infection.tier_name(tier), 13, UI.TEAL)
+	Tips.term(sub_label, "mutation", {"value": Infection.THRESHOLDS[clampi(tier, 0, 4)]})
+	_row(v, UI.label("MUTATION", 12, UI.FAINT, "mono"), sub_label)
 	v.add_child(UI.wrap(UI.caps(str(card.get("name", card.get("id", "?"))), 36), W - 40))
 	var t := GearTags.normalize(str(card.get("tag", "")))
 	if t != "":
@@ -202,12 +185,8 @@ func _build_power(v: VBoxContainer) -> void:
 		tags.add_child(UI.tag_chip(t))
 		v.add_child(tags)
 	v.add_child(UI.text(str(card.get("desc", "")), 15, UI.COPY, W - 40))
-	var ab_cells := [] if is_mut else ActionCard.ability_cells(str(PerkData.PERKS.get(str(card.get("id", "")), {}).get("ability", "")))
-	if not ab_cells.is_empty():
-		v.add_child(ActionCard.fact_row(ab_cells, W - 40, UI.AMBER, true))
 	_art_at = v.get_child_count()
-	if is_mut:
-		v.add_child(UI.text("Grafting adds Infection. Works only while Infection is at its tier.", 13, UI.TEAL, W - 40))
+	v.add_child(UI.text("Grafting adds Infection. Works only while Infection is at its tier.", 13, UI.TEAL, W - 40))
 
 
 ## Bloom graft: the slot it takes, what it does, and what it costs for good.
@@ -233,7 +212,7 @@ func _build_consumable(v: VBoxContainer) -> void:
 	_row(v, Tips.term(UI.label("POCKET", 12, UI.FAINT, "mono"), "pocket"), UI.caps("Consumable ×%d" % int(card.get("charges", 2)), 13, UI.DIM))
 	v.add_child(UI.caps(GearData.item_name(card.id), 36))
 	v.add_child(UI.text(GearData.desc(card.id), 15, UI.COPY, W - 40))
-	var cells := ActionCard.gear_cells(str(card.id), 1)
+	var cells := ActionCard.gear_cells(str(card.id))
 	if not cells.is_empty():
 		v.add_child(ActionCard.fact_row(cells, W - 40, UI.AMBER, true))
 	if not Loadout.can_add_consumable(record, card.id):
@@ -363,8 +342,6 @@ func _art_color() -> Color:
 			return UI.rarity_color(Weapons.rarity_of(card.id))
 		"mutation":
 			return UI.TEAL
-		"perk":
-			return UI.GOOD
 		"cache":
 			return UI.AMBER
 		"order":
@@ -419,10 +396,6 @@ class Art:
 				draw_arc(c + Vector2(0, -s * 0.45), s * 0.4, 0, TAU, 32, color, w, true)
 				draw_arc(c + Vector2(-s * 0.5, s * 0.35), s * 0.4, 0, TAU, 32, color, w, true)
 				draw_arc(c + Vector2(s * 0.5, s * 0.35), s * 0.4, 0, TAU, 32, color, w, true)
-			"perk":
-				for i in 3:
-					var yy := c.y - s * 0.6 + i * s * 0.55
-					draw_polyline(PackedVector2Array([Vector2(c.x - s * 0.7, yy + s * 0.4), Vector2(c.x, yy), Vector2(c.x + s * 0.7, yy + s * 0.4)]), color, w, true)
 			"gun":
 				var u := s * 0.5
 				draw_polyline(PackedVector2Array([c + Vector2(-3.4, -0.3) * u, c + Vector2(2.6, -0.3) * u, c + Vector2(2.6, 0.15) * u,

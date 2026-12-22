@@ -251,7 +251,7 @@ static func cover_against(g: Grid, target: Vector2i, from: Vector2i) -> int:
 ## chance that a hit is critical. `reaction` applies the overwatch penalty.
 static func hit_chance(s: GameState, attacker: Unit, target: Unit, from: Vector2i = attacker.pos, reaction: bool = false) -> Dictionary:
 	var los := can_see(s, from, target.pos) or Kit.shared_sight(s, attacker, target.pos)
-	var flat_cover := Kit.cover_against(s, attacker, target, cover_against(s.grid, target.pos, from), from)
+	var flat_cover := cover_against(s.grid, target.pos, from)
 	var cover := Elevation.adjust_cover(s, attacker, target, from, flat_cover)
 	var flanked := flat_cover == Types.Cover.NONE and cover == Types.Cover.NONE
 	var breakdown: Array = [["Aim", attacker.aim]]
@@ -263,7 +263,7 @@ static func hit_chance(s: GameState, attacker: Unit, target: Unit, from: Vector2
 	elif cover != Types.Cover.NONE:
 		var cv := COVER_FULL if cover == Types.Cover.FULL else COVER_HALF
 		breakdown.append(["Full cover" if cover == Types.Cover.FULL else "Half cover", -cv])
-		if is_hunkered(s, target) or Kit.hunker_shared(s, target):
+		if is_hunkered(s, target):
 			breakdown.append(["Hunkered", -cv])
 	if target.defense != 0:
 		breakdown.append(["Defense", -target.defense])
@@ -278,8 +278,8 @@ static func hit_chance(s: GameState, attacker: Unit, target: Unit, from: Vector2
 		breakdown.append(["Reaction shot", -Weapons.reaction_penalty(attacker, REACTION_PENALTY)])
 	GearFx.odds_terms(s, attacker, target, from, reaction, cover, breakdown)
 	Concealment.odds_terms(s, attacker, target, reaction, breakdown)
-	var crit := Kit.modify_odds(s, attacker, target, from, reaction, breakdown)
-	return _finish_odds(breakdown, cover, flanked, los, mini(100, (FLANK_CRIT if flanked else 0) + crit + Weapons.crit_bonus(attacker)),
+	Kit.modify_odds(s, attacker, target, reaction, breakdown)
+	return _finish_odds(breakdown, cover, flanked, los, mini(100, (FLANK_CRIT if flanked else 0) + Weapons.crit_bonus(attacker)),
 		Weapons.graze_band(attacker, GRAZE_BAND))
 
 
@@ -398,15 +398,14 @@ static func _ability_target_error(s: GameState, u: Unit, id: String, t: Unit) ->
 		"stim":
 			if u.is_enemy_of(t):
 				return "Not an ally"
-			if _cheb(u.pos, t.pos) > Kit.ability_range(u, "stim", 1):
+			if _cheb(u.pos, t.pos) > 1:
 				return "Too far"
-			if u.team == Types.Team.PLAYER and GearFx.charges(u, DOSE) <= 0 \
-					and not (Kit.has_perk(u, "field_kit") and not u.status.get("k_field_kit", false)):
+			if u.team == Types.Team.PLAYER and GearFx.charges(u, DOSE) <= 0:
 				return "No Triage doses"
 		"breach":
 			if not u.is_enemy_of(t):
 				return "Not an enemy"
-			if _cheb(u.pos, t.pos) > Kit.ability_range(u, "breach", BREACH_RANGE):
+			if _cheb(u.pos, t.pos) > BREACH_RANGE:
 				return "Too far"
 			if not can_see(s, u.pos, t.pos) or not in_squad_sight(s, u, t):
 				return "No line of sight"
@@ -466,6 +465,12 @@ static func _spend(s: GameState, u: Unit, id: String) -> void:
 
 
 static func _apply_ability(s: GameState, u: Unit, action: Dictionary) -> void:
+	_use_ability(s, u, action)
+	if u.is_alive() and s.phase != Types.Phase.ENDED:
+		Overclock.on_ability(s, u, str(action.ability))
+
+
+static func _use_ability(s: GameState, u: Unit, action: Dictionary) -> void:
 	var id: String = action.ability
 	if GearFx.owns(id):
 		GearFx.apply_ability(s, u, action)
@@ -498,7 +503,7 @@ static func _apply_ability(s: GameState, u: Unit, action: Dictionary) -> void:
 			s.emit({"type": "ability", "unit": u.id, "ability": id, "target": t.id})
 			GearFx.on_marked(s, u, t)
 		"stim":
-			if u.team == Types.Team.PLAYER and not (Kit.has_perk(u, "field_kit") and Kit._once(u, "k_field_kit")):
+			if u.team == Types.Team.PLAYER:
 				GearFx._use_charge(u, DOSE)
 			var healed := mini(Kit.medic_heal(t, STIM_HEAL), t.max_hp - t.hp)
 			t.hp += healed
@@ -506,7 +511,7 @@ static func _apply_ability(s: GameState, u: Unit, action: Dictionary) -> void:
 			var before := t.infection
 			Infection.add(s, t, -Kit.medic_cure(t, STIM_CURE))
 			GearFx.on_purge(s, u, t, before - t.infection)
-			Kit.after_stim(s, u, t, before - t.infection)
+			Kit.after_stim(s, u, t)
 		"breach":
 			var dmg := s.rng.randi_range(BREACH_DAMAGE.x, BREACH_DAMAGE.y)
 			s.emit({"type": "ability", "unit": u.id, "ability": id, "target": t.id, "hit": true, "damage": dmg})
@@ -539,7 +544,6 @@ static func _apply_ability(s: GameState, u: Unit, action: Dictionary) -> void:
 				Kit.after_melee(s, u, t, dmg)
 				if u.kind == "cutter":
 					Scavengers.snatch(s, u, t)
-			Kit.after_claw(s, u, t)
 	Kit.after_ability(s, u, id, t)
 
 

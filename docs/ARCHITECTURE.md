@@ -75,7 +75,7 @@ Rules for parallel work:
 | `ability` | `unit`, `ability`, plus `target`/`cell` and ability-specific fields: `stim` → `heal`, `hp`; `breach` → `hit`, `damage`; `claw` → `hit`, `graze`, `damage`, `chance`; `spit` → `cell`, `units` (affected ids), `damage`. Emitted before the resulting `damage` events |
 | `infection` | `unit`, `value`, `tier` |
 | `mutation` | `unit`, `mutation`, plus `target`/`cell` and effect fields (`leech_bite`: `hit`, `damage`, `healed`; `acid_spit`: `damage`; `rally_musk`/`rampage`/`bloom`: `units`). Passives that trigger also emit one (`second_heart`, `bloom`, `host_body`, `martyr_strain`, `ride_the_wave`) |
-| `perk` | `unit`, `perk` (a perk that visibly triggered: `last_stand`, `double_tap`, `brink`) |
+| `perk` | `unit`, `perk` (a class passive or kit hook that visibly triggered: `bloodlust`, `shaped_charge`) |
 | `heal` | `unit`, `amount`, `hp`, `source` (passive heals: `clotting_blood`, `regenerator`, `transfusion`, `feed`) |
 | `zone` / `zone_end` | `kind` (`spore_burst`, `growth`), `cells`, (`until`) |
 | `lapse` / `recover` / `turned` | `unit` |
@@ -141,7 +141,7 @@ New event types are fine; add them to this table.
   by `Infection.add`; the applied amounts are in `status["tier_mobility"]`/`status["tier_aim"]`, so a stat panel can show them.
 - **Cure**: lowering infection is `Infection.add(s, u, -amount)` (Medic stim: -15). Passives revert automatically.
 - **Hive Sense** (legacy MVP mutation, no longer grantable): `unit.status["hive_sense"] = <turn>` still makes
-  Combat treat the target's cover as NONE. Mutations are now grafted per soldier, see "Ranks, perks and mutations".
+  Combat treat the target's cover as NONE. Mutations are now grafted per soldier, see "Ranks, overclocks and mutations".
 - **Lapse**: rolled in `Infection.on_team_phase_start` (MUTATING 10%, CRITICAL 30%, `Infection.lapse_chance(value)`).
   A soldier lapsed at the previous phase start recovers (`recover` event) and does not roll again that phase.
 - **Infection from damage**: `Rules.deal_damage` calls `Infection.on_damaged(s, target, source, amount)`.
@@ -168,49 +168,57 @@ New event types are fine; add them to this table.
   `graze` is the width of the graze band above `hit`; `crit` is the crit chance given a hit.
   `Combat.melee_chance` gives claw odds.
 
-## Ranks, perks and mutations (progression/)
+## Ranks, overclocks and mutations (progression/)
 
-Owner: **ranks, perks and mutations**. Design: the doc's Classes and Mutations sections.
+Owner: **ranks, overclocks and mutations**. Design: the doc's Classes and Mutations sections.
 
 | File / class | What it does |
 |---|---|
-| `perk_data.gd` `PerkData` | Class passives (one per class) and the 7-perk pool per class: `tag`, `rare`, stat grants, granted `ability` |
+| `passives.gd` `Passives` | Class passives, one per class |
+| `overclock.gd` `Overclock` | The rank-up reward: two branches for every item, and the links they run in a fight |
+| `mutation_brief.gd` `MutationBrief` | Pick-card face of every mutation |
 | `mutation_data.gd` `MutationData` | Every mutation: `slot` (`exposed`/`mutating`/`critical`/`strain`), `awake_at` tier, active/passive, `tag`, graft and use cost, `bonded`, `vector`, `pending` |
-| `progression.gd` `Progression` | The run record (`soldier_record.prog`), ranks, perk offers, grafts, Serum, reward cards, tag counts, unlocks, `prog_*` run actions |
-| `kit.gd` `Kit` | In-mission hooks for passives, perks and mutation passives (one-line calls from Rules, Combat, Infection, EnemyAI) |
+| `progression.gd` `Progression` | The run record (`soldier_record.prog`), ranks, overclock offers, grafts, Serum, reward cards, tag counts, unlocks, `prog_*` run actions |
+| `kit.gd` `Kit` | In-mission hooks for passives, overclock kit hooks and mutation passives (one-line calls from Rules, Combat, Infection, EnemyAI) |
 | `mutations.gd` `Mutations` | Active mutations: list, validate, apply (Infection delegates its mutation API here) |
-| `class_abilities.gd` `ClassAbilities` | Incinerate, Siphon, Purge, Decon Shower, Squad Leader's order, Talk Down, Serum (Combat delegates ids it doesn't know) |
+| `class_abilities.gd` `ClassAbilities` | Incinerate, Siphon, melee strikes, Talk Down, Serum (Combat delegates ids it doesn't know) |
 | `zones.gd` `Zones` | Spore Burst clouds and Overgrowth walls in `GameState.zones` (Incinerate fire and Overgrowth spores are `Hazards`) |
-| `pick_screen.gd` | Rank-up perk picks and mutation offers (`Progression.pick_screen()`, hosted in the reward screen) |
+| `pick_screen.gd` | Rank-up overclocks and mutation offers (`Progression.pick_screen()`, hosted in the reward screen) |
 
-**Unit status keys** (stamped by `Progression.apply_record`): `perks` (Array), `mutations` ({slot: id}), `rank`,
+**Unit status keys** (stamped by `Progression.apply_record`; `perks`, the kit hooks from overclocks, by `GearRun.apply_to_unit`): `mutations` ({slot: id}), `rank`,
 `bond` (`{"id", "partner"}` unit id or `"partner_sid"`), `inoculated` (half Infection gain), `cured` (a mid-fight Serum
 happened; `after_fight` wipes the record's mutations), `serum` (full cures this soldier can give mid-fight; whoever owns
 Serum stock sets it). Kit's own bookkeeping keys start with `k_`.
 
 **Rules of the system.**
 - Rank 1-5; `after_fight(prog, unit, fight_number)` ranks up after run fights 1, 3, 5, 7 and queues a pick. Each rank is
-  +1 max HP (`Progression.max_hp`). A perk offer is 3 from the class pool minus owned, rares from Rank 4, deterministic
-  from `run.seed`, the soldier id and `picks_taken` (`Progression.perk_offer(run, record)`), so no offer state is stored.
+  +1 max HP (`Progression.max_hp`). The pick is an Overclock: it rewrites one item the soldier wears, once per item.
+  An offer is 3 keys ("item:branch"), different items first, deterministic from `run.seed`, the soldier id, `picks_taken`
+  and what they wear (`Progression.overclock_offer(run, record)`), so no offer state is stored. With nothing left to
+  rewrite a pick waits for the next item.
+- An overclock branch is one of three shapes (see the top of `overclock.gd`): a looser item rule (`GearFx.rule(u, id)`),
+  kit hooks (`Kit.has_perk`), or a link: on a trigger, if a condition holds, do verbs to targets, once a turn per item.
+  Links emit `gear` events with `oc` and `verb`; EventPlayer's `OVERCLOCK_LOOK` gives each verb its colour and sound.
+  tests/test_overclock.gd runs every one.
 - A mutation is awake while `Infection.tier(unit.infection) >= MutationData.awake_at(id)`; dormant ones do nothing and
   count for no tags. Graft adds +10/+15/+20 Infection to the soldier record (capped at 99 between fights); actives cost
-  5/10/15 per use, modified by Sealed Suit (+5), Willing Host and Apex (-5 each, minimum 5) and Patient Zero (0).
+  5/10/15 per use, modified by Sealed Suit (+5), Willing Host (-5, minimum 5) and Patient Zero (0).
 - Modifiers ignore Infection added before turn 1 (`s.turn == 0`), so restoring carried Infection is exact.
 - Serum: `Progression.full_cure(record)` between fights (or the `prog_serum` action for 4 of the player's samples);
   the `serum` ability mid-fight (adjacent ally, 2 actions). Both wipe every mutation and leave the soldier Inoculated
   (half Infection gain) for 2 fights.
-- Tag counts for GearTags: `Progression.tag_counts(record)` / `unit_tag_counts(unit)` (perk tags + awake mutation tags,
+- Tag counts for GearTags: `Progression.tag_counts(record)` / `unit_tag_counts(unit)` (awake mutation tags,
   +1 Strain per awake mutation; only tags above 0; names are `Progression.TAGS`).
-- Reward cards for GearRun: `perk_card(rng, record)`, `mutation_card(rng, record)`, `apply_card(record, card)`;
+- Reward cards for GearRun: `mutation_card(rng, record)`, `apply_card(record, card)`;
   nests: `queue_nest_offer(run, record)` (picked with `prog_graft`, may hold a Bonded card with a partner).
 - NodeRules hooks: `grant_random_mutation(run, record)`, `mutations_of(record)`, `remove_mutation(record, id)`,
-  `grant_perk_pick(run, record)`, `mutation_name(id)`, `full_cure(record)`.
+  `grant_pick(run, record)`, `mutation_name(id)`, `full_cure(record)`.
 - Unlocks: `unlocked_classes(meta)` (base 4, `hazmat` with `act1_boss_beaten`, `vector` with `vector_unlocked`);
   `on_fight_end(run, outcome)` sets `vector_unlocked` when a won fight ends with a Mutating+ soldier who didn't Turn.
 
-Run actions (`prog_*`, need `player` = the soldier's controller, not during a fight): `prog_perk_pick` {`sid`, `perk`},
+Run actions (`prog_*`, need `player` = the soldier's controller, not during a fight): `prog_overclock` {`sid`, `key`}, `prog_skip_pick` {`sid`},
 `prog_graft` {`sid`, `mutation`, `partner` for Bonded}, `prog_skip_offer` {`sid`}, `prog_serum` {`sid`}.
-Run events: `perk_pick` (`sid`, `perk`), `graft` (`sid`, `mutation`), `cured` (`sid`), `class_unlocked` (`kind`).
+Run events: `overclock` (`sid`, `key`), `graft` (`sid`, `mutation`), `cured` (`sid`), `class_unlocked` (`kind`).
 
 **Simplifications vs the doc** (worth a later pass): Hive Hush
 only stops dormant Infected spotting you beyond 4 tiles; Lure Scent's aim bonus applies to reaction shots at enemies
@@ -259,20 +267,20 @@ Body-part upgrades from Act 2 and Rank 3 (`GraftData.FROM_ACT`/`FROM_RANK`). Fou
 
 Run-level and pure data, like the rules core. Design: "Equipment and builds" in the design doc.
 
-- **Data** (`GearData`): `ITEMS` (66: name, tag, slot, rarity `common|uncommon|rare`, `role`, `takes`, `makes`, desc,
-  desc_mk2), `KEYSTONES` (10: rule rewriters for the `keystone` slot, one per soldier, not sold, no Mk II), `CONSUMABLES`
-  (with `price`), `TAGS` (8 capitalised names, a colour and a word only). `price(id)`, `upgrade_price(id)` (Armorer).
+- **Data** (`GearData`): `ITEMS` (66: name, tag, slot, rarity `common|uncommon|rare`, `role`, `takes`, `makes`, desc),
+  `KEYSTONES` (10: rule rewriters for the `keystone` slot, one per soldier, not sold, not overclocked), `CONSUMABLES`
+  (with `price`), `TAGS` (8 capitalised names, a colour and a word only). `price(id)`, `desc(id, oc)`.
 - **Roles and links**: every item has one role from `ROLES` (source makes a status, relay turns or spreads one, payoff
   cashes one in, bend rewrites a rule) and reads (`takes`) and makes (`makes`) things from `LINKS`. A build is items that
   feed each other (`GearData.feeds(a, b)`); nothing counts pieces. A payoff reads what the shot found on the target
   (`GearFx.before_shot`), so a status pays out from the next hit on. tests/test_item_roles.gd holds the table to this.
 - **Loadout** (`Loadout`, on the run soldier record as `record.gear`):
-  `{"slots": {slot: {"id", "mk"} | null}, "pockets": [{"id", "charges"} | null]}`. Always go through
-  `Loadout.equip(run, record, id)` (duplicate -> Mk II; a different item in the slot goes to the stash,
-  or is scrapped for 10 Supplies if the stash is full), `unequip`, `upgrade(record, slot)`,
+  `{"slots": {slot: {"id", "oc"} | null}, "pockets": [{"id", "charges"} | null]}`. Always go through
+  `Loadout.equip(run, record, id)` (a duplicate or the old item in the slot goes to the stash,
+  or is scrapped for 10 Supplies if the stash is full), `unequip`, `overclock(record, id, branch)`,
   `take_from_stash`, `add_consumable`, `use_consumable`. The 4-item squad stash is `run.gear.stash`.
 - **Tags** (`GearTags`): `counts(record)` / `unit_counts(unit)` = gear + `Progression.tag_counts` /
-  `Progression.unit_tag_counts` (perks and awake mutations; loaded by path `res://progression/progression.gd`,
+  `Progression.unit_tag_counts` (awake mutations; loaded by path `res://progression/progression.gd`,
   optional), `ranked`, `diff`; `links(record)` / `squad_links(records)` = what the gear makes and takes, `connects(id, links)`.
 - **Keystones** (`ks_*`, rules in `GearFx`): Warrant `on_marked` / `on_kill`, Wildfire `on_team_phase_start` / `hazard_damage`,
   Field of Fire `Kit.keep_overwatch`, Aegis `guard_redirect` / `aegis_hold`, Crossfire `suppress_shot_ready` /
@@ -285,7 +293,7 @@ Run-level and pure data, like the rules core. Design: "Equipment and builds" in 
   included, 1 charge of their class consumable, `GearData.STARTER_CONSUMABLES`), `on_recruit(run, record)`
   (called by `RunRules.add_recruit`, same starter), `starting_kit_offers` (1 of 3
   Commons per soldier), `on_fight_won(run, "skirmish"|"nest"|"boss")` (one 1-of-3 offer per squad soldier:
-  gear 37%, gun 8%, perk 15%, mutation 15% (Progression cards), consumable 15%, cache 10%; from the
+  gear 52%, gun 8%, mutation 15% (Progression card), consumable 15%, cache 10%; from the
   second fight a card that connects and one that does not; nest card 1 Rare that connects; boss all Rare, its
   last card an alternate gun for the soldier's class, plus the Doctrine vote; Hazard pay), `has_pending`, `apply_to_unit(unit, entry)` (flat stats, stamps
   `status["gear"]`, `["gear_tags"]`, `["pockets"]`, `["armor"]`, `["doctrines"]`), `absorb(record, unit)`
@@ -360,8 +368,8 @@ rewards"). Pure run-level rules like `RunRules`, plus one screen per node kind i
 - **What nodes write**: shared values only through `RunRules.add_supplies` /
   `add_serum` / `add_outbreak` / `add_recruit`; soldier `hp`, `infection` (capped at 99 outside a
   fight), `injuries`, `scars`, `sit_out` (Checkpoint "held") and `status = gone` (Last seat);
-  gear only through `Loadout`; perks and mutations only through Progression (late-bound:
-  `grant_random_mutation`, `mutations_of`, `remove_mutation`, `full_cure`, `grant_perk_pick`,
+  gear only through `Loadout`; overclock picks and mutations only through Progression (late-bound:
+  `grant_random_mutation`, `mutations_of`, `remove_mutation`, `full_cure`, `grant_pick`,
   `mutation_name`), with a small fallback in `record.prog.mutations` before it lands. A recruit
   from Stragglers may carry `hidden_carrier: true` (it joins at 50 Infection).
 - **Modifiers set**: `extra_enemies` (Last broadcast +1, small ambush −1), `enemies_dead_at_start`
@@ -370,10 +378,10 @@ rewards"). Pure run-level rules like `RunRules`, plus one screen per node kind i
   (`{"kind": "skirmish"|"ambush", "objective"}`: Checkpoint "force the gate", Field chapel ambush).
 - **Depot**: 8 slots (gear 1 Common/Uncommon weighted to the squad's tags, gear 2 Uncommon or
   Rare from act 2, 1 alternate gun for a squad soldier's class (55 Uncommon / 90 Rare), 3 different consumables, 1 Serum dose for 50 once per depot, 1 service rolled from
-  Armorer / Recruit 45 / Scar removal 40), reroll 20 then 35 (keeps Serum and the service), sell
+  Armorer 45 (an overclock pick) / Recruit 45 / Scar removal 40), reroll 20 then 35 (keeps Serum and the service), sell
   back at 40%, Quartermaster Doctrine −15%. Buyers pick one of their own soldiers.
 - **Hospital**: one treatment per soldier by its owner; Patch up (full HP, −1 injury), Purge (−30
-  Infection, 15 Supplies), Train (extra perk pick), Full cure (2 doses). Healing or purging anyone
+  Infection, 15 Supplies), Train (an extra overclock), Full cure (2 doses). Healing or purging anyone
   raises Outbreak by 1 once per visit; Train doesn't.
 - **Events at Critical**: from Outbreak stage 3 every risky roll (op `chance`) is +20% likelier
   (`RunRules.event_risk`, max 90%), and the option text shows the raised odds.
@@ -383,7 +391,7 @@ rewards"). Pure run-level rules like `RunRules`, plus one screen per node kind i
 Node events (`run.event`): `event_start` (`event`, `subject`), `event_step` (`event`, `step`, `kind`),
 `event_choice` (`player`, `step`, `option`: empty for secret picks), `event_vote` (`option`, `votes`),
 `event_reveal` (`picks`), `event_end` (`event`, `results`, `fight`), `item_gained` (`sid`, `item`), `gun_gained` (`sid`, `gun`),
-`soldier_hp` / `soldier_infection` / `soldier_mutation` / `perk_pick` / `full_cure` / `sit_out`
+`soldier_hp` / `soldier_infection` / `soldier_mutation` / `pick_granted` / `full_cure` / `sit_out`
 (`sid`, ...), `modifier` (`key`, `value`), `depot_open`, `depot_bought`, `depot_sold`,
 `depot_reroll`, `hospital_open`, `hospital_treat` (`soldier`, `treatment`), `revive_gained`,
 `node_leave` (`player`).
@@ -622,7 +630,7 @@ Owned by the fog of war workstream. `Vision` is pure rules like `Combat`; the vi
 - **Shared squad vision**: a cell is visible when any living squad unit (soldiers and deployables, not
   Lapsed soldiers) is within its sight radius and `Combat.can_see` it. Sight: soldiers 8, Marksman 10,
   turret 6, enemies 8 (`Vision.KIND_SIGHT`), +2 on high ground (`Elevation.height` > 0), plus
-  `status["sight_bonus"]` for perks or gear. Queries: `sight(s, u)`, `cell_visible(s, team, c)` (cheap),
+  `status["sight_bonus"]` for gear. Queries: `sight(s, u)`, `cell_visible(s, team, c)` (cheap),
   `sees_unit(s, team, t)`, `visible_cells(s)`, `fog_grid(s)` (per cell `UNEXPLORED`/`EXPLORED`/`VISIBLE`),
   `is_explored`, `visible_enemies`. `Vision.disable(s)` turns fog off for a fight (other modules' tests).
 - **Line of sight by height** (`Combat.can_see`): between two ground-level cells a raised cell blocks
@@ -835,7 +843,7 @@ ready automatically (`Rules._auto_ready`) and watches until a recruit deploys af
 | `core/match_config.gd` `MatchConfig.for_fight` / `build` | run framework | Turns a fight node into a mission config, builds the GameState |
 | `story/` `Story`, `StoryProfile`, `StoryData` (+ `ui/story/`) | **story** | Wave count, Echoes, intel logs, the ending vote; scenes and radio |
 | `gear/` `GearRun` (+ `ui/gear/` screens) | **gear, rewards and loadout** | Gear, stash, post-fight 1-of-3 rewards, Doctrines, loadout |
-| `progression/` `Progression` | **ranks, perks and mutations** | Soldier rank/perk/mutation record, rank-up picks, grafts |
+| `progression/` `Progression` | **ranks, overclocks and mutations** | Soldier rank/mutation record, rank-up picks, grafts |
 | `nodes/` `NodeRules` | **events, shop and hospital** | Event, Supply depot, Field hospital and Survivors nodes |
 | `enemies/` `FightBuilder`, `EnemyRoster`, `Encounter` | **enemy roster and bosses** | Enemy lists per fight, elites, bosses, Outbreak effects in a fight, spore zones |
 | `mapgen/` `MapGen`, `objectives/` `Objectives` | **tactical map variety** | Mission maps per biome/objective, objective win rules |
@@ -910,7 +918,7 @@ Module-owned fields (opaque to the framework, saved and synced as-is):
 | `hp`, `max_hp`, `infection` | framework | carried between fights (copied back from the unit after each fight) |
 | `fights` | framework | fights survived (XP) |
 | `injuries` (int), `scars` (Array), `sit_out` (int fights to miss, e.g. Checkpoint "held") | framework, written by NodeRules | |
-| `prog` | **Progression** | `Progression.new_record(kind)`; rank, perks, mutations, pending picks |
+| `prog` | **Progression** | `Progression.new_record(kind)`; rank, mutations, pending picks |
 | `gear` | **GearRun** | loadout: 4 slots + 2 pockets |
 
 A soldier who dies or Turns stays in the list with that status; their owner's first reserve recruit
@@ -981,7 +989,7 @@ All static. Missing ones fall back to the stand-in in brackets.
   `after_fight(prog, unit, fight_number)` (queue rank-up picks), `has_pending(run) -> bool` [false],
   `on_recruit_deployed(new_prog, lost_prog)`, `on_fight_end(run, outcome)` (every fight, after the
   results are applied; may set unlock flags in `run.meta`), `unlocked_classes(meta) -> Array[String]`
-  (recruit pool), `validate`/`apply` for `prog_*` (perk picks, grafts, Serum use).
+  (recruit pool), `validate`/`apply` for `prog_*` (overclocks, grafts, Serum use).
 - **NodeRules**: `enter(run, kind)`, `is_done(run) -> bool` [true: the node is skipped],
   `validate`/`apply` for `node_*`, `screen(kind)`, `autoplay_actions(run)`. Events that fight set
   `modifiers.pending_fight`.

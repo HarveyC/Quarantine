@@ -20,7 +20,7 @@ static var _boost := 0
 const GOOD := Styles.HP
 const BAD := Styles.DANGER_TEXT
 ## Hover-card term for each swap's slot caption.
-const SLOT_TERMS := {"perk": "perk", "mutation": "mutation", "graft": "graft", "consumable": "pocket",
+const SLOT_TERMS := {"mutation": "mutation", "graft": "graft", "consumable": "pocket",
 	"cache": "supplies"}
 
 
@@ -55,7 +55,7 @@ static func kit(box: VBoxContainer, rec: Dictionary, inner: float, who_color := 
 		if slot == "gun":
 			continue
 		var it = Loadout.item_at(rec, slot)
-		box.add_child(_kit_row(slot, GearData.SLOT_NAMES[slot], GearCompare.gear_side(it.id, int(it.mk)) if it != null else {}, true, inner))
+		box.add_child(_kit_row(slot, GearData.SLOT_NAMES[slot], GearCompare.gear_side(it.id, int(it.get("oc", 0))) if it != null else {}, true, inner))
 	var ps := Loadout.pockets(rec)
 	var pock := Styles.hbox(8)
 	pock.add_child(_icon("consumable", Styles.MUTED))
@@ -103,7 +103,7 @@ static func _swap(box: VBoxContainer, s: Dictionary, inner: float) -> void:
 		_termed(slot_cap, SLOT_TERMS[s.kind])
 	cap.add_child(slot_cap)
 	box.add_child(cap)
-	if s.kind in ["perk", "cache"]:
+	if s.kind == "cache":
 		box.add_child(_side(s.new, "Gains", Styles.AMBER, inner, s, false))
 		return
 	var row := Styles.hbox(10)
@@ -112,11 +112,11 @@ static func _swap(box: VBoxContainer, s: Dictionary, inner: float) -> void:
 	var arrow := _icon("arrow_right", Styles.AMBER, 16)
 	arrow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(arrow)
-	row.add_child(_side(s.new, "Offered" if s.fate != "upgrade" else "Upgraded", Styles.AMBER, col_w, s, false))
+	row.add_child(_side(s.new, "Offered", Styles.AMBER, col_w, s, false))
 	box.add_child(row)
 
 
-## One column of a swap: caption, name in its rarity colour, rarity and Mk, tags, effect.
+## One column of a swap: caption, name in its rarity colour, rarity and overclock, tags, effect.
 static func _side(side: Dictionary, caption: String, cap_col: Color, w: float, s: Dictionary, old: bool) -> Control:
 	var v := Styles.vbox(4)
 	v.custom_minimum_size.x = w
@@ -139,8 +139,8 @@ static func _side(side: Dictionary, caption: String, cap_col: Color, w: float, s
 	var meta := _meta_text(s.kind, side)
 	if meta != "":
 		var ml := Styles.caps(meta, _px(10), col.darkened(0.1))
-		if side.has("mk") and int(side.mk) >= 2:
-			_termed(ml, "mk2")
+		if int(side.get("oc", 0)) > 0:
+			_termed(ml, "overclock")
 		v.add_child(ml)
 	var tags: Array = side.get("tags", [])
 	if not tags.is_empty():
@@ -193,12 +193,10 @@ static func _fates(d: Dictionary, inner: float) -> Array:
 				out.append(_line("loadout", "%s goes to the stash · %s" % [old, stash_txt], Styles.DIM, "stash", inner))
 			"scrap":
 				out.append(_line("supplies", "Stash full: %s is scrapped for +%d Supplies" % [old, Loadout.SCRAP_SUPPLIES], BAD, "stash", inner))
-			"upgrade":
-				out.append(_line("plus", "Merges into Mk II. No slot used", Styles.AMBER, "mk2", inner))
 			"copy_stash":
-				out.append(_line("loadout", "Already Mk II: this copy goes to the stash · %s" % stash_txt, Styles.DIM, "stash", inner))
+				out.append(_line("loadout", "Already worn: this copy goes to the stash · %s" % stash_txt, Styles.DIM, "stash", inner))
 			"copy_scrap":
-				out.append(_line("supplies", "Already Mk II, stash full: scrapped for +%d Supplies" % Loadout.SCRAP_SUPPLIES, BAD, "stash", inner))
+				out.append(_line("supplies", "Already worn, stash full: scrapped for +%d Supplies" % Loadout.SCRAP_SUPPLIES, BAD, "stash", inner))
 			"spare":
 				out.append(_line("weapon", "%s stays in the kit as a spare" % old, Styles.DIM, "", inner))
 			"owned":
@@ -268,7 +266,7 @@ static func _kit_row(icon: String, cap_text: String, side: Dictionary, colored: 
 		h.add_child(Styles.caps("Empty", _px(13), Styles.MUTED))
 		return h
 	var rar := str(side.get("rarity", ""))
-	var nm := Styles.bold(side.name + (" II" if int(side.get("mk", 1)) >= 2 else ""), _px(14),
+	var nm := Styles.bold(str(side.name), _px(14),
 		UI.rarity_color(rar) if colored and rar != "" else Styles.TEXT)
 	nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -355,8 +353,6 @@ static func _side_color(kind: String, rar: String) -> Color:
 			return Styles.TEAL
 		"graft":
 			return Styles.TEAL if rar == "bloom" else Color("#9fb4c8")
-		"perk":
-			return Styles.HP
 		"consumable", "cache":
 			return Styles.TEXT
 	return UI.rarity_color(rar) if rar != "" else Styles.TEXT
@@ -366,7 +362,8 @@ static func _meta_text(kind: String, side: Dictionary) -> String:
 	var rar := str(side.get("rarity", ""))
 	match kind:
 		"gear":
-			return "%s · Mk %s" % [GearData.RARITY_NAMES.get(rar, rar.capitalize()), "II" if int(side.get("mk", 1)) >= 2 else "I"]
+			var oc := Overclock.branch_name(str(side.get("id", "")), int(side.get("oc", 0)))
+			return GearData.RARITY_NAMES.get(rar, rar.capitalize()) + (" · " + oc if oc != "" else "")
 		"gun":
 			return GearData.RARITY_NAMES.get(rar, "Signature") if rar != "" else "Signature"
 		"graft":

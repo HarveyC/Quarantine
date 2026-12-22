@@ -13,7 +13,7 @@ const ICON_COLORS := {"patch": NodeUi.HEALTH, "purge": NodeUi.TEAL, "train": Nod
 	"refit": GraftFigure.STEEL, "amputate": GraftFigure.STEEL}
 
 
-## Trained soldiers of ours whose perk pick is still waiting: the pick opens at once, here.
+## Trained soldiers of ours whose overclock is still waiting: the pick opens at once, here.
 func _training_pending() -> bool:
 	if not RunHooks.has("Progression", "pending_picks") or not RunHooks.has("Progression", "pick_screen"):
 		return false
@@ -27,7 +27,7 @@ func _training_pending() -> bool:
 func _build(into: VBoxContainer) -> void:
 	set_scene("hospital", NodeUi.HEALTH, Vector2(0.75, 0.45), 0.16)
 	if _training_pending():
-		into.add_child(header("Field hospital · Act %d" % run.act, "Training: pick a perk", NodeUi.AMBER, wallet(), "train"))
+		into.add_child(header("Field hospital · Act %d" % run.act, "Training: pick an overclock", NodeUi.AMBER, wallet(), "train"))
 		var ctl: Control = RunHooks.call_static("Progression", "pick_screen").new()
 		ctl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		ctl.size_flags_vertical = Control.SIZE_EXPAND_FILL

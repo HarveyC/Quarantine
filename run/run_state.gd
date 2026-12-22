@@ -205,6 +205,8 @@ static func from_dict(d: Dictionary) -> RunState:
 		if d.has(key):
 			var v: Variant = d[key]
 			r.set(key, v.duplicate(true) if v is Dictionary or v is Array else v)
+	for rec in r.soldiers:
+		RunHooks.call_static("Progression", "migrate", [rec])
 	MetaUnlocks.bind(r.meta)
 	return r
 

@@ -3,7 +3,7 @@ extends RefCounted
 ## build is worth. Every level starts from the class kit and starting consumable and gets the same
 ## number of pieces for the act; the levels differ in how well the pieces feed each other
 ## (GearData "takes" and "makes"):
-##   none       the class kit alone (random class perks only)
+##   none       the class kit alone
 ##   scattered  pieces that don't plug into what the soldier already has
 ##   lane       each piece plugs into at least one other
 ##   full       each piece is the best-connected one on offer, best rarity first, Mk II upgrades
@@ -13,7 +13,7 @@ extends RefCounted
 
 const LEVELS: Array[String] = ["none", "scattered", "lane", "full"]
 
-## Tags perks, mutations and Grafts are picked by; the first is the primary tag of a "full" build.
+## Tags mutations and Grafts are picked by; the first is the primary tag of a "full" build.
 const LANES := GearData.CLASS_LANES
 
 ## Pieces a soldier typically owns on entering each act of a run (rank-ups come after fights
@@ -26,8 +26,6 @@ const BUDGET := {
 ## Highest item rarity on offer by act.
 const RARITY_CAP := {1: 0, 2: 1, 3: 2}
 const RARITY_ORDER := {"common": 0, "uncommon": 1, "rare": 2}
-## Mk II upgrades by level and act (full is "everything upgraded but one").
-const MK2 := {"lane": {2: 0, 3: 1}, "full": {2: 1, 3: 3}}
 const SLOT_ORDER: Array[String] = ["body", "head", "offhand", "weapon", "ammo", "utility", "utility2"]
 
 
@@ -37,7 +35,6 @@ static func make(rng: RandomNumberGenerator, kind: String, act: int, rank: int, 
 	prog.rank = rank
 	var rec := {"kind": kind, "prog": prog, "infection": 0, "hp": 10, "max_hp": 10}
 	var prefs := _prefs(kind, level)
-	_pick_perks(rng, prog, kind, rank, prefs, level)
 	Loadout.give_class_kit(rec)
 	var starter: String = GearData.STARTER_CONSUMABLES.get(kind, GearData.STARTER_FALLBACK[0])
 	Loadout.add_consumable(rec, starter, int(GearData.STARTER_CHARGES_BY_CLASS.get(kind, GearData.STARTER_CHARGES)))
@@ -45,6 +42,7 @@ static func make(rng: RandomNumberGenerator, kind: String, act: int, rank: int, 
 		return rec
 	var budget: Dictionary = BUDGET[act]
 	_pick_gear(rng, rec, act, int(budget.gear), level)
+	_overclock(rng, rec, rank)
 	if int(budget.gun) > 0:
 		_pick_gun(rng, rec, act, prefs, level)
 	_pick_mutations(rng, rec, int(budget.mut), prefs, level)
@@ -59,7 +57,7 @@ static func make(rng: RandomNumberGenerator, kind: String, act: int, rank: int, 
 	return rec
 
 
-## Tag counts of the record (gear, gun, perks, awake-or-not mutations, Grafts).
+## Tag counts of the record (gear, gun, awake-or-not mutations, Grafts).
 static func tags(rec: Dictionary) -> Dictionary:
 	return GearTags.counts(rec)
 
@@ -102,20 +100,13 @@ static func _best(cands: Array, tag_of: Callable, prefs: Array, level: String) -
 	return lane if not lane.is_empty() else cands
 
 
-static func _pick_perks(rng: RandomNumberGenerator, prog: Dictionary, kind: String, rank: int, prefs: Array, level: String) -> void:
-	var pool: Array = []
-	for id in PerkData.PERKS:
-		var p: Dictionary = PerkData.PERKS[id]
-		if p["class"] == kind and (not p.rare or rank >= 4):
-			pool.append(id)
-	var tag_of := func(id): return PerkData.PERKS[id].get("tag", "")
+## One overclock per rank gained, on worn items; which branch is luck at every level.
+static func _overclock(rng: RandomNumberGenerator, rec: Dictionary, rank: int) -> void:
 	for k in mini(rank - 1, 4):
-		if pool.is_empty():
-			break
-		var from := _best(pool, tag_of, prefs, level)
-		var id: String = from[rng.randi() % from.size()]
-		pool.erase(id)
-		prog.perks.append(id)
+		var open := Progression.open_items(rec)
+		if open.is_empty():
+			return
+		Loadout.overclock(rec, open[rng.randi() % open.size()], 1 + rng.randi() % 2)
 
 
 static func _pick_gear(rng: RandomNumberGenerator, rec: Dictionary, act: int, count: int, level: String) -> void:
@@ -123,7 +114,6 @@ static func _pick_gear(rng: RandomNumberGenerator, rec: Dictionary, act: int, co
 	var slots := SLOT_ORDER.duplicate()
 	_shuffle(rng, slots)
 	var holder := {"gear": {}}
-	var mk2: int = MK2.get(level, {}).get(act, 0)
 	for n in count:
 		var have := GearTags.links(rec)
 		var worn: Array = Loadout.equipped(rec).map(func(e): return e.id)
@@ -138,7 +128,7 @@ static func _pick_gear(rng: RandomNumberGenerator, rec: Dictionary, act: int, co
 		var top: float = pool.values().max()
 		var from: Array = pool.keys().filter(func(id): return pool[id] >= top)
 		from.sort()
-		Loadout.equip(holder, rec, from[rng.randi() % from.size()], 2 if n < mk2 else 1)
+		Loadout.equip(holder, rec, from[rng.randi() % from.size()])
 	if level == "full" and act >= 3:
 		var made := GearTags.links(rec)
 		var keys: Array = GearData.KEYSTONES.keys()

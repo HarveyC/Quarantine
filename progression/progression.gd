@@ -1,11 +1,11 @@
 class_name Progression
 extends RefCounted
-## A soldier's growth within a run: rank 1-5, class perks, grafted mutations, Serum cures.
+## A soldier's growth within a run: rank 1-5, overclock picks, grafted mutations, Serum cures.
 ## OWNER: progression workstream. Called by the run framework (RunSoldier, RunRules) through
-## RunHooks, by GearRun for perk/mutation reward cards and tag counts, and by NodeRules for events.
+## RunHooks, by GearRun for mutation reward cards and tag counts, and by NodeRules for events.
 ##
 ## The record ("prog") is a plain Dictionary stored at soldier_record.prog, opaque to other modules:
-##   kind, rank (1-5), perks: Array[String], picks (rank-up perk picks waiting),
+##   kind, rank (1-5), picks (rank-up overclocks waiting),
 ##   bonus_picks (extra picks that don't raise rank), picks_taken (counter, seeds the offers),
 ##   mutations: {slot: id}, inoculated (fights left at half Infection gain),
 ##   bond: {"id", "partner"} (partner = soldier sid), offers: Array of pending mutation offers
@@ -17,11 +17,7 @@ const TAGS: Array[String] = ["Burn", "Mark", "Suppress", "Overwatch", "Close", "
 const MAX_RANK := 5
 ## Run fight numbers after which a surviving soldier ranks up.
 const RANK_FIGHTS: Array[int] = [1, 3, 5, 7]
-const RARE_FROM_RANK := 4
 const OFFER_SIZE := 3
-## Class perks each take one of these slots. The four rank-up picks fill them exactly; any
-## extra pick (reward cards, Train) has to replace a perk the soldier already carries.
-const PERK_SLOTS := 4
 const INOCULATED_FIGHTS := 2
 ## Serum samples for one full cure (2 doses of 2 samples).
 const CURE_SAMPLES := 4
@@ -54,7 +50,7 @@ const WARDEN_HITS_TAKEN := 4
 # ---------------------------------------------------------------- record
 
 static func new_record(kind: String) -> Dictionary:
-	return {"kind": kind, "rank": 1, "perks": [], "picks": 0, "bonus_picks": 0, "picks_taken": 0,
+	return {"kind": kind, "rank": 1, "picks": 0, "bonus_picks": 0, "picks_taken": 0,
 		"mutations": {}, "inoculated": 0, "bond": {}, "offers": [], "grafts": {}, "bedding": false}
 
 
@@ -70,21 +66,25 @@ static func _prog(record: Dictionary) -> Dictionary:
 	return record
 
 
+## Saves from before Overclocks kept class perks: each one becomes a pick to spend.
+static func migrate(record: Dictionary) -> void:
+	var p := _prog(record)
+	if p.has("perks"):
+		p["bonus_picks"] = int(p.get("bonus_picks", 0)) + (p.perks as Array).size()
+		p.erase("perks")
+
+
 static func is_vector(record: Dictionary) -> bool:
 	return _prog(record).get("kind", record.get("kind", "")) == "vector"
 
 
 static func max_hp(kind: String, prog: Dictionary) -> int:
-	var hp: int = UnitData.SOLDIERS.get(kind, {}).get("max_hp", 1) + int(prog.get("rank", 1)) - 1
-	for id in prog.get("perks", []):
-		hp += int(PerkData.PERKS.get(id, {}).get("max_hp", 0))
-	return hp
+	return UnitData.SOLDIERS.get(kind, {}).get("max_hp", 1) + int(prog.get("rank", 1)) - 1
 
 
 ## Stamps the record onto a freshly made Unit (before HP and Infection are restored).
 static func apply_record(u: Unit, prog: Dictionary) -> void:
 	u.status["rank"] = int(prog.get("rank", 1))
-	u.status["perks"] = (prog.get("perks", []) as Array).duplicate()
 	u.status["mutations"] = (prog.get("mutations", {}) as Dictionary).duplicate()
 	if not (prog.get("bond", {}) as Dictionary).is_empty():
 		u.status["bond"] = {"id": prog.bond.id, "partner_sid": prog.bond.partner}
@@ -93,12 +93,6 @@ static func apply_record(u: Unit, prog: Dictionary) -> void:
 	u.max_hp = max_hp(u.kind, prog)
 	Grafts.apply_to_unit(u, prog)
 	u.hp = u.max_hp
-	for id in prog.get("perks", []):
-		var p: Dictionary = PerkData.PERKS.get(id, {})
-		u.defense += int(p.get("defense", 0))
-		u.mobility += int(p.get("mobility", 0))
-		if p.has("ability") and not u.abilities.has(p.ability):
-			u.abilities.append(p.ability)
 	var sig := Signatures.for_class(u.kind)
 	if sig != "" and int(prog.get("rank", 1)) >= Signatures.UNLOCK_RANK and not u.abilities.has(sig):
 		u.abilities.append(sig)
@@ -133,24 +127,24 @@ static func on_recruit_deployed(new_prog: Dictionary, lost_prog: Dictionary) -> 
 	new_prog.picks = rank - 1
 
 
-## Perk points the soldier has banked, whether or not there is a perk left to spend them on.
+## Overclocks the soldier has banked, whether or not they carry anything left to spend them on.
 static func raw_picks(record: Dictionary) -> int:
 	var p := _prog(record)
 	return int(p.get("picks", 0)) + int(p.get("bonus_picks", 0))
 
 
-## Picks that can actually be made now: never more than the perks still in the soldier's pool,
-## so a drained pool can't leave a pick screen with no cards.
+## Picks that can actually be made now: one per worn item still as it was found, so there is
+## never a pick screen with no cards. The rest wait for the next item.
 static func pending_picks(record: Dictionary) -> int:
-	return mini(raw_picks(record), perk_pool(record).size())
+	return mini(raw_picks(record), open_items(record).size())
 
 
-## True if another banked point would have a perk to buy (Train is refused when not).
+## True if another banked pick would have an item to rewrite (Train is refused when not).
 static func can_take_pick(record: Dictionary) -> bool:
-	return perk_pool(record).size() > raw_picks(record)
+	return open_items(record).size() > raw_picks(record)
 
 
-## True while any active soldier has a perk pick or mutation offer waiting (holds the REWARD phase).
+## True while any active soldier has an overclock pick or mutation offer waiting (holds the REWARD phase).
 static func has_pending(run: RunState) -> bool:
 	for r in run.soldiers:
 		if r.get("status", "") == RunSoldier.ACTIVE and (pending_picks(r) > 0 or not _prog(r).get("offers", []).is_empty()):
@@ -158,39 +152,45 @@ static func has_pending(run: RunState) -> bool:
 	return false
 
 
-const NO_PERK_SUPPLIES := 20
+const NO_PICK_SUPPLIES := 20
 
 
-## A bonus pick; with no perk left to buy, it pays Supplies instead.
-static func grant_perk_pick(run: RunState, record: Dictionary) -> void:
+## A bonus overclock; with nothing left to rewrite, it pays Supplies instead.
+static func grant_pick(run: RunState, record: Dictionary) -> void:
 	if not can_take_pick(record):
-		RunRules.add_supplies(run, NO_PERK_SUPPLIES, "no perks left")
+		RunRules.add_supplies(run, NO_PICK_SUPPLIES, "nothing to overclock")
 		return
 	var p := _prog(record)
 	p.bonus_picks = int(p.get("bonus_picks", 0)) + 1
 
 
-# ---------------------------------------------------------------- perks
+# ---------------------------------------------------------------- overclocks
 
-## Perk ids the soldier could be offered now: their class pool minus owned, rares from Rank 4.
-static func perk_pool(record: Dictionary) -> Array[String]:
-	var p := _prog(record)
+## Worn items that haven't been overclocked yet.
+static func open_items(record: Dictionary) -> Array[String]:
 	var out: Array[String] = []
-	for id in PerkData.pool(p.get("kind", record.get("kind", ""))):
-		if p.get("perks", []).has(id):
-			continue
-		if PerkData.PERKS[id].rare and int(p.get("rank", 1)) < RARE_FROM_RANK:
-			continue
-		out.append(id)
+	if record.has("prog"):   # a bare prog carries no gear
+		for e in Loadout.equipped(record):
+			if int(e.oc) == 0 and Overclock.can_take(e.id):
+				out.append(e.id)
 	return out
 
 
-## The 1-of-3 perk offer for this soldier's next pick. Deterministic from the run seed, the
-## soldier and how many picks they've made, so every peer and the pick screen agree without state.
-static func perk_offer(run: RunState, record: Dictionary) -> Array[String]:
+## The 1-of-3 offer for this soldier's next pick, as Overclock keys ("item:branch"): three different
+## items when they wear that many, else both branches of what they have. Deterministic from the run
+## seed, the soldier, their picks so far and what they wear, so every peer agrees without state.
+static func overclock_offer(run: RunState, record: Dictionary) -> Array[String]:
 	var r := RandomNumberGenerator.new()
-	r.seed = hash([run.seed, record.get("id", 0), int(_prog(record).get("picks_taken", 0)), "perk"])
-	return _draw(r, perk_pool(record), OFFER_SIZE)
+	r.seed = hash([run.seed, record.get("id", 0), int(_prog(record).get("picks_taken", 0)), "overclock"])
+	var items := _draw(r, open_items(record), 99)
+	var first := {}
+	var out: Array[String] = []
+	for id in items:
+		first[id] = 1 + r.randi() % 2
+		out.append(Overclock.key(id, first[id]))
+	for id in items:
+		out.append(Overclock.key(id, 3 - int(first[id])))
+	return out.slice(0, OFFER_SIZE)
 
 
 static func _draw(r: RandomNumberGenerator, pool: Array[String], n: int) -> Array[String]:
@@ -201,29 +201,11 @@ static func _draw(r: RandomNumberGenerator, pool: Array[String], n: int) -> Arra
 	return out
 
 
-static func perk_slots_full(record: Dictionary) -> bool:
-	return (_prog(record).get("perks", []) as Array).size() >= PERK_SLOTS
-
-
-## The perk a bot gives up when its slots are full ("" while one is free).
-static func default_replace(record: Dictionary) -> String:
-	return str(_prog(record).perks[0]) if perk_slots_full(record) else ""
-
-
-## Takes perk `id`. With every slot full, `replace` names the owned perk it pushes out (that perk
-## goes back into the pool); it is ignored while a slot is free.
-static func take_perk(record: Dictionary, id: String, replace := "") -> void:
-	var p := _prog(record)
-	if not p.has("perks"):
-		p.perks = []
-	if replace != "" and (p.perks.size() >= PERK_SLOTS) and p.perks.has(replace):
-		p.perks.erase(replace)
-	p.perks.append(id)
-	p.picks_taken = int(p.get("picks_taken", 0)) + 1
-
-
-static func perk_name(id: String) -> String:
-	return PerkData.PERKS.get(id, {}).get("name", id)
+## Rewrites the worn item `key` names.
+static func take_overclock(record: Dictionary, key: String) -> void:
+	if Loadout.overclock(record, Overclock.item_of(key), Overclock.branch_of(key)):
+		var p := _prog(record)
+		p.picks_taken = int(p.get("picks_taken", 0)) + 1
 
 
 # ---------------------------------------------------------------- mutations
@@ -352,27 +334,9 @@ static func mutation_card_for(id: String) -> Dictionary:
 		"bonded": m.get("bonded", false)}
 
 
-## One perk reward card (an extra pick from the class pool, no rank change), {} if none left.
-static func perk_card(rng: RandomNumberGenerator, record: Dictionary) -> Dictionary:
-	var pool := perk_pool(record)
-	if pool.is_empty() or perk_slots_full(record):
-		return {}
-	var id: String = pool[rng.randi() % pool.size()]
-	var p: Dictionary = PerkData.PERKS[id]
-	return {"kind": "perk", "id": id, "name": p.name, "desc": p.desc, "tag": p.tag,
-		"rarity": "rare" if p.rare else "common"}
-
-
 ## Applies a reward card picked in GearRun's screen. Returns "" or a reason.
 static func apply_card(record: Dictionary, card: Dictionary) -> String:
 	match card.get("kind", ""):
-		"perk":
-			if _prog(record).get("perks", []).has(card.id):
-				return "Already has that perk"
-			if perk_slots_full(record):
-				return "Perk slots are full"
-			take_perk(record, card.id)
-			return ""
 		"mutation":
 			return graft(record, card.id)
 		"graft":
@@ -428,23 +392,19 @@ static func grant_random_mutation(run: RunState, record: Dictionary) -> String:
 
 # ---------------------------------------------------------------- tags
 
-## Tag counts from class perks, grafts and awake mutations (+1 Strain per awake mutation), only
+## Tag counts from grafts and awake mutations (+1 Strain per awake mutation), only
 ## tags above 0, e.g. {"Guard": 2, "Strain": 1}. GearRun adds gear.
 static func tag_counts(record: Dictionary) -> Dictionary:
 	var p := _prog(record)
-	return _count(p.get("perks", []), p.get("mutations", {}), _tier(record), Grafts.of(record))
+	return _count(p.get("mutations", {}), _tier(record), Grafts.of(record))
 
 
 static func unit_tag_counts(u: Unit) -> Dictionary:
-	return _count(u.status.get("perks", []), u.status.get("mutations", {}), Infection.tier(u.infection), Grafts.of_unit(u))
+	return _count(u.status.get("mutations", {}), Infection.tier(u.infection), Grafts.of_unit(u))
 
 
-static func _count(perks: Array, mutations: Dictionary, tier: int, grafts: Dictionary = {}) -> Dictionary:
+static func _count(mutations: Dictionary, tier: int, grafts: Dictionary = {}) -> Dictionary:
 	var out := Grafts.tag_counts(grafts)
-	for id in perks:
-		var tag: String = PerkData.PERKS.get(id, {}).get("tag", "")
-		if tag != "":
-			out[tag] = int(out.get(tag, 0)) + 1
 	for id in mutations.values():
 		if tier >= MutationData.awake_at(id) and tier < Infection.Tier.TURNED:
 			var tag: String = MutationData.get_def(id).tag
@@ -490,8 +450,8 @@ static func _unlock(run: RunState, kind: String) -> void:
 
 # ---------------------------------------------------------------- run actions
 
-## prog_perk_pick {sid, perk}, prog_graft {sid, mutation, partner?} (from a queued offer),
-## (with every perk slot full it also needs replace: an owned perk id), prog_skip_offer {sid}, prog_skip_pick {sid}, prog_serum {sid} (full cure for 4 of the player's Serum samples).
+## prog_overclock {sid, key}, prog_graft {sid, mutation, partner?} (from a queued offer),
+## prog_skip_offer {sid}, prog_skip_pick {sid}, prog_serum {sid} (full cure for 4 of the player's Serum samples).
 static func validate(run: RunState, action: Dictionary) -> String:
 	var r := run.get_soldier(int(action.get("sid", -1)))
 	if r.is_empty() or r.get("status", "") != RunSoldier.ACTIVE:
@@ -502,16 +462,14 @@ static func validate(run: RunState, action: Dictionary) -> String:
 		return "Not now"
 	var p := _prog(r)
 	match action.get("type", ""):
-		"prog_perk_pick":
+		"prog_overclock":
 			if pending_picks(r) <= 0:
-				return "No perk pick waiting"
-			if not perk_offer(run, r).has(str(action.get("perk", ""))):
+				return "No overclock waiting"
+			if not overclock_offer(run, r).has(str(action.get("key", ""))):
 				return "Not on offer"
-			if perk_slots_full(r) and not (p.get("perks", []) as Array).has(str(action.get("replace", ""))):
-				return "Perk slots are full: pick a perk to replace"
 		"prog_skip_pick":
 			if pending_picks(r) <= 0:
-				return "No perk pick waiting"
+				return "No overclock waiting"
 		"prog_graft":
 			if p.get("offers", []).is_empty():
 				return "No mutation offer waiting"
@@ -541,15 +499,15 @@ static func apply(run: RunState, action: Dictionary) -> void:
 	var r := run.get_soldier(int(action.sid))
 	var p := _prog(r)
 	match action.type:
-		"prog_perk_pick":
+		"prog_overclock":
 			if Signatures.intro_for(r) != "":
 				p.sig_seen = true
-			take_perk(r, action.perk, str(action.get("replace", "")))
+			take_overclock(r, action.key)
 			if int(p.get("picks", 0)) > 0:
 				p.picks = int(p.picks) - 1
 			else:
 				p.bonus_picks = int(p.bonus_picks) - 1
-			run.emit({"type": "perk_pick", "sid": r.id, "perk": action.perk})
+			run.emit({"type": "overclock", "sid": r.id, "key": action.key})
 		"prog_skip_pick":
 			if int(p.get("bonus_picks", 0)) > 0:
 				p.bonus_picks = int(p.bonus_picks) - 1
@@ -575,17 +533,14 @@ static func pick_screen() -> Script:
 	return load("res://progression/pick_screen.gd")
 
 
-## Default choices for headless autoplay (RunAutoplay, net playtest): each waiting perk pick takes
+## Default choices for headless autoplay (RunAutoplay, net playtest): each waiting overclock takes
 ## the first card on offer, and mutation offers are skipped.
 static func autoplay_actions(run: RunState) -> Array:
 	var out: Array = []
 	for r in run.squad():
 		var player := run.controller_of(r)
 		if pending_picks(r) > 0:
-			var offer := perk_offer(run, r)
-			if not offer.is_empty():
-				out.append({"type": "prog_perk_pick", "player": player, "sid": r.id, "perk": offer[0],
-					"replace": default_replace(r)})
+			out.append({"type": "prog_overclock", "player": player, "sid": r.id, "key": overclock_offer(run, r)[0]})
 		elif not _prog(r).get("offers", []).is_empty():
 			out.append({"type": "prog_skip_offer", "player": player, "sid": r.id})
 	return out

@@ -6,7 +6,6 @@ extends RefCounted
 ## Status keys owned here (in `unit.status`):
 ##   "burning": int        Burning ticks left (2 damage at each team phase start)
 ##   "burn_source": int    unit id that set it Burning (Wildfire)
-##   "suppress_extra": int extra aim penalty on a Suppressed unit (Shock rounds Mk II)
 ##   "contained": int      phase index until which the unit gains no Infection (Breather mask)
 ##   "restrained": int     phase index a Containment foam restraint ends on
 ##   "suppressed_by": int  unit id whose Suppress is on it (Crossfire keystone)
@@ -39,20 +38,20 @@ const CROSSHAIR_AIM := 20   # reaction: overwatch shots at a Marked enemy
 ## turn's shot is still there for the next one to read.
 const MARK_PHASES := 3
 const BURN_TURNS := 2
+const PURIFIER := 3   # Infection a Purifier rounds hit takes off the shooter
 const CATHARSIS_PER_DAMAGE := 3
 ## Kindled Spores: Infection each ignition costs the soldier.
 const KINDLED_INFECTION := 2
 
-## Gadget abilities: targeting, action cost (0 = free, -1 = ends turn), uses per fight
-## (Mk I, Mk II; 0 = unlimited) and cooldown (Mk I, Mk II).
+## Gadget abilities: targeting, action cost (0 = free, -1 = ends turn), uses per fight (0 = unlimited) and cooldown.
 const GADGETS := {
-	"flare_launcher": {"targeting": "cell", "cost": 1, "uses": [0, 0], "cooldown": [3, 2], "range": 8.0},
-	"adrenal_pump": {"targeting": "none", "cost": 0, "uses": [1, 2], "cooldown": [0, 0]},
-	"deployable_cover": {"targeting": "cell", "cost": 1, "uses": [1, 2], "cooldown": [0, 0], "range": 1.5},
-	"sentry_turret": {"targeting": "cell", "cost": 1, "uses": [1, 1], "cooldown": [0, 0], "range": 3.0},
+	"flare_launcher": {"targeting": "cell", "cost": 1, "uses": 0, "cooldown": 3, "range": 8.0},
+	"adrenal_pump": {"targeting": "none", "cost": 0, "uses": 1, "cooldown": 0},
+	"deployable_cover": {"targeting": "cell", "cost": 1, "uses": 1, "cooldown": 0, "range": 1.5},
+	"sentry_turret": {"targeting": "cell", "cost": 1, "uses": 1, "cooldown": 0, "range": 3.0},
 }
-## Sentry turret per Mk: team phases it lasts, aim, damage (Deployables runs it).
-const TURRET := [{"turns": 3, "aim": 60, "damage": 2}, {"turns": 4, "aim": 70, "damage": 3}]
+## Sentry turret: team phases it lasts, aim, damage (Deployables runs it).
+const TURRET := {"turns": 3, "aim": 60, "damage": 2}
 const CONSUMABLE_USE := {
 	"medkit": {"targeting": "unit", "cost": 1},
 	"suppressant_shot": {"targeting": "unit", "cost": 1},
@@ -73,16 +72,23 @@ static func is_pending(id: String) -> bool:
 
 # --- Queries ---------------------------------------------------------------------------
 
-static func mk(u: Unit, id: String) -> int:
+## True when the soldier wears `id` and still has it.
+static func has(u: Unit, id: String) -> bool:
+	return oc(u, id) >= 0
+
+
+## Which Overclock branch the worn item took: 0 none, 1 or 2; -1 when the soldier isn't wearing it.
+static func oc(u: Unit, id: String) -> int:
 	var g: Dictionary = u.status.get("gear", {})
 	for slot in g:
 		if g[slot].id == id and not u.status.get("stolen", []).has(id):   # a Cutter has it
-			return int(g[slot].mk)
-	return 0
+			return int(g[slot].get("oc", 0))
+	return -1
 
 
-static func has(u: Unit, id: String) -> bool:
-	return mk(u, id) > 0
+## True when the worn item took the Overclock branch that loosens its own rule.
+static func rule(u: Unit, id: String) -> bool:
+	return Overclock.branch(id, oc(u, id)).get("rule", false)
 
 
 static func is_burning(_s: GameState, u: Unit) -> bool:
@@ -133,8 +139,6 @@ static func odds_terms(s: GameState, a: Unit, t: Unit, from: Vector2i, reaction:
 			breakdown.append(["Breach and clear", Combat.COVER_FULL if cover == Types.Cover.FULL else Combat.COVER_HALF])
 		if last_round(a):
 			breakdown.append(["Last round", 100])
-		if mk(a, "speed_loader") >= 2 and a.status.get("gear_fresh_turn", -1) == s.turn:
-			breakdown.append(["Speed loader", Ammo.FRESH_AIM])
 	if reaction and a.team == Types.Team.PLAYER and is_marked(s, t):
 		breakdown.append(["Crosshair", CROSSHAIR_AIM])
 	if a.team == Types.Team.PLAYER and a.status.get("doctrines", []).has("buddy_system"):
@@ -142,8 +146,6 @@ static func odds_terms(s: GameState, a: Unit, t: Unit, from: Vector2i, reaction:
 			if o != a and _cheb(o.pos, from) == 1 and not o.is_enemy_of(a):
 				breakdown.append(["Buddy system", 10])
 				break
-	if Combat.has_status(s, a, "suppressed") and a.status.get("suppress_extra", 0) > 0:
-		breakdown.append(["Suppressed (gear)", -int(a.status.suppress_extra)])
 	if t.status.has("gear") and has(t, "riot_shield") and cover == Types.Cover.NONE:
 		breakdown.append(["Riot shield", -Combat.COVER_HALF])
 	elif cover == Types.Cover.NONE and t.team == Types.Team.PLAYER:
@@ -162,13 +164,13 @@ static func last_round(u: Unit) -> bool:
 	return has(u, "ks_last_round") and (u.status.get("last_round", false) or Ammo.rounds(u) == 1)
 
 
-## Before a shot spends its round (Combat.fire): what the hit will find on the target. Payoffs read
+## Before a shot spends its round (Combat.fire) or a melee hit lands (ClassAbilities.strike): what the hit will find on the target. Payoffs read
 ## this, so a status the shot itself puts on doesn't pay out until the next hit.
-static func before_shot(s: GameState, u: Unit, t: Unit) -> void:
+static func before_shot(s: GameState, u: Unit, t: Unit, melee := false) -> void:
 	if not u.status.has("gear"):
 		return
-	u.status["last_round"] = last_round(u)
-	u.status["shot_found"] = {"marked": is_marked(s, t), "suppressed": is_suppressed(s, t), "count": status_count(s, t)}
+	u.status["last_round"] = last_round(u) and not melee
+	u.status["shot_found"] = {"marked": is_marked(s, t), "burning": is_burning(s, t), "suppressed": is_suppressed(s, t), "count": status_count(s, t)}
 
 
 ## The hit lands again: `item` says why. A second landing never sets off a third of the same kind.
@@ -185,10 +187,10 @@ static func _payoffs(s: GameState, u: Unit, t: Unit, dmg: int, close: bool) -> v
 	if has(u, "headhunter") and found.get("marked", false) and int(u.status.get("headhunter_turn", -1)) != s.turn:
 		u.status["headhunter_turn"] = s.turn
 		_land_again(s, u, t, "headhunter", dmg)
-		if mk(u, "headhunter") < 2 and not t.status.get("warrant", false):
+		if not rule(u, "headhunter") and not t.status.get("warrant", false):
 			t.status.erase("tagged")
 	if has(u, "breach_and_clear") and found.get("suppressed", false) \
-			and (int(u.status.get("breach_clear_turn", -1)) != s.turn or (close and mk(u, "breach_and_clear") >= 2)):
+			and (int(u.status.get("breach_clear_turn", -1)) != s.turn or (close and rule(u, "breach_and_clear"))):
 		u.status["breach_clear_turn"] = s.turn
 		_land_again(s, u, t, "breach_and_clear", dmg)
 	if u.status.get("last_round", false):
@@ -204,18 +206,22 @@ static func shot_damage(s: GameState, u: Unit, t: Unit, dmg: int, reaction: bool
 	if not u.status.has("gear") or dmg <= 0:
 		return dmg
 	if has(u, "spore_rounds"):
-		dmg += awake_mutations(u) + (1 if mk(u, "spore_rounds") >= 2 else 0)
+		dmg += awake_mutations(u)
 	return dmg
 
 
 ## Everything a shot sets off once it has resolved: on-hit ammo, kills, self-Infection.
 static func after_shot(s: GameState, u: Unit, t: Unit, hit: bool, reaction: bool, dmg: int = 0) -> void:
 	if hit and u.status.get("deployable", "") == "turret" and t.is_alive():
-		_mark(s, t, MARK_PHASES, s.get_unit(int(u.status.get("owner_unit", -1))))
+		var by := s.get_unit(int(u.status.get("owner_unit", -1)))
+		_mark(s, t, MARK_PHASES, by)
+		if by != null and rule(by, "sentry_turret"):
+			ignite(s, by, t, BURN_TURNS)
 		s.emit({"type": "gear", "unit": u.id, "item": "mark", "target": t.id})
 	if not u.status.has("gear"):
 		return
 	var close := _dist(u.pos, t.pos) <= CLOSE
+	var found: Dictionary = u.status.get("shot_found", {})   # a free shot set off below overwrites it
 	if hit:
 		_payoffs(s, u, t, dmg, close)
 	u.status.erase("last_round")
@@ -227,23 +233,25 @@ static func after_shot(s: GameState, u: Unit, t: Unit, hit: bool, reaction: bool
 		_kindle(s, u, t)
 	if hit and t.is_alive():
 		if has(u, "shock_rounds"):
-			_suppress(s, u, t, 15 if mk(u, "shock_rounds") >= 2 else 0)
+			_suppress(s, u, t)
 		if has(u, "incendiary_rounds"):
-			ignite(s, u, t, mk(u, "incendiary_rounds") + 1)
+			ignite(s, u, t, BURN_TURNS)
 	if hit and has(u, "leech_rounds") and Infection.tier(u.infection) >= Infection.Tier.EXPOSED:
 		_mark(s, t, MARK_PHASES, u)
 		s.emit({"type": "gear", "unit": u.id, "item": "leech_rounds", "target": t.id})
-		Infection.add(s, u, 2 if mk(u, "leech_rounds") < 2 else 1)
+		Infection.add(s, u, 2)
 	if hit and t.team == Types.Team.ENEMY and has(u, "purifier_rounds") and u.infection > 0:
-		Infection.add(s, u, -(3 if mk(u, "purifier_rounds") < 2 else 5))
+		Infection.add(s, u, -PURIFIER)
 	if hit and close and dmg > 0 and has(u, "choke"):
 		for o in s.living():
 			if o != t and u.is_enemy_of(o) and _cheb(o.pos, t.pos) == 1:
-				var splash := dmg if mk(u, "choke") >= 2 else maxi(1, dmg / 2)
+				var splash := maxi(1, dmg / 2)
 				s.emit({"type": "gear", "unit": u.id, "item": "choke", "target": o.id, "damage": splash})
 				Rules.deal_damage(s, o, splash, u)
 				_pass_on(s, u, t, o)
 				break
+	if hit and u.is_enemy_of(t):
+		Overclock.on_hit(s, u, t, reaction, found)
 	if not t.is_alive() and u.is_enemy_of(t):
 		on_kill(s, u, t, reaction)
 
@@ -283,12 +291,15 @@ static func free_reload(u: Unit) -> bool:
 
 static func after_reload(s: GameState, u: Unit, _had: int) -> void:
 	GearLinks.on_reload(s, u)
+	Overclock.on_reload(s, u)
 	GearTricks.on_reload(s, u)
-	if mk(u, "speed_loader") >= 2:
-		u.status["gear_fresh_turn"] = s.turn
 
 
-static func on_kill(s: GameState, u: Unit, t: Unit, reaction: bool) -> void:
+static func on_kill(s: GameState, u: Unit, t: Unit, _reaction: bool) -> void:
+	if t.status.get("gear_killed", false):
+		return   # a free shot inside another already counted this kill
+	t.status["gear_killed"] = true
+	Overclock.on_kill(s, u, t)
 	GearLinks.on_kill(s, u, t)
 	GearTricks.on_kill(s, u, t)
 	GearLinks.on_kill_signature(s, u, t)
@@ -306,9 +317,8 @@ static func on_kill(s: GameState, u: Unit, t: Unit, reaction: bool) -> void:
 			s.emit({"type": "gear", "unit": u.id, "item": "mark_jump", "target": best.id, "from": t.id})
 			_mark(s, best, MARK_PHASES, u)
 	if is_burning(s, t) and has(u, "phosphor_rounds"):
-		var radius := 1 if mk(u, "phosphor_rounds") < 2 else 2
 		for o in s.living():
-			if u.is_enemy_of(o) and _cheb(o.pos, t.pos) <= radius:
+			if u.is_enemy_of(o) and _cheb(o.pos, t.pos) <= 1:
 				ignite(s, u, o, 1)
 
 
@@ -325,6 +335,8 @@ static func _mark(s: GameState, t: Unit, phases: int, u: Unit = null) -> void:
 ## Warrant (Keystone): a Mark `u` puts on `t` never runs out. Call after any Mark lands.
 static func on_marked(s: GameState, u: Unit, t: Unit, was := false) -> void:
 	GearLinks.on_marked(s, u, t, was)
+	if not was and u != null and t != null:
+		Overclock.on_mark(s, u, t)
 	if u == null or t == null or not t.is_alive() or not has(u, "ks_warrant"):
 		return
 	t.status["tagged"] = WARRANT_FOREVER
@@ -333,15 +345,11 @@ static func on_marked(s: GameState, u: Unit, t: Unit, was := false) -> void:
 		s.emit({"type": "gear", "unit": u.id, "item": "warrant", "target": t.id})
 
 
-static func _suppress(s: GameState, u: Unit, t: Unit, extra: int = 0) -> void:
+static func _suppress(s: GameState, u: Unit, t: Unit) -> void:
 	t.status["suppressed"] = Combat.suppress_until(s, u)
 	t.status["suppressed_by"] = u.id
 	t.status.erase("suppress_shot_used")
 	t.overwatch = false
-	if extra > 0:
-		t.status["suppress_extra"] = extra
-	else:
-		t.status.erase("suppress_extra")
 	s.emit({"type": "gear", "unit": u.id, "item": "suppress", "target": t.id})
 	GearLinks.on_suppressed(s, u, t)
 
@@ -439,7 +447,7 @@ static func on_suppress(s: GameState, u: Unit, t: Unit) -> void:
 static func damage_taken(s: GameState, target: Unit, amount: int, source: Unit) -> int:
 	amount = GearTricks.damage_taken(s, target, amount, source)
 	if amount > 0 and source != null and source.is_alive() and source.is_enemy_of(target) and has(target, "ember_plating"):
-		ignite(s, target, source, mk(target, "ember_plating"))
+		ignite(s, target, source, BURN_TURNS)
 	if amount > 0 and source != null and source.is_enemy_of(target) and target.status.has("gear"):
 		GearLinks.on_hurt(s, target, source)
 	var armor := int(target.status.get("armor", 0))
@@ -453,15 +461,13 @@ static func bite_infection(s: GameState, target: Unit, gain: int) -> int:
 	return gain
 
 
-## Hazard liner: true (and spent) for the first dose of Infection from an enemy or spores each round, two at Mk II.
+## Hazard liner: true (and spent) for the first dose of Infection from an enemy or spores each round.
 static func liner_blocks(s: GameState, u: Unit) -> bool:
 	if not has(u, "hazard_liner"):
 		return false
-	var rec: Dictionary = u.status.get("liner", {})
-	var used := int(rec.get("used", 0)) if int(rec.get("turn", -1)) == s.turn else 0
-	if used >= mk(u, "hazard_liner"):
+	if int(u.status.get("liner_turn", -1)) == s.turn:
 		return false
-	u.status["liner"] = {"turn": s.turn, "used": used + 1}
+	u.status["liner_turn"] = s.turn
 	s.emit({"type": "gear", "unit": u.id, "item": "hazard_liner"})
 	return true
 
@@ -622,10 +628,9 @@ static func owns(id: String) -> bool:
 static func _def(u: Unit, id: String) -> Dictionary:
 	var key := id.substr(5)
 	if id.begins_with("gear:") and GADGETS.has(key) and has(u, key):
-		var m := mk(u, key)
 		var g: Dictionary = GADGETS[key]
-		return {"targeting": g.targeting, "cost": g.cost, "uses": g.uses[m - 1], "cooldown": g.cooldown[m - 1],
-			"range": g.get("range", 1.5), "name": GearData.item_name(key), "desc": GearData.desc(key, m)}
+		return {"targeting": g.targeting, "cost": g.cost, "uses": 2 if rule(u, "deployable_cover") and key == "deployable_cover" else int(g.uses), "cooldown": g.cooldown,
+			"range": g.get("range", 1.5), "name": GearData.item_name(key), "desc": GearData.desc(key)}
 	if id.begins_with("item:") and CONSUMABLE_USE.has(key) and charges(u, key) > 0:
 		var c: Dictionary = CONSUMABLE_USE[key]
 		var reach: float = c.get("range", 1.5) + (Grafts.throw_bonus(u) if key in THROWN else 0.0)
@@ -862,7 +867,7 @@ static func apply_ability(s: GameState, u: Unit, action: Dictionary) -> void:
 				s.emit({"type": "overwatch", "unit": u.id})
 			return
 		"sentry_turret":
-			var k: Dictionary = TURRET[clampi(mk(u, key), 1, 2) - 1]
+			var k := TURRET
 			s.emit(ev)
 			var tu := Deployables.spawn(s, "turret", cell, u, k.turns)
 			if tu != null:

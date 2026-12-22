@@ -1,10 +1,10 @@
 extends PanelContainer
-## Rank-up perk picks and mutation offers, hosted inside the reward screen (Progression.pick_screen()).
+## Rank-up overclocks and mutation offers, hosted inside the reward screen (Progression.pick_screen()).
 ## One soldier at a time: a strip of portraits along the top for every local soldier with
 ## something waiting (a solo player picks for all four), the chosen soldier's portrait, rank and
-## stats on the left, and their three big cards to the right. A card shows a big icon, its tag
-## with set-bonus pips, the numbers as stat chips and one short line; the full rule is on hover
-## (TermTips, Shift for more). Hovering a card previews its stat change on the soldier.
+## stats on the left, and their three big cards to the right. An overclock card shows the item it
+## rewrites, the item's tag and what it adds; a mutation card shows its icon, tag, numbers as stat
+## chips and one short line. The full rule is on hover (TermTips, Shift for more).
 ## Sends prog_* run actions through session.submit_run. Amber = something to click,
 ## teal = Infection, a player-colour stripe marks whose soldier it is.
 
@@ -14,6 +14,7 @@ const Feel := preload("res://ui/ui_feel.gd")
 const Tips := preload("res://ui/tips/tips.gd")
 const Icons := preload("res://ui/icons.gd")
 const Draw := preload("res://ui/bloom_draw.gd")
+const IconArt := preload("res://ui/icon_art.gd")
 
 const CARD_W := 250.0
 const CARD_H := 460.0
@@ -30,11 +31,7 @@ var _fit: W.FitBox
 var _partner := {}
 ## The soldier whose cards are on screen.
 var _sel := -1
-## Stat tiles of the soldier on screen, by stat key, for the hover preview.
-var _tiles := {}
 var _portrait: W.Portrait
-## A perk picked while every slot is full, waiting for the owned perk it replaces.
-var _replacing := ""
 
 
 func setup(p_run: RunState, p_session) -> void:
@@ -78,7 +75,6 @@ func rebuild() -> void:
 	for c in _list.get_children():
 		_list.remove_child(c)
 		c.queue_free()
-	_tiles.clear()
 	_portrait = null
 	var waiting := _waiting()
 	if waiting.is_empty():
@@ -88,8 +84,6 @@ func rebuild() -> void:
 	for w in waiting:
 		if w[1].id == _sel:
 			cur = w
-	if cur[1].id != _sel:
-		_replacing = ""
 	_sel = cur[1].id
 	if waiting.size() > 1:
 		# The scroll box clips, so leave room above the strip for the lit tab's glow.
@@ -153,7 +147,6 @@ func _strip(waiting: Array) -> Control:
 		b.pressed.connect(func() -> void:
 			Feel.sound("pick")
 			_sel = sid
-			_replacing = ""
 			rebuild())
 		h.add_child(b)
 	return h
@@ -206,7 +199,6 @@ func _hero(p: int, r: Dictionary) -> Control:
 	for k in ["max_hp", "aim", "mobility", "defense"]:
 		var t := StatTile.new(k, st[k])
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_tiles[k] = t
 		grid.add_child(t)
 	info.add_child(grid)
 	var ir := Styles.hbox(8)
@@ -234,7 +226,7 @@ func _rank_row(r: Dictionary, picks: int) -> Control:
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var promoted := int(r.prog.get("picks", 0)) > 0
-	v.add_child(Styles.caps("Promoted" if promoted else "Bonus perk", 22, Styles.AMBER))
+	v.add_child(Styles.caps("Promoted" if promoted else "Overclock", 22, Styles.AMBER))
 	var pips := W.Pips.new(Vector2(22, 8))
 	pips.set_values(Progression.MAX_RANK, rank, 0, Styles.AMBER)
 	v.add_child(pips)
@@ -247,33 +239,15 @@ func _rank_row(r: Dictionary, picks: int) -> Control:
 		chips.add_child(W.chip("%d picks" % picks, Styles.AMBER, false, 14))
 	if chips.get_child_count() > 0:
 		v.add_child(chips)
-	var slots := Styles.hbox(8)
-	slots.add_child(Styles.caps("Perks", 14, Styles.DIM))
-	var sp := W.Pips.new(Vector2(22, 8))
-	sp.set_values(Progression.PERK_SLOTS, (r.prog.get("perks", []) as Array).size(), 0, Styles.AMBER)
-	sp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	slots.add_child(sp)
-	Tips.term(slots, "perk")
-	v.add_child(slots)
 	row.add_child(v)
 	return row
 
 
-## Max HP (rank and perks), aim, mobility and defense from perks, as the soldier spawns.
+## Max HP with rank, aim and mobility, as the soldier spawns.
 func _stats(r: Dictionary) -> Dictionary:
 	var base: Dictionary = UnitData.SOLDIERS.get(r.kind, {})
-	var out := {"max_hp": Progression.max_hp(r.kind, r.prog), "aim": int(base.get("aim", 0)),
+	return {"max_hp": Progression.max_hp(r.kind, r.prog), "aim": int(base.get("aim", 0)),
 		"mobility": int(base.get("mobility", 0)), "defense": 0}
-	for id in r.prog.get("perks", []):
-		var pk: Dictionary = PerkData.PERKS.get(id, {})
-		out.mobility += int(pk.get("mobility", 0))
-		out.defense += int(pk.get("defense", 0))
-	return out
-
-
-func _preview(perk: Dictionary) -> void:
-	for k in _tiles:
-		_tiles[k].set_delta(int(perk.get(k, 0)))
 
 
 func _preview_inf(to: int) -> void:
@@ -326,19 +300,19 @@ func _reveal(id: String) -> Control:
 
 func _cards(p: int, r: Dictionary) -> Control:
 	var row := Styles.hbox(14)
-	var counts := GearTags.counts(r)
-	if Progression.pending_picks(r) > 0 and _replacing != "":
-		row.add_child(_replace_cards(p, r, counts))
-	elif Progression.pending_picks(r) > 0:
-		for id in Progression.perk_offer(run, r):
-			var perk: Dictionary = PerkData.PERKS[id]
-			var b := PerkBrief.perk(id)
-			var col := GearData.tag_color(perk.tag) if perk.tag != "" else Styles.AMBER
-			var card := _card(b.icon, col, perk.name, perk.tag, counts, b.chips, b.short, "", perk.desc, perk.rare, [],
-				func(): _choose(p, r, id))
-			card.mouse_entered.connect(func(): _preview(perk))
-			card.mouse_exited.connect(func(): _preview({}))
-			row.add_child(card)
+	if Progression.pending_picks(r) > 0:
+		for key in Progression.overclock_offer(run, r):
+			var id := Overclock.item_of(key)
+			var oc := Overclock.branch_of(key)
+			var tag := str(GearData.get_item(id).get("tag", ""))
+			var col := GearData.tag_color(tag) if tag != "" else Styles.AMBER
+			var own := Styles.caps(GearData.item_name(id), 17, Styles.DIM)
+			own.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			own.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			own.custom_minimum_size.x = CARD_W - 40.0
+			row.add_child(_card("weapon", col, Overclock.branch_name(id, oc), tag, [],
+				str(Overclock.branch(id, oc).desc) + ".", "", GearData.desc(id, oc), [own],
+				func(): _submit({"type": "prog_overclock", "player": p, "sid": r.id, "key": key}), IconArt.item(id)))
 		var pass_up := Styles.icon_button("Skip", "close", "ghost", 19, 54)
 		pass_up.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		pass_up.pressed.connect(func(): _submit({"type": "prog_skip_pick", "player": p, "sid": r.id}))
@@ -348,9 +322,9 @@ func _cards(p: int, r: Dictionary) -> Control:
 		var inf := int(r.get("infection", 0))
 		for id in offer.cards:
 			var c := Progression.mutation_card_for(id)
-			var b := PerkBrief.mutation(id)
+			var b := MutationBrief.mutation(id)
 			var extra: Array = [_cost(c.graft), W.chip("%s" % Infection.tier_name(c.tier), Styles.TEAL_DIM, false, 14)]
-			var card := _card(b.icon, Styles.TEAL, c.name, c.tag, counts, b.chips, b.short, b.drawback, c.desc, false, extra,
+			var card := _card(b.icon, Styles.TEAL, c.name, c.tag, b.chips, b.short, b.drawback, c.desc, extra,
 				func(): _graft(p, r, id))
 			var graft: int = c.graft
 			card.mouse_entered.connect(func(): _preview_inf(mini(100, inf + graft)))
@@ -365,35 +339,6 @@ func _cards(p: int, r: Dictionary) -> Control:
 	return row
 
 
-## A perk was picked: straight away if a slot is free, else the soldier chooses which perk goes.
-func _choose(p: int, r: Dictionary, id: String) -> void:
-	if Progression.perk_slots_full(r):
-		_replacing = id
-		rebuild()
-		return
-	_submit({"type": "prog_perk_pick", "player": p, "sid": r.id, "perk": id})
-
-
-## The soldier's carried perks as cards: the one clicked is replaced by the new perk.
-func _replace_cards(p: int, r: Dictionary, counts: Dictionary) -> Control:
-	var col := Styles.hbox(14)
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for id in r.prog.get("perks", []):
-		var perk: Dictionary = PerkData.PERKS[id]
-		var b := PerkBrief.perk(id)
-		var pc := GearData.tag_color(perk.tag) if perk.tag != "" else Styles.AMBER
-		var owned: String = id
-		col.add_child(_card(b.icon, pc, perk.name, perk.tag, counts, b.chips, b.short, "", perk.desc, perk.rare, [],
-			func(): _submit({"type": "prog_perk_pick", "player": p, "sid": r.id, "perk": _replacing, "replace": owned})))
-	var back := Styles.icon_button("Back", "close", "ghost", 19, 54)
-	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	back.pressed.connect(func() -> void:
-		_replacing = ""
-		rebuild())
-	col.add_child(back)
-	return col
-
-
 ## "+15" next to the Infection icon: what grafting costs.
 func _cost(n: int) -> Control:
 	var h := Styles.hbox(4)
@@ -405,8 +350,8 @@ func _cost(n: int) -> Control:
 
 ## A pick card: a big icon in a glowing disc, the name, the tag with its set pips, the numbers
 ## as stat chips, one short line (and a drawback line for mutations). Hover shows `full`.
-func _card(icon: String, col: Color, title: String, tag: String, counts: Dictionary, stats: Array,
-		short: String, drawback: String, full: String, rare: bool, extra: Array, on_pick: Callable) -> Control:
+func _card(icon: String, col: Color, title: String, tag: String, stats: Array,
+		short: String, drawback: String, full: String, extra: Array, on_pick: Callable, art: Texture2D = null) -> Control:
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(CARD_W, CARD_H)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -424,7 +369,7 @@ func _card(icon: String, col: Color, title: String, tag: String, counts: Diction
 	b.set_meta("body", box)
 	var top := CenterContainer.new()
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(_disc(icon, col, 116))
+	top.add_child(IconDisc.new(icon, col, 116, art))
 	box.add_child(top)
 	var name := Styles.keep_words(Styles.caps(title, 30))
 	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -435,9 +380,7 @@ func _card(icon: String, col: Color, title: String, tag: String, counts: Diction
 	tr.alignment = FlowContainer.ALIGNMENT_CENTER
 	tr.add_theme_constant_override("h_separation", 8)
 	tr.add_theme_constant_override("v_separation", 6)
-	if rare:
-		tr.add_child(W.chip("Rare", Styles.AMBER, true, 14))
-	tr.add_child(TagPips.new(tag, int(counts.get(tag, 0))))
+	tr.add_child(TagChip.new(tag))
 	for e in extra:
 		tr.add_child(e)
 	box.add_child(tr)
@@ -506,10 +449,12 @@ class IconDisc extends Control:
 	const Icons := preload("res://ui/icons.gd")
 	const Draw := preload("res://ui/bloom_draw.gd")
 	var icon := ""
+	var art: Texture2D
 	var color := Styles.AMBER
 
-	func _init(i: String, c: Color, px: float) -> void:
+	func _init(i: String, c: Color, px: float, a: Texture2D = null) -> void:
 		icon = i
+		art = a
 		color = c
 		custom_minimum_size = Vector2(px, px)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -522,7 +467,11 @@ class IconDisc extends Control:
 		draw_circle(c, R - 3.0, Color(color, 0.12))
 		draw_arc(c, R - 2.0, 0, TAU, 64, Color(color, 0.75), 2.0, true)
 		var ip := R * 1.05
-		Icons.draw(self, icon, Rect2(c - Vector2(ip, ip) * 0.5, Vector2(ip, ip)), color, maxf(2.0, R * 0.07))
+		var box := Rect2(c - Vector2(ip, ip) * 0.5, Vector2(ip, ip))
+		if art != null:
+			draw_texture_rect(art, box, false, color)
+			return
+		Icons.draw(self, icon, box, color, maxf(2.0, R * 0.07))
 
 
 ## The rank as a big numeral in a glowing amber disc.
@@ -574,25 +523,20 @@ class StatChip extends PanelContainer:
 		add_child(v)
 
 
-## One soldier stat: icon, big value, label; a hovered card's change shows as "+1" in amber.
+## One soldier stat: icon, big value, label.
 class StatTile extends PanelContainer:
 	const Styles := preload("res://ui/styles.gd")
 	const W := preload("res://ui/widgets.gd")
 	const INFO := {"max_hp": ["health", "Max HP", Styles.HP], "aim": ["shoot", "Aim", Styles.TEXT],
 		"mobility": ["move", "Move", Styles.TEXT], "defense": ["armor", "Defense", Styles.TEXT]}
-	var base := 0
-	var _value: Label
-	var _delta: Label
-	var _sb: StyleBoxFlat
 
 	func _init(key: String, v: int) -> void:
-		base = v
-		_sb = Styles.panel_box(Color(1, 1, 1, 0.03), Styles.BORDER_SOFT, 12)
-		_sb.content_margin_left = 10
-		_sb.content_margin_right = 8
-		_sb.content_margin_top = 6
-		_sb.content_margin_bottom = 6
-		add_theme_stylebox_override("panel", _sb)
+		var sb := Styles.panel_box(Color(1, 1, 1, 0.03), Styles.BORDER_SOFT, 12)
+		sb.content_margin_left = 10
+		sb.content_margin_right = 8
+		sb.content_margin_top = 6
+		sb.content_margin_bottom = 6
+		add_theme_stylebox_override("panel", sb)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var info: Array = INFO[key]
 		var h := Styles.hbox(8)
@@ -602,31 +546,21 @@ class StatTile extends PanelContainer:
 		h.add_child(ic)
 		var col := Styles.vbox(-3)
 		var top := Styles.hbox(4)
-		_value = Styles.mono(str(v), 28, Styles.TEXT)
-		top.add_child(_value)
-		_delta = Styles.mono("", 20, Styles.AMBER)
-		_delta.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		top.add_child(_delta)
+		top.add_child(Styles.mono(str(v), 28, Styles.TEXT))
 		col.add_child(top)
 		col.add_child(Styles.caps(info[1], 13, Styles.DIM))
 		h.add_child(col)
 		add_child(h)
 
-	func set_delta(d: int) -> void:
-		_value.text = str(base + d)
-		_value.add_theme_color_override("font_color", Styles.AMBER_LIGHT if d != 0 else Styles.TEXT)
-		_delta.text = ("+%d" % d if d > 0 else str(d)) if d != 0 else ""
-		_sb.border_color = Styles.AMBER if d != 0 else Styles.BORDER_SOFT
 
 
-## A tag chip in the tag's own colour (Mark, Guard...) with its set-bonus pips: what the soldier
-## has now, plus a ghost pip for this card. "SET" when this card completes the set.
-class TagPips extends PanelContainer:
+## A tag chip in the tag's own colour (Mark, Guard...).
+class TagChip extends PanelContainer:
 	const Styles := preload("res://ui/styles.gd")
 	const W := preload("res://ui/widgets.gd")
 	const Tips := preload("res://ui/tips/tips.gd")
 
-	func _init(tag: String, have: int) -> void:
+	func _init(tag: String) -> void:
 		var c := GearData.tag_color(tag) if tag != "" else Styles.DIM
 		var sb := Styles.panel_box(Color(c, 0.1), Color(c, 0.7), Styles.PILL)
 		sb.content_margin_left = 10
@@ -668,7 +602,6 @@ func _graft(p: int, r: Dictionary, id: String) -> void:
 
 
 func _submit(action: Dictionary) -> void:
-	_replacing = ""
 	if session != null and session.has_method("submit_run"):
 		session.submit_run(action)
 	else:

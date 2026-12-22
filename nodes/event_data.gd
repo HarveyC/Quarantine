@@ -38,7 +38,7 @@ extends RefCounted
 ## Effects: {"op": ..., ...}
 ##   supplies / outbreak  {amount, unless_class?}
 ##   infection {amount, who}  heal_pct {pct, who}  hurt_pct {pct, who}
-##   mutation {who}  remove_mutation {who, serum}  perk_pick {who}
+##   mutation {who}  remove_mutation {who, serum}  overclock {who}
 ##   bloom_graft {who}           a Bloom graft in a random free slot, with its Infection (Grafts)
 ##   serum {samples, to: "player"|"least_serum"}
 ##   revive {count}              adds Revive charges to the shared pool
@@ -50,7 +50,7 @@ extends RefCounted
 ##   sit_out {who}               the soldier misses the next fight (held at the Checkpoint)
 ##   fight {objective, ambush?, small?}  the event ends in a fight (modifiers.pending_fight);
 ##                               small = one enemy fewer
-##   send_home {who}             the soldier leaves the run; the squad gains a Revive charge and their owner a perk pick
+##   send_home {who}             the soldier leaves the run; the squad gains a Revive charge and their owner an overclock
 ##   chance {p, then, else}      if_infected {at_least, who, then, else}
 ##   who: "soldier" (the chooser's pick), "subject", "all" (every present soldier)
 
@@ -424,7 +424,7 @@ const EVENTS := {
 				"kind": "vote",
 				"prompt": "Send {subject} home?",
 				"options": [
-					{"id": "send", "label": "Send them home", "desc": "{subject} leaves the run. Their owner gets a fresh recruit with a perk pick",
+					{"id": "send", "label": "Send them home", "desc": "{subject} leaves the run. Their owner gets a fresh recruit with an overclock",
 						"effects": [{"op": "send_home", "who": "subject"}],
 						"outcome": "{subject} is pushed through before they can argue. The winch shrieks, the gate grinds shut, and the squad is one shorter."},
 					{"id": "civilian", "label": "Give it to a civilian", "desc": "Outbreak -1", "default": true,
@@ -733,8 +733,8 @@ const EVENTS := {
 					{"id": "cut", "label": "Cut it", "desc": "Your soldier gains 10 Infection from the spray. If everyone cuts, Outbreak -3", "target": "own_soldier", "default": true,
 						"effects": [{"op": "infection", "amount": 10, "who": "soldier"}],
 						"outcome": "{soldier} hacks into the root. It bleeds light."},
-					{"id": "drink", "label": "Drink from it", "desc": "Your soldier gets a perk pick and +20 Infection", "target": "own_soldier",
-						"effects": [{"op": "perk_pick", "who": "soldier"}, {"op": "infection", "amount": 20, "who": "soldier"}],
+					{"id": "drink", "label": "Drink from it", "desc": "Your soldier gets an overclock and +20 Infection", "target": "own_soldier",
+						"effects": [{"op": "overclock", "who": "soldier"}, {"op": "infection", "amount": 20, "who": "soldier"}],
 						"outcome": "{soldier} puts their lips to the bark. For a moment they understand everything. Then most of it fades."},
 				],
 				"unanimous": {"option": "cut", "effects": [{"op": "outbreak", "amount": -3}],

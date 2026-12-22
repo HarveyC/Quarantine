@@ -5,7 +5,7 @@ extends RefCounted
 ## Suppress until it is reloaded. Every fight starts with full magazines.
 ## Pure rules. The round count lives in `unit.status["ammo"]` (set by `setup`); a unit without
 ## it (enemies, Lapsed or Turned soldiers, quick-match test units) never
-## runs dry. The gun's size is `mag` in Weapons.TABLE; gear, perks, Grafts and mutations move it.
+## runs dry. The gun's size is `mag` in Weapons.TABLE; nothing else moves it.
 ##
 ## Status keys owned here: "ammo" (rounds left), "ammo_free_turn" (turn the free reload was used).
 
@@ -13,10 +13,6 @@ const UNLIMITED := -1
 const DEFAULT_MAG := 6
 const SUPPRESS_ROUNDS := 2
 const RELOAD_COST := 1
-## Rounds the ammo levers add (see GearFx and Kit for the hooks that use them).
-const FRESH_AIM := 10              # Speed loader Mk II: aim on the shot after a reload
-const BANDOLIER := 2
-const BELT_FED := 4
 const BONE_SHOT_INFECTION := 5
 
 
@@ -36,12 +32,10 @@ static func can_fire(u: Unit) -> bool:
 
 ## Full magazine size right now: the gun's own plus everything that adds rounds.
 static func mag_size(u: Unit) -> int:
-	var n := Weapons.mag_of(u)
-	n += Kit.mag_bonus(u)
-	return maxi(1, n)
+	return maxi(1, Weapons.mag_of(u))
 
 
-## Gives a mission soldier a full magazine. Call after gear, perks and Grafts are stamped.
+## Gives a mission soldier a full magazine. Call after gear is stamped.
 ## Enemies stay unlimited.
 static func setup(u: Unit) -> void:
 	if u.team != Types.Team.PLAYER or not UnitData.SOLDIERS.has(u.kind):
@@ -80,15 +74,13 @@ static func give(u: Unit, n: int = 1) -> int:
 	return int(u.status["ammo"]) - had
 
 
-## Rounds a Suppress spends (Belt Fed spends none).
-static func suppress_rounds(u: Unit) -> int:
-	return 0 if Kit.has_perk(u, "belt_fed") else SUPPRESS_ROUNDS
+## Rounds a Suppress spends.
+static func suppress_rounds(_u: Unit) -> int:
+	return SUPPRESS_ROUNDS
 
 
-## True when the next Reload costs no action (Speed loader once a turn, Shell Game perk).
+## True when the next Reload costs no action (Speed loader, once a turn).
 static func reload_is_free(s: GameState, u: Unit) -> bool:
-	if Kit.free_reload(u):
-		return true
 	return GearFx.free_reload(u) and int(u.status.get("ammo_free_turn", -1)) != s.turn
 
 
@@ -101,7 +93,7 @@ static func reload_error(s: GameState, u: Unit) -> String:
 	return ""
 
 
-## A reload a perk gives for nothing (Walking Fire, Field Surgeon): refills the magazine and runs
+## A reload given for nothing (Field surgeon, overclocks): refills the magazine and runs
 ## every reload hook, costing no action.
 static func free_reload(s: GameState, u: Unit, why: String) -> void:
 	if not tracked(u) or rounds(u) >= mag_size(u):
@@ -110,12 +102,11 @@ static func free_reload(s: GameState, u: Unit, why: String) -> void:
 	refill(u)
 	s.emit({"type": "reload", "unit": u.id, "ammo": int(u.status["ammo"]), "mag": mag_size(u), "had": had, "free": true, "why": why})
 	GearFx.after_reload(s, u, had)
-	Kit.after_reload(s, u, had)
 
 
 static func apply_reload(s: GameState, u: Unit) -> void:
 	var free := reload_is_free(s, u)
-	if free and not Kit.free_reload(u):
+	if free:
 		u.status["ammo_free_turn"] = s.turn
 	if not free:
 		u.actions_left = maxi(0, u.actions_left - RELOAD_COST)
@@ -123,4 +114,3 @@ static func apply_reload(s: GameState, u: Unit) -> void:
 	refill(u)
 	s.emit({"type": "reload", "unit": u.id, "ammo": int(u.status["ammo"]), "mag": mag_size(u), "had": had, "free": free})
 	GearFx.after_reload(s, u, had)
-	Kit.after_reload(s, u, had)

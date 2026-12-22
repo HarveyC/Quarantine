@@ -176,11 +176,11 @@ static func fact_row(cells: Array, inner: float, tone := Styles.AMBER, hover_ter
 
 ## Fact cells for a gear gadget or consumable (cost first, then tiles, cooldown, uses per fight);
 ## empty for gear that has no action.
-static func gear_cells(id: String, mk: int) -> Array:
+static func gear_cells(id: String) -> Array:
 	var d: Dictionary = {}
 	if GearFx.GADGETS.has(id):
 		var g: Dictionary = GearFx.GADGETS[id]
-		d = {"cost": g.cost, "range": g.get("range", 0.0), "cooldown": g.cooldown[mk - 1], "uses": g.uses[mk - 1]}
+		d = {"cost": g.cost, "range": g.get("range", 0.0), "cooldown": g.cooldown, "uses": g.uses}
 	elif GearFx.CONSUMABLE_USE.has(id):
 		var c: Dictionary = GearFx.CONSUMABLE_USE[id]
 		d = {"cost": c.cost, "range": c.get("range", 0.0), "cooldown": 0, "uses": 0}

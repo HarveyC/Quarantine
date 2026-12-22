@@ -6,7 +6,9 @@ func _init() -> void:
 	var run := RunRules.new_run(2, 81)
 	RunRules.start_run(run)
 	for r in run.squad():
-		Progression.grant_perk_pick(run, r)
+		for id in ["incendiary_rounds", "kevlar_vest", "laser_sight"]:
+			Loadout.equip(run, r, id)
+		Progression.grant_pick(run, r)
 		r.infection = 30
 	var first: Dictionary = run.squad()[0]
 	first.prog.bonus_picks = 0

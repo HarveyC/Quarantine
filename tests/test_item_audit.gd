@@ -45,7 +45,7 @@ func _add(s: GameState, kind: String, team: int, at: Vector2i) -> Unit:
 	return u
 
 
-## Gives `u` gear: items are ids (Mk I) or [id, mk] pairs; pockets get 2 charges each.
+## Gives `u` gear: items are ids or [id, overclock branch] pairs; pockets get 2 charges each.
 func _gear(u: Unit, items: Array, pockets: Array = []) -> void:
 	GearTags.set_progression(null)
 	var rec := {"id": u.id, "kind": u.kind}
@@ -53,8 +53,8 @@ func _gear(u: Unit, items: Array, pockets: Array = []) -> void:
 	for it in items:
 		var id: String = it if it is String else it[0]
 		Loadout.equip(run, rec, id)
-		if it is Array and it[1] >= 2 and not GearData.KEYSTONES.has(id):
-			Loadout.upgrade(rec, GearData.slot_of(id))
+		if it is Array and it[1] > 0:
+			Loadout.overclock(rec, id, it[1])
 	for p in pockets:
 		Loadout.add_consumable(rec, p, 2)
 	GearRun.apply_to_unit(u, rec)
@@ -143,14 +143,6 @@ func _cases() -> Dictionary:
 		"check": func(x): return "" if not Hazards.cells_of(x.s, "fire").is_empty() else "no fire"}
 	c["siphon"] = {"kind": "vector", "pre": func(x): x.ally.infection = 30, "act": func(x): return {"target": x.ally.id},
 		"check": func(x): return "" if x.u.infection > 0 and x.ally.infection < 30 else "nothing moved"}
-	c["purge"] = {"kind": "medic", "abilities": ["purge"], "pre": func(x): x.ally.infection = 40,
-		"act": func(x): return {"target": x.ally.id},
-		"check": func(x): return "" if x.ally.infection < 40 else "not purged"}
-	c["decon"] = {"kind": "medic", "abilities": ["decon"], "pre": func(x): x.ally.infection = 40,
-		"act": func(x): return {"target": x.ally.id},
-		"check": func(x): return "" if x.ally.infection == 30 and Combat.has_status(x.s, x.ally, "k_decon") else "no decon"}
-	c["squad_order"] = {"kind": "trooper", "abilities": ["squad_order"], "act": func(x): return {"target": x.ally.id},
-		"check": func(x): return "" if x.ally.actions_left == 3 else "no extra action"}
 	c["talk_down"] = {"kind": "trooper", "pre": func(x):
 			x.ally.status["lapsed"] = true
 			x.ally.ai_controlled = true,
@@ -583,7 +575,7 @@ func _passive_ctx(id: String) -> Dictionary:
 
 ## Items that are only flat stats: the stats land on the unit.
 func _stat_ok(id: String) -> String:
-	var st := GearData.stats(id, 1)
+	var st := GearData.stats(id)
 	if st.is_empty():
 		return ""
 	var base := _add(_state(), "trooper", Types.Team.PLAYER, U_AT)
@@ -604,7 +596,7 @@ func test_every_item_and_keystone_has_a_case() -> void:
 	var probes := _probes()
 	for id in GearData.ITEMS.keys() + GearData.KEYSTONES.keys():
 		var gadget := GearFx.GADGETS.has(id)
-		var stat_only := not GearData.stats(id, 1).is_empty() and not probes.has(id)
+		var stat_only := not GearData.stats(id).is_empty() and not probes.has(id)
 		assert_true(gadget or stat_only or probes.has(id), "%s has no audit probe in tests/test_item_audit.gd" % id)
 		assert_true(not GearFx.is_pending(id), "%s is still parked in GearFx.PENDING" % id)
 

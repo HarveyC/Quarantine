@@ -3,7 +3,7 @@ extends RefCounted
 ## starting equipment (gun with its range profile, class rig or melee weapon, consumable), the
 ## passive, and how to unlock the class while it's locked. Shift adds the full rules text and
 ## the gear tags the class's perks build around. Numbers come from UnitData, Weapons, Combat,
-## ClassAbilities, PerkData and Vision, so the card follows any retune.
+## ClassAbilities, Passives and Vision, so the card follows any retune.
 ## Hook a control with Tips.soldier_class(control, kind, locked); TipCard calls build().
 
 const Styles := preload("res://ui/styles.gd")
@@ -53,18 +53,6 @@ static func ability_icon(id: String) -> String:
 	return Icons.ABILITY_ICON.get(id, "ability")
 
 
-## Gear tags the class's perks build around, most common first.
-static func perk_tags(kind: String) -> Array[String]:
-	var count := {}
-	for p in PerkData.PERKS.values():
-		if p.get("class", "") == kind and str(p.get("tag", "")) != "":
-			count[p.tag] = int(count.get(p.tag, 0)) + 1
-	var out: Array[String] = []
-	out.assign(count.keys())
-	out.sort_custom(func(a, b) -> bool: return count[a] > count[b] or (count[a] == count[b] and a < b))
-	return out
-
-
 ## Aim the signature gun adds at `d` tiles (its close bonus, or the falloff past its range).
 static func range_aim(gun: Dictionary, d: float) -> int:
 	return RangeStrip.aim_at(gun, d)
@@ -101,7 +89,7 @@ static func build(card: Control, box: VBoxContainer, kind: String, locked: bool,
 		box.add_child(Styles.caps("finds a %s in a run" % str(cg.get("name", "")).to_lower(), 10, Styles.MUTED, false))
 	box.add_child(_rule())
 
-	var pas: Dictionary = PerkData.PASSIVES.get(kind, {})
+	var pas: Dictionary = Passives.of(kind)
 	if not pas.is_empty():
 		var r := Styles.hbox(8)
 		var star := W.Icon.new("perk", Styles.DIM, 18, 1.8)
@@ -115,17 +103,6 @@ static func build(card: Control, box: VBoxContainer, kind: String, locked: bool,
 		col.add_child(card.rich(str(pas.desc), inner - 26, 12, Styles.DIM))
 		r.add_child(col)
 		box.add_child(r)
-
-	if full:
-		var tags := perk_tags(kind)
-		if not tags.is_empty():
-			box.add_child(_rule())
-			var row := Styles.hbox(6)
-			row.add_child(Styles.caps("perks build", 10, Styles.MUTED, false))
-			for t in tags.slice(0, 3):
-				var key := "tag_" + str(t).to_lower()
-				row.add_child(Tips.chip(key, 10) if Glossary.has(key) else Styles.caps(str(t), 10, Styles.DIM))
-			box.add_child(row)
 
 
 static func _locked_row(card: Control, kind: String, inner: float) -> Control:

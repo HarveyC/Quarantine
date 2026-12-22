@@ -19,7 +19,7 @@ func _add(s: GameState, kind: String, team: int, at: Vector2i) -> Unit:
 	return u
 
 
-## Gives `u` gear: items is an Array of ids (Mk I) or [id, mk] pairs.
+## Gives `u` gear: items is an Array of ids or [id, overclock branch] pairs.
 func _gear(u: Unit, items: Array) -> void:
 	GearTags.set_progression(null)
 	var rec := {"id": u.id, "kind": u.kind}
@@ -27,8 +27,8 @@ func _gear(u: Unit, items: Array) -> void:
 	for it in items:
 		var id: String = it if it is String else it[0]
 		Loadout.equip(run, rec, id)
-		if it is Array and it[1] >= 2:
-			Loadout.upgrade(rec, GearData.slot_of(id))
+		if it is Array and it[1] > 0:
+			Loadout.overclock(rec, id, it[1])
 	GearRun.apply_to_unit(u, rec)
 
 
@@ -57,12 +57,12 @@ func test_damage_items() -> void:
 	var t := _add(s, "runner", Types.Team.ENEMY, Vector2i(4, 2))
 	t.max_hp = 40
 	t.hp = 40
-	_gear(u, [["pilot_light", 2]])
+	_gear(u, ["pilot_light"])
 	GearFx.after_shot(s, u, t, true, false, 3)
 	assert_eq(Hazards.cells_of(s, "fire").size(), 0, "no Wick on a target that isn't Burning")
 	t.status["burning"] = 2
 	GearFx.after_shot(s, u, t, true, false, 3)
-	assert_eq(Hazards.cells_of(s, "fire").size(), 4, "Wick Mk II lights 4 tiles behind a Burning target")
+	assert_eq(Hazards.cells_of(s, "fire").size(), 2, "Wick lights the tiles behind a Burning target")
 	_gear(u, ["hollow_points"])
 	_hit(s, u, t, 3)
 	assert_true(not t.status.has("k_skip_turn"), "Pin shot needs a Suppressed target")
@@ -106,8 +106,6 @@ func test_status_plating_halves_the_right_attacker() -> void:
 	assert_eq(GearFx.damage_taken(s, u, 6, e), 6, "an ordinary enemy hits in full")
 	e.status["suppressed"] = Combat.phase_index(s) + 2
 	assert_eq(GearFx.damage_taken(s, u, 6, e), 3, "a Suppressed one for half")
-	_gear(u, [["plated_rig", 2]])
-	assert_eq(GearFx.damage_taken(s, u, 6, e), 2, "a third at Mk II")
 	_gear(u, ["flame_coat"])
 	assert_eq(GearFx.damage_taken(s, u, 6, e), 6, "the coat reads fire, not Suppress")
 	e.status["burning"] = 2
@@ -134,12 +132,12 @@ func test_a_status_pays_out_on_the_next_hit() -> void:
 	var t := _add(s, "brute", Types.Team.ENEMY, Vector2i(6, 2))
 	t.max_hp = 50
 	t.hp = 50
-	_gear(u, ["laser_sight", ["headhunter", 2]])
+	_gear(u, ["laser_sight", ["headhunter", 1]])
 	_hit(s, u, t, 3)
 	assert_eq(t.hp, 50, "the hit that Marks pays nothing extra")
 	_hit(s, u, t, 3)
 	assert_eq(t.hp, 47, "the next one lands twice")
-	assert_true(GearFx.is_marked(s, t), "and Mk II keeps the Mark")
+	assert_true(GearFx.is_marked(s, t), "and Open contract keeps the Mark")
 
 
 ## A status made by this turn's shot is still there for the next turn's.
@@ -180,22 +178,12 @@ func test_leech_rounds_mark_for_infection() -> void:
 	assert_true(u.infection > 30, "and took Infection")
 
 
-func test_mk2_rigs_and_melee() -> void:
+func test_overclocked_melee() -> void:
 	var s := _state()
 	var u := _add(s, "trooper", Types.Team.PLAYER, Vector2i(2, 2))
-	_gear(u, ["rig_suppress"])
-	assert_eq(Kit.ability_cooldown(u, "suppress", 2), 2, "rig Mk I keeps the cooldown")
-	_gear(u, [["rig_suppress", 2]])
-	assert_eq(Kit.ability_cooldown(u, "suppress", 2), 1, "rig Mk II cuts the cooldown")
-	_gear(u, ["sig_lockdown"])
-	assert_eq(Kit.ability_cooldown(u, "lockdown", 4), 4, "signature Mk I keeps the cooldown")
-	_gear(u, [["sig_lockdown", 2]])
-	assert_eq(Kit.ability_cooldown(u, "lockdown", 4), 3, "signature Mk II cuts the cooldown")
-	_gear(u, ["reaper_blade"])
-	var base := ClassAbilities.strike_reach(u, "lunge")
-	_gear(u, [["reaper_blade", 2]])
-	assert_eq(ClassAbilities.strike_reach(u, "lunge"), base + 2, "Reaper blade Mk II reaches 2 further")
 	_gear(u, ["trench_maul"])
-	assert_eq(Kit.ability_cooldown(u, "bash", 1), 1, "Maul Mk I keeps the cooldown")
-	_gear(u, [["trench_maul", 2]])
-	assert_eq(Kit.ability_cooldown(u, "bash", 1), 0, "Maul Mk II bashes every turn")
+	assert_eq(Kit.ability_cooldown(u, "bash", 1), 1, "the maul as found keeps the cooldown")
+	_gear(u, [["trench_maul", 1]])
+	assert_eq(Kit.ability_cooldown(u, "bash", 1), 0, "Back swing bashes every turn")
+	_gear(u, [["reaper_blade", 1]])
+	assert_true(Kit.has_perk(u, "cleave"), "Full circle")

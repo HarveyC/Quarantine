@@ -1260,6 +1260,23 @@ const GEAR_PROCS := {
 }
 
 
+## What an overclock's link sounds like and looks like, by what it does.
+const OVERCLOCK_LOOK := {
+	"mark": [Color("ff5c86"), "flare_pop"], "burn": [Color("ff7a45"), "vent"], "fire": [Color("ff7a45"), "vent"],
+	"spread": [Color("ff7a45"), "vent"], "suppress": [Color("b9a7ff"), "impact_shock"], "stun": [Color("b9a7ff"), "impact_shock"],
+	"root": [Color("b9a7ff"), "impact_shock"], "shove": [Color("a9c46c"), "plate_clang"], "damage": [Color("ff7a45"), "impact_slug"],
+	"shot": [Color("e0a050"), "impact_slug"], "round": [Color("e0a050"), "cap_field"], "reload": [Color("e0a050"), "cap_field"],
+	"action": [Color("e0a050"), "cap_warrant"], "sig": [Color("6fc3ff"), "cap_field"], "overwatch": [Color("6fc3ff"), "cap_field"],
+	"cleanse": [Color("e9e4d4"), "heal"], "shield": [Color("a9c46c"), "plate_clang"], "plate": [Color("a9c46c"), "plate_clang"],
+}
+
+
+## An overclock's beat carries the branch's own name, over the enemy it landed on if there is one.
+func _overclock_proc(ev: Dictionary, item: String) -> Dictionary:
+	var look: Array = OVERCLOCK_LOOK.get(str(ev.get("verb", "")), [Palette.AMBER, "ui_confirm"])
+	return {"text": Overclock.branch_name(item, int(ev.oc)).to_upper(), "color": look[0], "sound": look[1], "on_target": true}
+
+
 ## Gear procs (Leech rounds, Choke, Keystones...). Heals refill HP, an HP cost drains it, mark and suppress tag the enemy hit, anything else names the
 ## item or proc over whoever it hit.
 func _beat_gear(ev: Dictionary) -> Dictionary:
@@ -1283,6 +1300,8 @@ func _beat_gear(ev: Dictionary) -> Dictionary:
 			view.fx.floating_text(_head(tv) + Vector3(0, 0.3, 0), "MARKED" if marked else "SUPPRESSED", Palette.DANGER if marked else Palette.AMBER, 36)
 		return {"dur": 0.15}
 	var proc: Dictionary = GEAR_PROCS.get(item, {})
+	if ev.has("oc"):
+		proc = _overclock_proc(ev, item)
 	var text: String = proc.get("text", GearData.item_name(item).to_upper())
 	var col: Color = proc.get("color", Palette.AMBER)
 	var tv := _uv(ev, "target") if ev.has("target") else null
@@ -1309,7 +1328,7 @@ func _beat_gear(ev: Dictionary) -> Dictionary:
 		view.fx.burst(on.aim_point(), Vector3.UP, col, 18, 2.4, true, 0.05)
 	if proc.has("sound"):
 		_sfx(proc.sound)
-	elif not GEAR_PROCS.has(item) or item in ["restrained"]:
+	elif proc.is_empty() or item in ["restrained"]:
 		_sfx("ui_confirm", -6.0)
 	return {"dur": 0.6 if cap else 0.4}
 

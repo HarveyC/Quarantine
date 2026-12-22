@@ -24,10 +24,6 @@ func _add(s: GameState, kind: String, team: int, at: Vector2i, perks: Array = []
 	if team == Types.Team.PLAYER:
 		u.owner_player = 0
 		u.status["perks"] = perks.duplicate()
-		for id in perks:
-			var grant: String = PerkData.PERKS[id].get("ability", "")
-			if grant != "":
-				u.abilities.append(grant)
 	else:
 		u.status["alerted"] = true
 	Vision.refresh(s)
@@ -71,18 +67,13 @@ func test_lunge_out_of_reach_rejected() -> void:
 	var r := _add(s, "reaper", Types.Team.PLAYER, Vector2i(1, 2))
 	var t := _add(s, "spitter", Types.Team.ENEMY, Vector2i(7, 2))
 	assert_eq(Rules.validate(s, {"type": Types.ABILITY, "unit": r.id, "ability": "lunge", "target": t.id}), "Can't reach")
-	r.status["perks"] = ["long_stride"]
-	assert_eq(Rules.validate(s, {"type": Types.ABILITY, "unit": r.id, "ability": "lunge", "target": t.id}), "", "Long Stride reaches 6")
 
 
-func test_strike_odds_add_melee_aim_and_red_mist() -> void:
+func test_strike_odds_add_melee_aim() -> void:
 	var s := _state()
 	var r := _add(s, "reaper", Types.Team.PLAYER, Vector2i(3, 2))
 	var t := _add(s, "spitter", Types.Team.ENEMY, Vector2i(4, 2))
 	assert_eq(ClassAbilities.strike_odds(s, r, t).hit, r.aim + ClassAbilities.MELEE_AIM, "aim + 15 in the open")
-	r.status["perks"] = ["red_mist"]
-	r.infection = 80
-	assert_eq(ClassAbilities.strike_odds(s, r, t).hit, 100, "Red Mist at Critical")
 
 
 func test_bloodlust_refunds_an_action_once_per_turn_and_feeds() -> void:
@@ -93,14 +84,14 @@ func test_bloodlust_refunds_an_action_once_per_turn_and_feeds() -> void:
 	a.hp = 1
 	b.hp = 1
 	var ev := _events(s)
-	r.status["perks"] = ["red_mist", "harvest"]
-	r.infection = 80   # Critical: never misses, +3 damage
+	r.aim = 200
+	r.infection = 30
 	r.hp = 3
 	assert_true(_lunge(s, r, a), "first lunge")
 	assert_true(not a.is_alive(), "killed")
 	assert_eq(r.actions_left, 1, "Bloodlust gave an action back")
-	assert_eq(r.infection, 75, "Feeds on It +5 from an Infected kill, Harvest -10")
-	assert_eq(r.hp, 3, "Harvest no longer heals")
+	assert_eq(r.infection, 35, "Feeds on It: +5 from an Infected kill")
+	assert_eq(r.hp, 3, "no heal")
 	assert_true(_lunge(s, r, b), "second lunge on the refund")
 	assert_true(not b.is_alive(), "second kill")
 	assert_eq(r.actions_left, 0, "only once per turn")

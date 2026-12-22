@@ -2,7 +2,7 @@ class_name RunAccess
 extends RefCounted
 ## Every read and write the non-combat nodes make on the run goes through here, so the
 ## contracts this module leans on (RunState / RunRules from the run framework, Progression
-## for perks and mutations) sit in one file. OWNER: nodes workstream.
+## for overclocks and mutations) sit in one file. OWNER: nodes workstream.
 ##
 ## Progression is called late-bound (RunHooks) with fallbacks, so the nodes work before it lands.
 
@@ -90,7 +90,7 @@ static func hurt_pct(run: RunState, rec: Dictionary, pct: int) -> void:
 	emit(run, {"type": "soldier_hp", "sid": rec.id, "hp": rec.hp})
 
 
-# --- perks and mutations (Progression) -------------------------------------------------
+# --- overclocks and mutations (Progression) -------------------------------------------------
 
 static func mutations_of(rec: Dictionary) -> Array:
 	var fallback: Array = []
@@ -148,15 +148,20 @@ static func full_cure(run: RunState, rec: Dictionary) -> void:
 	emit(run, {"type": "full_cure", "sid": rec.id})
 
 
-## An extra 1-of-3 perk pick from the class pool that doesn't raise rank (hospital Train).
-static func grant_perk_pick(run: RunState, rec: Dictionary) -> void:
-	if RunHooks.has("Progression", "grant_perk_pick"):
-		RunHooks.call_static("Progression", "grant_perk_pick", [run, rec])
+## True when the soldier wears something an overclock can still rewrite.
+static func can_overclock(rec: Dictionary) -> bool:
+	return RunHooks.call_static("Progression", "can_take_pick", [rec], true)
+
+
+## An extra 1-of-3 overclock that doesn't raise rank (hospital Train).
+static func grant_pick(run: RunState, rec: Dictionary) -> void:
+	if RunHooks.has("Progression", "grant_pick"):
+		RunHooks.call_static("Progression", "grant_pick", [run, rec])
 	else:
 		if not rec.has("prog"):
 			rec["prog"] = {}
 		rec.prog["extra_picks"] = rec.prog.get("extra_picks", 0) + 1
-	emit(run, {"type": "perk_pick_granted", "sid": rec.id})
+	emit(run, {"type": "pick_granted", "sid": rec.id})
 
 
 # --- recruits ----------------------------------------------------------------------------

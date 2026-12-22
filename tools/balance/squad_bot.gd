@@ -8,7 +8,7 @@ extends RefCounted
 static var skip_signatures := false
 ## nogear=1 in balance_sim: the bot leaves gadgets and pocket items alone, for before/after comparisons.
 static var skip_gear := false
-## nopurge=1 in balance_sim: the bot does not Flush, Decon or Serum infected allies.
+## nopurge=1 in balance_sim: the bot does not Serum infected allies.
 static var skip_purge := false
 const COVER_WEIGHT := 1.5      # how much the bot values standing in cover vs. a better shot
 const FLANKED_PENALTY := 2.5   # standing in the open in sight of an alerted enemy
@@ -136,7 +136,7 @@ static func _support(s: GameState, u: Unit) -> Dictionary:
 	if not skip_purge:
 		var worst: Unit = null
 		var worst_id := ""
-		for id in ["purge", "decon", "serum"]:
+		for id in ["serum"]:
 			if not u.abilities.has(id):
 				continue
 			var floor_inf := 70 if id == "serum" else 25

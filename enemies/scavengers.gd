@@ -179,15 +179,15 @@ static func _best_item(t: Unit) -> String:
 	var g: Dictionary = t.status.get("gear", {})
 	var stolen: Array = t.status.get("stolen", [])
 	var best := ""
-	var best_mk := 0
+	var best_oc := -1
 	var slots := g.keys()
 	slots.sort()
 	for slot in slots:
 		var id: String = g[slot].id
 		if stolen.has(id) or GearFx.is_pending(id):
 			continue
-		if int(g[slot].mk) > best_mk:
-			best_mk = int(g[slot].mk)
+		if int(g[slot].get("oc", 0)) > best_oc:
+			best_oc = int(g[slot].get("oc", 0))
 			best = id
 	return best
 

@@ -22,7 +22,7 @@ const HINTS := {
 	"loadout": {"title": "Loadout", "target": "loadout_screen",
 		"text": "Four gear slots and two pockets per soldier. Three items with the same tag unlock a set bonus."},
 	"reward": {"title": "Spoils", "target": "screen",
-		"text": "Each soldier takes one card: gear, a perk, a mutation or a consumable. Skipping gives +10 Supplies."},
+		"text": "Each soldier takes one card: gear, a gun, a mutation or a consumable. Skipping gives +10 Supplies."},
 	"hospital": {"title": "Field hospital", "target": "screen",
 		"text": "One treatment per soldier. Patching up or purging anyone raises Outbreak by 1."},
 	"depot": {"title": "Supply depot", "target": "screen",

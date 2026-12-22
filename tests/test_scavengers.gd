@@ -47,33 +47,34 @@ func test_scavengers_join_the_pools_and_have_cards() -> void:
 func test_a_cutter_hit_steals_the_best_item_and_a_kill_returns_it() -> void:
 	var s := make_blank(_open(10, 10))
 	var sol := _soldier(s, "trooper", Vector2i(2, 2))
-	sol.status["gear"] = {"a": {"id": "laser_sight", "mk": 1}, "b": {"id": "hazard_liner", "mk": 2}}
+	sol.status["gear"] = {"a": {"id": "laser_sight", "oc": 0}, "b": {"id": "hazard_liner", "oc": 1}}
 	var cut := _enemy(s, "cutter", Vector2i(3, 2))
 	Scavengers.snatch(s, cut, sol)
 	assert_eq(cut.status.loot.item, "hazard_liner", "took the highest Mk item")
-	assert_eq(GearFx.mk(sol, "hazard_liner"), 0, "the soldier no longer has it")
-	assert_eq(GearFx.mk(sol, "laser_sight"), 1, "the rest is untouched")
+	assert_eq(GearFx.has(sol, "hazard_liner"), false, "the soldier no longer has it")
+	assert_eq(GearFx.has(sol, "laser_sight"), true, "the rest is untouched")
 	assert_eq(_events(s, "stolen").size(), 1, "a stolen beat")
 	Encounter.kill(s, cut)
-	assert_eq(GearFx.mk(sol, "hazard_liner"), 2, "killing the Cutter returns the item")
+	assert_eq(GearFx.has(sol, "hazard_liner"), true, "killing the Cutter returns the item")
+	assert_eq(GearFx.oc(sol, "hazard_liner"), 1, "with its overclock")
 
 
 func test_an_escaped_cutter_keeps_the_item() -> void:
 	var s := make_blank(_open(10, 10))
 	var sol := _soldier(s, "trooper", Vector2i(5, 5))
-	sol.status["gear"] = {"a": {"id": "hazard_liner", "mk": 1}}
+	sol.status["gear"] = {"a": {"id": "hazard_liner", "oc": 0}}
 	var cut := _enemy(s, "cutter", Vector2i(1, 0))
 	Scavengers.snatch(s, cut, sol)
 	Scavengers.escape(s, cut)
 	assert_true(not cut.is_alive(), "gone")
-	assert_eq(GearFx.mk(sol, "hazard_liner"), 0, "the item left with it")
+	assert_eq(GearFx.has(sol, "hazard_liner"), false, "the item left with it")
 	assert_eq(_events(s, "recovered").size(), 0, "nothing recovered")
 
 
 func test_a_cutter_with_loot_runs_for_the_edge() -> void:
 	var s := make_blank(_open(12, 12))
 	var sol := _soldier(s, "trooper", Vector2i(6, 6))
-	sol.status["gear"] = {"a": {"id": "hazard_liner", "mk": 1}}
+	sol.status["gear"] = {"a": {"id": "hazard_liner", "oc": 0}}
 	var cut := _enemy(s, "cutter", Vector2i(5, 6))
 	Scavengers.snatch(s, cut, sol)
 	var before := Scavengers.edge_dist(s, cut.pos)

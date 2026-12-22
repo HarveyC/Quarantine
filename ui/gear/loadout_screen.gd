@@ -263,7 +263,7 @@ func _refresh() -> void:
 	for c in _passive_box.get_children():
 		_passive_box.remove_child(c)
 		c.queue_free()
-	var pas := PerkData.passive(str(r.kind))
+	var pas := Passives.of(str(r.kind))
 	if not pas.is_empty():
 		var line := HBoxContainer.new()
 		line.add_theme_constant_override("separation", 10)
@@ -433,9 +433,9 @@ func _slot_tile(r: Dictionary, slot: String, feeding: Array) -> Control:
 		v.add_child(tags)
 		if slot == "gun":
 			v.add_child(UI.mag_row(Weapons.mag_for(it.id, str(r.kind)), 11.0))
-			t.tooltip_text = "%s\nMagazine: %d rounds\n%s" % [GearData.item_name(it.id), Weapons.mag_for(it.id, str(r.kind)), GearData.desc(it.id, 1)]
+			t.tooltip_text = "%s\nMagazine: %d rounds\n%s" % [GearData.item_name(it.id), Weapons.mag_for(it.id, str(r.kind)), GearData.desc(it.id)]
 		else:
-			t.tooltip_text = "%s\nMk I: %s\nMk II: %s" % [GearData.item_name(it.id), GearData.desc(it.id, 1), GearData.desc(it.id, 2)]
+			t.tooltip_text = "%s\n%s" % [_full_name(it), GearData.desc(it.id, int(it.get("oc", 0)))]
 		_tag_terms(t, r, GearData.tags_of(it.id))
 	for n in v.find_children("*", "Control", true, false):
 		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -462,10 +462,15 @@ func _slot_tile(r: Dictionary, slot: String, feeding: Array) -> Control:
 	return t
 
 
-## Rarity and mark for a tile header. Guns have no marks.
+## The overclock's name for a tile header, else the item's rarity.
 func _rarity_text(it: Dictionary) -> String:
-	var name: String = GearData.RARITY_NAMES.get(GearData.rarity_of(it.id), "")
-	return name if Weapons.is_item(it.id) else "%s · Mk %s" % [name, "II" if it.mk >= 2 else "I"]
+	var oc := Overclock.branch_name(it.id, int(it.get("oc", 0)))
+	return oc if oc != "" else GearData.RARITY_NAMES.get(GearData.rarity_of(it.id), "")
+
+
+func _full_name(it: Dictionary) -> String:
+	var oc := Overclock.branch_name(it.id, int(it.get("oc", 0)))
+	return GearData.item_name(it.id) + (" · " + oc if oc != "" else "")
 
 
 ## Can this soldier take `id` into their hands? Only melee classes are picky (see Weapons.can_carry).
@@ -641,7 +646,7 @@ func _build_stash(r: Dictionary) -> void:
 			for tg in GearData.tags_of(it.id):
 				tags.add_child(UI.tag_chip(tg))
 			v.add_child(tags)
-			t.tooltip_text = "%s%s\n%s" % [GearData.item_name(it.id), "" if Weapons.is_item(it.id) else " (Mk %s)" % ("II" if it.mk >= 2 else "I"), GearData.desc(it.id, it.mk)]
+			t.tooltip_text = "%s\n%s" % [_full_name(it), GearData.desc(it.id, int(it.get("oc", 0)))]
 			# The stash is shared: viewing a teammate's soldier you can still pick from it. A click
 			# equips straight onto the soldier on screen (the old item swaps into the stash); from a
 			# teammate's view it jumps to one of your own soldiers with the item held. A drag also works,
@@ -670,7 +675,7 @@ func _build_stash(r: Dictionary) -> void:
 						_set_preview(it.id if on else "")
 				t.drag_state = func(on: bool, d) -> void: _set_preview(it.id if on else "")
 				var who: Dictionary = r if editable else run.get_soldier(mine[0].id)
-				var card := {"kind": "gear", "id": it.id}
+				var card := {"kind": "gear", "id": it.id, "oc": int(it.get("oc", 0))}
 				Tips.compare(t, func() -> Dictionary: return GearCompare.compare(run, who, card), UI.player_color(who.owner),
 					"Click to equip on %s." % UI.short_name(who))
 		else:
@@ -715,8 +720,8 @@ func _swap_text(r: Dictionary, id: String) -> String:
 	match pv.mode:
 		"replace":
 			return "%s replaces %s, which goes to the stash." % [GearData.item_name(id), GearData.item_name(pv.old.id)]
-		"upgrade":
-			return "%s upgrades to Mk II." % GearData.item_name(id)
+		"stash":
+			return "%s already wears one." % UI.short_name(r)
 	return "Equip %s on %s." % [GearData.item_name(id), UI.short_name(r)]
 
 
@@ -727,8 +732,9 @@ func _equip_from_stash(index: int) -> void:
 	var msg := "%s equipped on %s" % [GearData.item_name(it.id), UI.short_name(r)]
 	if pv.mode == "replace":
 		msg += "; %s went to the stash" % GearData.item_name(pv.old.id)
-	elif pv.mode == "upgrade":
-		msg = "%s upgraded to Mk II" % GearData.item_name(it.id)
+	elif pv.mode == "stash":
+		_show_toast(_swap_text(r, it.id))
+		return
 	_held = -1
 	_preview_id = ""
 	_submit({"type": "gear_stash_take", "player": run.controller_of(r), "soldier": _sid, "index": index})

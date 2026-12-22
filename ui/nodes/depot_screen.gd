@@ -13,20 +13,31 @@ var _sel := 0
 var _tab := "buy"
 
 
+## A soldier of ours the Armorer was just paid for: the pick opens at once, here.
+func _overclock_pending() -> bool:
+	if not ns().stock.any(func(e): return e.type == "service" and e.id == "armorer" and e.sold):
+		return false
+	return RunAccess.active_soldiers(run).any(func(rec): return rec.owner in local_players() and Progression.pending_picks(rec) > 0)
+
+
 func _build(into: VBoxContainer) -> void:
 	set_scene("depot", NodeUi.SUPPLY)
+	if _overclock_pending():
+		into.add_child(header("Supply depot · Act %d" % run.act, "Armorer: pick an overclock", NodeUi.AMBER, wallet(), "rank"))
+		var ctl: Control = Progression.pick_screen().new()
+		ctl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ctl.custom_minimum_size = Vector2(0, 560)
+		into.add_child(ctl)
+		ctl.setup(run, session)
+		return
 	into.add_child(header("Supply depot · Act %d" % run.act, "Quartermaster's cage", NodeUi.SUPPLY, wallet(), "depot"))
 	var main := NodeUi.vbox(18)
 	# The squad panel has to exist before the buy buttons hook their previews to it.
 	into.add_child(with_squad(main))
 	main.add_child(art_window())
 	main.add_child(_tabs())
-	if _tab == "upgrade" and _armorer() < 0:
-		_tab = "buy"
 	if _tab == "sell":
 		main.add_child(_sell_list())
-	elif _tab == "upgrade":
-		main.add_child(_upgrade_list())
 	else:
 		var row := NodeUi.hbox(20)
 		var grid := GridContainer.new()
@@ -49,8 +60,6 @@ func _build(into: VBoxContainer) -> void:
 func _tabs() -> Control:
 	var row := NodeUi.hbox(12)
 	var tabs := [["buy", "Buy", "buy"], ["sell", "Sell back", "sell"]]
-	if _armorer() >= 0:
-		tabs.insert(1, ["upgrade", "Upgrade", "rank"])
 	for t in tabs:
 		var b := NodeUi.button(t[1], true, _tab == t[0], "", t[2])
 		b.pressed.connect(_set_tab.bind(t[0]))
@@ -72,64 +81,7 @@ func _set_tab(t: String) -> void:
 
 func _select(i: int) -> void:
 	_sel = i
-	# The Armorer has a list of its own, as wide as the Sell back one.
-	if i == _armorer():
-		_tab = "upgrade"
 	rebuild()
-
-
-## Index of the unsold Armorer in the stock, or -1.
-func _armorer() -> int:
-	for i in ns().stock.size():
-		var e: Dictionary = ns().stock[i]
-		if e.type == "service" and e.id == "armorer" and not e.sold:
-			return i
-	return -1
-
-
-## Every equipped item that can still go to Mk II, with the soldier carrying it.
-func _upgrade_list() -> Control:
-	var panel := NodeUi.panel(Color(0, 0, 0, 0), 20)
-	var v := NodeUi.vbox(12)
-	panel.add_child(v)
-	var head := NodeUi.hbox(10)
-	head.add_child(W.Icon.new("rank", NodeUi.AMBER, 24, 1.9))
-	head.add_child(NodeUi.title("Armorer", 20))
-	v.add_child(head)
-	v.add_child(NodeUi.effect_row("Upgrade an equipped item to Mk II.", 14))
-	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 20)
-	grid.add_theme_constant_override("v_separation", 6)
-	var i := _armorer()
-	for a in _buy_actions(i):
-		var rec = RunAccess.soldier(run, a.action.soldier)
-		var id: String = Loadout.item_at(rec, a.action.slot).id
-		var h := NodeUi.hbox(12)
-		h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var ic := W.Icon.new(a.action.slot, NodeUi.AMBER, 24, 1.8)
-		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		h.add_child(ic)
-		var names := NodeUi.vbox(0)
-		names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		names.custom_minimum_size.x = 120
-		names.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var nm := NodeUi.label(GearData.item_name(id), 16)
-		nm.clip_text = true
-		names.add_child(nm)
-		names.add_child(NodeUi.caption(rec.name, NodeUi.player_color(rec.owner), 11))
-		h.add_child(names)
-		var b := NodeUi.button("Mk II %d" % GearData.upgrade_price(id), a.ok, false, a.reason)
-		b.custom_minimum_size.y = 34
-		b.pressed.connect(submit.bind(a.action))
-		_hook(b, a.text, a.action)
-		_compare(b, ns().stock[i], a)
-		h.add_child(b)
-		grid.add_child(h)
-	if grid.get_child_count() == 0:
-		v.add_child(NodeUi.label("Nothing to upgrade", 14, NodeUi.FAINT))
-	v.add_child(grid)
-	return panel
 
 
 ## One shelf tile: icon, name, kind and price. Click to see it in the detail panel.
@@ -156,7 +108,7 @@ func _tile(i: int) -> Control:
 	if e.sold:
 		h.add_child(W.Icon.new("check", NodeUi.FAINT, 18, 1.8))
 		card.modulate = Color(1, 1, 1, 0.55)
-	elif not (e.type == "service" and e.id == "armorer"):
+	else:
 		var price := NodeUi.chip("supplies", str(Depot.price_of(run, e)), NodeUi.SUPPLY, 17, "%d Supplies" % Depot.price_of(run, e))
 		price.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(price)
@@ -168,7 +120,7 @@ func _tile(i: int) -> Control:
 	return card
 
 
-## The picked item: rules text and one buy button per soldier (or per item, for the Armorer).
+## The picked item: rules text and one buy button per soldier.
 func _detail(i: int) -> Control:
 	var e: Dictionary = ns().stock[i]
 	var info := _info(e)
@@ -272,7 +224,7 @@ func _info(e: Dictionary) -> Dictionary:
 	match e.type:
 		"gear":
 			var it := GearData.get_item(e.id)
-			var cells := ActionCard.gear_cells(e.id, 1)
+			var cells := ActionCard.gear_cells(e.id)
 			return {"slot": SLOT_LABELS.get(it.slot, it.slot), "name": it.name, "desc": ActionCard.gear_effect(it.desc) if not cells.is_empty() else it.desc,
 				"cells": cells, "tag": it.tag, "icon": it.slot,
 				"rarity": GearData.RARITY_NAMES[it.rarity], "rarity_color": GearData.RARITY_COLORS[it.rarity]}
@@ -282,7 +234,7 @@ func _info(e: Dictionary) -> Dictionary:
 				"rarity": GearData.RARITY_NAMES[g.rarity], "rarity_color": GearData.RARITY_COLORS[g.rarity]}
 		"consumable":
 			var c: Dictionary = GearData.CONSUMABLES[e.id]
-			return {"slot": "Pocket", "name": c.name, "desc": c.desc, "cells": ActionCard.gear_cells(e.id, 1), "tag": "", "rarity": "", "rarity_color": NodeUi.DIM, "icon": "consumable"}
+			return {"slot": "Pocket", "name": c.name, "desc": c.desc, "cells": ActionCard.gear_cells(e.id), "tag": "", "rarity": "", "rarity_color": NodeUi.DIM, "icon": "consumable"}
 		"serum":
 			return {"slot": "Serum", "name": "Serum dose", "desc": "+2 Serum samples. Once per depot.",
 				"tag": "", "rarity": "", "rarity_color": NodeUi.TEAL, "icon": "serum"}
@@ -293,13 +245,13 @@ func _info(e: Dictionary) -> Dictionary:
 	var svc := {
 		"recruit": {"name": "Recruit", "desc": "A fresh soldier for your reserve.", "icon": "recruit"},
 		"scar": {"name": "Scar removal", "desc": "Remove one Scar from one of your soldiers.", "icon": "patch"},
-		"armorer": {"name": "Armorer", "desc": "Upgrade an equipped item to Mk II.", "icon": "rank"},
+		"armorer": {"name": "Armorer", "desc": "Overclock one item a soldier wears.", "icon": "rank"},
 	}
 	return {"slot": "Service", "name": svc[e.id].name, "desc": svc[e.id].desc, "tag": "", "rarity": "", "rarity_color": NodeUi.AMBER,
 		"icon": svc[e.id].icon}
 
 
-## Every buy button for stock entry `i`: one per own soldier (or per item, for the Armorer),
+## Every buy button for stock entry `i`: one per own soldier,
 ## one per local player for Serum and recruits. Each carries the rules' verdict.
 func _buy_actions(i: int) -> Array:
 	var e: Dictionary = ns().stock[i]
@@ -310,22 +262,13 @@ func _buy_actions(i: int) -> Array:
 		match [e.type, e.id]:
 			["serum", _], ["service", "recruit"]:
 				out.append(_entry("Buy" if not many else "Buy · %s" % NodeUi.player_name(session, p), base))
-			["service", "armorer"]:
-				for rec in run.soldiers_of(p):
-					for it in Loadout.equipped(rec):
-						if it.mk >= 2 or it.slot == "gun":
-							continue
-						var a := base.duplicate()
-						a.soldier = rec.id
-						a.slot = it.slot
-						out.append(_entry("%s · %s  %d" % [GearData.item_name(it.id), rec.name, GearData.upgrade_price(it.id)], a, "rank"))
 			_:
 				for rec in run.soldiers_of(p):
 					var a := base.duplicate()
 					a.soldier = rec.id
 					var text := "For %s" % rec.name
-					if e.type == "graft" and Depot.price_of(run, e, "", rec) != Depot.price_of(run, e):
-						text += "  %d" % Depot.price_of(run, e, "", rec)   # Hazmat refits for less
+					if e.type == "graft" and Depot.price_of(run, e, rec) != Depot.price_of(run, e):
+						text += "  %d" % Depot.price_of(run, e, rec)   # Hazmat refits for less
 					out.append(_entry(text, a, Icons.for_class(rec.kind)))
 	return out
 
@@ -353,28 +296,18 @@ func _hook(b: Control, what: String, action: Dictionary) -> void:
 				"graft":
 					d = {"graft": e.id}
 				"service":
-					if e.id == "armorer":
-						d = {"gear": {"slot": action.slot, "mode": "upgrade"}}
-					else:
-						d = {"scar": -1}
+					d = {"overclock": 1} if e.id == "armorer" else {"scar": -1}
 		return {rec.id: d})
 
 
 ## Hovering a "For <soldier>" buy shows the item against what that soldier has on.
 func _compare(b: Control, e: Dictionary, a: Dictionary) -> void:
-	var armorer: bool = e.type == "service" and e.id == "armorer"
-	if not a.action.has("soldier") or not (e.type in ["gear", "gun", "consumable", "graft"] or armorer):
+	if not a.action.has("soldier") or not e.type in ["gear", "gun", "consumable", "graft"]:
 		return
 	var rec = RunAccess.soldier(run, a.action.soldier)
 	if rec == null:
 		return
 	var card := {"kind": e.type, "id": e.id, "charges": 1}
-	if armorer:
-		# The Armorer merges the item into Mk II: the same compare as a duplicate drop.
-		var it = Loadout.item_at(rec, str(a.action.get("slot", "")))
-		if it == null:
-			return
-		card = {"kind": "gear", "id": it.id}
 	Tips.compare(b, func() -> Dictionary: return GearCompare.compare(run, rec, card), NodeUi.player_color(rec.owner), a.reason)
 
 

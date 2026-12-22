@@ -214,12 +214,9 @@ func _gear_row() -> Control:
 		if it.slot == "gun":
 			continue
 		var col: Color = GearData.RARITY_COLORS.get(GearData.rarity_of(it.id), NodeUi.DIM)
-		var tip := "%s%s\n%s" % [GearData.item_name(it.id), " Mk II" if it.mk >= 2 else "", GearData.desc(it.id, it.mk)]
+		var tip := "%s%s\n%s" % [GearData.item_name(it.id), " · " + Overclock.branch_name(it.id, it.oc) if it.oc > 0 else "", GearData.desc(it.id, it.oc)]
 		var gone: bool = preview.get("slot", "") == it.slot and preview.get("mode", "") in ["replace", "remove"]
-		var label := "II" if it.mk >= 2 else ""
-		if preview.get("slot", "") == it.slot and preview.get("mode", "") == "upgrade":
-			label = "> II"
-			col = NodeUi.TEXT
+		var label := "+" if it.oc > 0 else ""
 		flow.add_child(_gear_chip(it.slot, label, NodeUi.FAINT if gone else col, tip))
 	if preview.get("mode", "") in ["equip", "replace"]:
 		var id: String = preview.id
@@ -249,7 +246,7 @@ func _gear_chip(slot: String, text: String, col: Color, tip: String) -> Control:
 	return row
 
 
-## Injuries, benched fights, perk picks and anything else the preview adds.
+## Injuries, benched fights, overclocks and anything else the preview adds.
 func _extras() -> Control:
 	var flow := HFlowContainer.new()
 	flow.add_theme_constant_override("h_separation", 6)
@@ -268,9 +265,9 @@ func _extras() -> Control:
 	if sit > 0:
 		var c := NodeUi.chip("waiting", "SITS OUT %d" % sit, NodeUi.BAD, 12, "Misses the next %d fight%s" % [sit, "s" if sit > 1 else ""])
 		flow.add_child(c)
-	var perk: int = delta.get("perk", 0)
-	if perk > 0:
-		flow.add_child(Tips.term(NodeUi.chip("perk", "+%d PERK PICK" % perk, NodeUi.TEXT, 12, "Pick one of three perks for their class"), "perk"))
+	var picks: int = delta.get("overclock", 0)
+	if picks > 0:
+		flow.add_child(Tips.term(NodeUi.chip("rank", "+%d OVERCLOCK" % picks, NodeUi.TEXT, 12, "Rewrites one item they wear"), "overclock"))
 	if delta.get("leaves", false):
 		flow.add_child(NodeUi.chip("close", "LEAVES THE SQUAD", NodeUi.BAD, 12, "A fresh recruit takes their place in the reserve"))
 	if delta.get("maybe", false):

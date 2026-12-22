@@ -212,12 +212,14 @@ static func build(tree: SceneTree, screen: String, players := 2) -> void:
 			var run := RunRules.new_run(players, 81)
 			RunRules.start_run(run)
 			for r in run.squad():
-				Progression.grant_perk_pick(run, r)
+				for id in ["incendiary_rounds", "kevlar_vest", "laser_sight"]:
+					Loadout.equip(run, r, id)
+				Progression.grant_pick(run, r)
 				r.infection = 30
 			var first: Dictionary = run.squad()[0]
 			first.prog.bonus_picks = 0
 			if screen == "rankup_ability":
-				first.prog.rank = Signatures.UNLOCK_RANK   # the signature's reveal card shows above the perks
+				first.prog.rank = Signatures.UNLOCK_RANK   # the signature's reveal card shows above the cards
 				first.prog.picks = 1
 			if screen != "rankup_ability":
 				first.prog.offers.append({"cards": ["hollow_bones", "shared_blood", "rampage"], "source": "nest"})

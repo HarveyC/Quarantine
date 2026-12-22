@@ -57,10 +57,10 @@ func test_signature_unlocks_at_rank_three() -> void:
 	assert_eq(Signatures.UNLOCK_RANK, 3, "after the third fight")
 	for kind in ["trooper", "vector"]:
 		var u1 := UnitData.make(kind, Types.Team.PLAYER)
-		Progression.apply_record(u1, {"kind": kind, "rank": Signatures.UNLOCK_RANK - 1, "perks": []})
+		Progression.apply_record(u1, {"kind": kind, "rank": Signatures.UNLOCK_RANK - 1})
 		assert_true(not u1.abilities.has(Signatures.for_class(kind)), "%s has no signature one rank early" % kind)
 		var u2 := UnitData.make(kind, Types.Team.PLAYER)
-		Progression.apply_record(u2, {"kind": kind, "rank": Signatures.UNLOCK_RANK, "perks": []})
+		Progression.apply_record(u2, {"kind": kind, "rank": Signatures.UNLOCK_RANK})
 		assert_true(u2.abilities.has(Signatures.for_class(kind)), "%s gets it at Rank 3" % kind)
 		assert_true(u2.status.get("sig_new", false), "and it is flagged as new")
 
@@ -74,7 +74,7 @@ func test_new_flag_clears_once_the_signature_is_used() -> void:
 	_use(s, t, "lockdown")
 	var after := ClassAbilities.available(s, t).filter(func(e): return e.id == "lockdown")
 	assert_true(after.is_empty() or not after[0].get("new", false), "not new after use")
-	var prog := {"kind": "trooper", "rank": 3, "perks": []}
+	var prog := {"kind": "trooper", "rank": 3}
 	Progression.after_fight(prog, t, 99)
 	assert_true(prog.get("sig_used", false), "the run record remembers it was used")
 
