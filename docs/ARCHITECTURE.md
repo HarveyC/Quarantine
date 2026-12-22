@@ -704,7 +704,7 @@ in an online match plays the same thing.
   Calls: `set_moving`, `set_aim`, `recoil`, `hit_react`, `set_lunge`, `muzzle_world`, `chest_world`, `strike`,
   `throw`, `reload`.
 - **Sculpted characters** (`assets/characters/sculpt`, built by `tools/sculpt`, see its README):
-  every soldier class, civilians, every infected but the Brood Mother, the looters, the Fallen, the Sharpshooter, the Breaker, all guns and the soldiers' clips are our own models with
+  every soldier class, civilians, every infected but the Brood Mother, the looters, Colony Security, the Fallen, the Sharpshooter, the Breaker, all guns and the soldiers' clips are our own models with
   baked textures, drawn by `view/sculpt.gdshader`. Creatures have their own skeletons and
   clips (named `<Kind>_Run`, `_Attack`, `_Cast`..., see `SkinnedBody.creature_clips`), and so do people with no gun; armed people and civilians play `anims_soldier.glb` and hold guns from `guns.glb`. The bodies
   they replaced stay as "grunt", "husk", "wailer", "hulk" and "deserter" for the variants that still wear them.

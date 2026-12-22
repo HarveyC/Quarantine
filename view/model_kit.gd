@@ -47,6 +47,12 @@ const CHARACTERS := {
 	"bloater": preload("res://assets/characters/sculpt/bloater.glb"),
 	"brood_mother": preload("res://assets/characters/brood_mother.glb"),
 	"fallen": preload("res://assets/characters/sculpt/fallen.glb"),
+	"shieldman": preload("res://assets/characters/sculpt/shieldman.glb"),
+	"overwatcher": preload("res://assets/characters/sculpt/overwatcher.glb"),
+	"emplacement": preload("res://assets/characters/sculpt/emplacement.glb"),
+	"sergeant": preload("res://assets/characters/sculpt/sergeant.glb"),
+	"grenadier": preload("res://assets/characters/sculpt/grenadier.glb"),
+	"field_medic": preload("res://assets/characters/sculpt/field_medic.glb"),
 	"deserter": preload("res://assets/characters/deserter.glb"),   # the old Fallen body, for human enemies not sculpted yet
 	"sharpshooter": preload("res://assets/characters/sculpt/sharpshooter.glb"),
 	"colonel_hale": preload("res://assets/characters/colonel_hale.glb"),

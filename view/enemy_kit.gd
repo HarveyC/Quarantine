@@ -11,32 +11,22 @@ extends RefCounted
 const GunModels := preload("res://view/gun_models.gd")
 
 const BODY := {"broker": "deserter",
-	"shieldman": "deserter", "overwatcher": "deserter", "emplacement": "deserter",
 	"relay": "wailer",
-	"sergeant": "deserter", "grenadier": "deserter", "field_medic": "deserter",
 	"tender": "wailer", "carrier": "hulk", "arc_welder": "husk", "choir_prophet": "wailer",
 	"netter": "deserter", "handler": "deserter", "collector": "deserter",
 	"acolyte": "husk", "cantor": "wailer", 
 	"director": "colonel_hale"}
 const SIZE := {"broker": 1.35,
-	"shieldman": 1.1, "overwatcher": 1.0, "emplacement": 1.0,
 	"relay": 0.7, "choir_prophet": 1.45,
 	"netter": 1.05, "handler": 0.95, "collector": 1.15,
 	"acolyte": 0.85, "cantor": 1.0, 
-	"sergeant": 1.05, "grenadier": 1.0, "field_medic": 1.0,
 	"tender": 0.9, "carrier": 1.0, "arc_welder": 0.9}
 ## Parts a boss drops at a phase change (UnitView.shed_part; the Breaker's are meshes of its own model): kind -> {phase: [prop names]}.
 const SHED := {"breaker": {2: ["plate_front"], 3: ["skirts"]}}
 ## Role tints: kind -> {role: lighten (+) or darken (-) amount}.
 const TINT := {
 	"broker": {"body": 0.2, "rags": 0.25},
-	"shieldman": {"body": 0.2},
-	"overwatcher": {"body": -0.2},
-	"emplacement": {"body": 0.1},
 	"relay": {"body": -0.3, "skin": -0.3, "flesh": -0.3},
-	"sergeant": {"body": 0.25},
-	"grenadier": {"body": -0.05},
-	"field_medic": {"body": 0.3},
 	"tender": {"body": -0.3, "skin": -0.3, "flesh": -0.3},
 	"carrier": {"body": -0.35, "skin": -0.35, "flesh": -0.35},
 	"arc_welder": {"body": -0.3, "skin": -0.3, "flesh": -0.3},
@@ -69,16 +59,6 @@ static func dress(model: Node3D, kind: String) -> void:
 	match kind:
 		"broker":
 			_attach(sk, "spine_03", "haul_pack", _haul_pack())
-		"shieldman":
-			_attach(sk, "spine_03", "riot_shield", _shield())
-		"emplacement":
-			_attach(sk, "pelvis", "sandbags", _sandbags())
-		"sergeant":
-			_attach(sk, "spine_03", "radio_mast", _mast())
-		"grenadier":
-			_attach(sk, "spine_03", "bandolier", _bandolier())
-		"field_medic":
-			_attach(sk, "spine_03", "med_pack", _medpack())
 		"tender":
 			_attach(sk, "spine_03", "tool_arms", _tool_arms())
 		"carrier":
@@ -138,26 +118,6 @@ static func _haul_pack() -> Mesh:
 		"lamp": [Color(0.55, 0.3, 0.08), Color(1.0, 0.7, 0.2)]})
 
 
-static func _shield() -> Mesh:
-	var p := [
-		["glass", "box", Vector3(0.0, 0.05, 0.28), Vector3(0.5, 0.7, 0.04)],
-		["frame", "box", Vector3(0.0, 0.42, 0.28), Vector3(0.56, 0.05, 0.06)],
-		["frame", "box", Vector3(0.0, -0.3, 0.28), Vector3(0.56, 0.05, 0.06)],
-		["amber", "box", Vector3(0.0, 0.05, 0.31), Vector3(0.4, 0.03, 0.01)],
-	]
-	return GunModels.build_mesh(p, {}, {"glass": Color("4a5a66"), "frame": Color("2a2a28")})
-
-
-static func _sandbags() -> Mesh:
-	var p := []
-	for i in 5:
-		p.append(["bag", "box", Vector3(-0.4 + i * 0.2, -0.1, 0.4), Vector3(0.22, 0.16, 0.16)])
-	for i in 4:
-		p.append(["bag", "box", Vector3(-0.3 + i * 0.2, 0.05, 0.4), Vector3(0.22, 0.16, 0.16)])
-	p.append(["metal", "tube", Vector3(0.0, 0.2, 0.2), Vector3(0.0, 0.2, 0.7), 0.04])
-	return GunModels.build_mesh(p, {}, {"bag": Color("8a7e5c"), "metal": Color("3a3a38")})
-
-
 static func _spines() -> Mesh:
 	var p := []
 	for i in 5:
@@ -178,46 +138,6 @@ static func _strands() -> Mesh:
 
 
 # --- 2026-10-28 faction packs: Scavengers, Security, Automata -------------------------------------
-
-## Sergeant: a tall radio mast on the back and a rank band across the chest.
-static func _mast() -> Mesh:
-	var p := [
-		["steel", "box", Vector3(0.0, 0.05, -0.2), Vector3(0.3, 0.34, 0.12)],
-		["steel", "tube", Vector3(0.1, 0.2, -0.22), Vector3(0.1, 0.95, -0.25), 0.012],
-		["amber", "ball", Vector3(0.1, 0.96, -0.25), 0.03],
-		["band", "box", Vector3(0.0, 0.3, 0.2), Vector3(0.52, 0.07, 0.04)],
-		["band", "box", Vector3(0.0, 0.22, 0.21), Vector3(0.52, 0.04, 0.04)],
-		["amber", "box", Vector3(0.0, 0.3, 0.225), Vector3(0.2, 0.025, 0.01)],
-	]
-	return GunModels.build_mesh(p, {}, {"steel": Color("3a3d3c"), "band": Color("7a6a3a")})
-
-
-## Grenadier: a bandolier of grenades slung across the chest and a satchel on the hip.
-static func _bandolier() -> Mesh:
-	var p := [
-		["strap", "tube", Vector3(-0.24, 0.35, 0.18), Vector3(0.24, -0.15, 0.2), 0.03],
-		["bag", "box", Vector3(0.2, -0.2, -0.05), Vector3(0.16, 0.2, 0.22)],
-	]
-	for i in 4:
-		var t := 0.12 + i * 0.22
-		var c := Vector3(-0.24, 0.35, 0.2).lerp(Vector3(0.24, -0.15, 0.22), t)
-		p.append(["nade", "ball", c + Vector3(0, 0, 0.05), 0.045])
-		p.append(["amber", "ball", c + Vector3(0, 0.05, 0.05), 0.014])
-	return GunModels.build_mesh(p, {}, {"strap": Color("2e2a22"), "nade": Color("4a5a3a"), "bag": Color("4a4a38")})
-
-
-## Field medic: a pack on the back with a cross, and a chest light.
-static func _medpack() -> Mesh:
-	var p := [
-		["pack", "box", Vector3(0.0, 0.05, -0.2), Vector3(0.42, 0.5, 0.16)],
-		["cross", "box", Vector3(0.0, 0.05, -0.285), Vector3(0.22, 0.06, 0.01)],
-		["cross", "box", Vector3(0.0, 0.05, -0.285), Vector3(0.06, 0.22, 0.01)],
-		["pack", "box", Vector3(0.0, 0.3, 0.2), Vector3(0.14, 0.14, 0.03)],
-		["cross", "box", Vector3(0.0, 0.3, 0.22), Vector3(0.1, 0.03, 0.01)],
-		["cross", "box", Vector3(0.0, 0.3, 0.22), Vector3(0.03, 0.1, 0.01)],
-	]
-	return GunModels.build_mesh(p, {}, {"pack": Color("5a5e58"), "cross": [Color(0.6, 0.15, 0.1), Color(0.9, 0.25, 0.15)]})
-
 
 ## Tender: a pair of servo arms folded over the shoulders, tipped with work lamps.
 static func _tool_arms() -> Mesh:
