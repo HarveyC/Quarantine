@@ -116,6 +116,16 @@ static func _swap(box: VBoxContainer, s: Dictionary, inner: float) -> void:
 	box.add_child(row)
 
 
+## Shrinks a wrapped label until its longest word fits `w`, so no word breaks in the middle.
+static func _fit_words(l: Label, w: float) -> void:
+	var size := l.get_theme_font_size("font_size")
+	var widest := 0.0
+	for word in l.text.split(" "):
+		widest = maxf(widest, l.get_theme_font("font").get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x)
+	if widest > w:
+		l.add_theme_font_size_override("font_size", floori(size * w / widest))
+
+
 ## One column of a swap: caption, name in its rarity colour, rarity and Mk, tags, effect.
 static func _side(side: Dictionary, caption: String, cap_col: Color, w: float, s: Dictionary, old: bool) -> Control:
 	var v := Styles.vbox(4)
@@ -134,6 +144,7 @@ static func _side(side: Dictionary, caption: String, cap_col: Color, w: float, s
 	var nm := Styles.caps(side.name, _px(15), col)
 	nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	nm.custom_minimum_size.x = w
+	_fit_words(nm, w)
 	v.add_child(nm)
 	var meta := _meta_text(s.kind, side)
 	if meta != "":
