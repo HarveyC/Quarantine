@@ -444,7 +444,7 @@ static func _build() -> Dictionary:
 	t["smoke"].art = "tile"
 	t["smoke"].art_ctx = {"overlay": "smoke"}
 	t["stunned"] = {"name": "Stunned", "kind": "status", "icon": "stun", "tone": "danger",
-		"line": "Loses its next turn. Flashbangs and the Warden's Shield Bash do it.",
+		"line": "Loses its next turn. Flashbangs and Shield Bash do it.",
 		"art": "",
 		"stats": [["1", "turn lost"]],
 		"more": ["Bosses and nests can't be stunned; a flashbang only Suppresses them."],
@@ -475,7 +475,7 @@ static func _build() -> Dictionary:
 		"line": "Step out of a melee fighter's reach and it gets one free strike at full damage.",
 		"art": "",
 		"stats": [["1", "per fighter per phase"], ["full", "damage"]],
-		"more": ["Melee enemies swing at soldiers who leave their reach. Reapers and Wardens swing at enemies who leave theirs.",
+		"more": ["Melee enemies swing at soldiers who leave their reach. Soldiers with a melee weapon in hand swing at enemies who leave theirs.",
 			"Ending the step still in reach costs nothing, and a stunned fighter can't swing.",
 			"{disengage|Disengage} to leave safely."],
 		"see": ["disengage"],
