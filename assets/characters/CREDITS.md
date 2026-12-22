@@ -36,12 +36,3 @@ layout of the soldiers follows the Universal Animation Library.
 
 Then reopen the project in Godot so it reimports. `view/skinned_body.gd` plays the clips;
 `view/model_kit.gd` maps material names to the character shader's roles.
-
-## Sketchfab models (CC BY 4.0, credit required)
-
-Credited in game under Settings, Credits. Sources are fetched with `tools/fetch_sketchfab.py`
-and retargeted by `tools/build_characters.py`.
-
-| Used for | Model | Author | Link |
-|---|---|---|---|
-| Loader frame | Mech Drone | Willy Decarpentrie | https://sketchfab.com/3d-models/mech-drone-8d06874aac5246c59edb4adbe3606e0e |

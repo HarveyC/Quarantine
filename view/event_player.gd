@@ -1534,6 +1534,8 @@ func _beat_ability(ev: Dictionary) -> Dictionary:
 			_sfx("emitter_hum", -4.0)
 			var pb := _power_beat(ev, "repair", Palette.AMBER)
 			var pv := _uv(ev)
+			if pv != null:
+				pv.cast()
 			for id in ev.get("units", []):
 				var mv := view.view_for(int(id))
 				if mv != null and pv != null:
@@ -1549,6 +1551,7 @@ func _beat_ability(ev: Dictionary) -> Dictionary:
 			var at := _uv(ev, "target")
 			var prev: Vector3 = at.aim_point() if at != null else Vector3.ZERO
 			if av != null and at != null:
+				av.cast()
 				view.fx.flash_light(at.aim_point(), Color(0.72, 0.86, 1.0), 6.0, 0.3, 5.0)
 				view.fx.burst(at.aim_point(), Vector3.UP, Color(0.72, 0.86, 1.0), 12, 4.0, true, 0.03)
 			for id in ev.get("units", []):

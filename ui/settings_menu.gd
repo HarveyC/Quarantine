@@ -218,10 +218,9 @@ func _accessibility() -> void:
 	_slider("Screen shake", "accessibility", "screen_shake", 0.0, 1.0, 0.1, "%d%%", 100.0, "Also scales the recoil punch on shots. 0% turns both off.")
 
 
-## Models and animation we did not make. Free to use with credit (CC BY) or public domain (CC0).
+## Models and animation we did not make. Public domain (CC0).
 const CREDITS := [
-	["Loader frame", "Mech Drone by Willy Decarpentrie (CC BY 4.0, Sketchfab)"],
-	["Humans, clips, Hound", "Quaternius (CC0): Universal Base Characters, Animation Libraries, Animated Animals and Enemies"],
+	["Humans, clips", "Quaternius (CC0): Universal Base Characters, Animation Libraries, Animated Enemies"],
 ]
 
 
