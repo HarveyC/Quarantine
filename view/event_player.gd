@@ -1805,21 +1805,23 @@ func _spit_beat(ev: Dictionary) -> Dictionary:
 	if lead == 0.0:
 		uv.cast()
 	var dur := 1.0 + lead
-	var st := {"landed": false, "from": uv.muzzle_world()}
 	var glob := view.fx.spawn_round("spore", Palette.TEAL, 1.6)
+	var st := {"glob": glob, "from": uv.muzzle_world()}   # held here, so the beat can outlive the glob
 	glob.visible = lead == 0.0
 	glob.set_meta("arc", 1.6 / maxf(0.1, st.from.distance_to(w)))
 	_sfx("spit")
 	view.fx.floating_text(_head(uv), "SPIT", Palette.TEAL, 44)
 	var update := func(t: float) -> void:
+		if st.glob == null:
+			return
 		var f := clampf((t * dur - lead) / 0.7, 0.0, 1.0)
-		if f > 0.0 and not glob.visible:
-			glob.visible = true
+		if f > 0.0 and not st.glob.visible:
+			st.glob.visible = true
 			st.from = uv.muzzle_world()
-		view.fx.place_bullet(glob, st.from, w + Vector3(0, 0.1, 0), f)
-		if f >= 1.0 and not st.landed:
-			st.landed = true
-			view.fx.remove(glob)
+		view.fx.place_bullet(st.glob, st.from, w + Vector3(0, 0.1, 0), f)
+		if f >= 1.0:
+			view.fx.remove(st.glob)
+			st.glob = null
 			view.fx.burst(w + Vector3(0, 0.1, 0), Vector3.UP, Palette.TEAL, 24, 3.0, true, 0.05)
 			view.fx.puff(w + Vector3(0, 0.3, 0), Palette.TEAL_DIM, 1.6, 1.4, 0.4)
 			view.fx.decal(w, Palette.TEAL_DIM.darkened(0.3), 0.8, true)
@@ -1827,7 +1829,9 @@ func _spit_beat(ev: Dictionary) -> Dictionary:
 			view.fx.flash_light(w + Vector3(0, 0.5, 0), Palette.TEAL, 4.0, 0.5, 5.0)
 			_sfx("impact_flesh")
 			view.camera_rig.shake(0.4)
-	var finish := func() -> void: view.fx.remove(glob)
+	var finish := func() -> void:
+		if st.glob != null:
+			view.fx.remove(st.glob)
 	return {"dur": dur, "update": update, "finish": finish}
 
 
