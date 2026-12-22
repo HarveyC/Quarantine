@@ -95,7 +95,7 @@ func test_aim_items() -> void:
 	var first := far.hp
 	GearFx.after_shot(s, u, far, true, false, 4)
 	GearFx.after_shot(s, u, far, true, false, 4)
-	assert_eq(far.hp, first - 3 - 3, "Tight group repeats the first hit's damage on later hits")
+	assert_eq(far.hp, first - 2 * (3 + Combat.MARK_DAMAGE), "Tight group repeats the first hit's damage on later hits")
 
 
 func test_status_plating_halves_the_right_attacker() -> void:
@@ -136,7 +136,7 @@ func test_a_status_pays_out_on_the_next_hit() -> void:
 	_hit(s, u, t, 3)
 	assert_eq(t.hp, 50, "the hit that Marks pays nothing extra")
 	_hit(s, u, t, 3)
-	assert_eq(t.hp, 47, "the next one lands twice")
+	assert_eq(t.hp, 47 - Combat.MARK_DAMAGE, "the next one lands twice")
 	assert_true(GearFx.is_marked(s, t), "and Open contract keeps the Mark")
 
 

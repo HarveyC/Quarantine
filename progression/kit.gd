@@ -117,7 +117,7 @@ static func on_team_phase_start(s: GameState) -> void:
 			if not u.status.get("k_medshield", false):
 				u.status["k_medshield"] = true
 				s.emit({"type": "mutation", "unit": u.id, "mutation": "regenerator"})
-			Infection.add(s, u, 2)
+			Infection.strain(s, u, 2)
 		if awake(u, "spore_sense"):
 			_sense_mark(s, u)
 	for u in s.units:
@@ -252,8 +252,10 @@ static func _contagion(s: GameState, u: Unit, t: Unit) -> void:
 static func modify_incoming(s: GameState, target: Unit, amount: int, source: Unit) -> int:
 	if amount <= 0:
 		return amount
-	if source != null and target.team == Types.Team.ENEMY and GearFx.is_marked(s, target) and _fly_keeper(s, target) != null:
-		amount += MutationData.FLIES_BONUS
+	if source != null and source.team == Types.Team.PLAYER and target.team == Types.Team.ENEMY and GearFx.is_marked(s, target):
+		amount += Combat.MARK_DAMAGE
+		if _fly_keeper(s, target) != null:
+			amount += MutationData.FLIES_BONUS
 	if source != null and target.status.has("k_provoke") and Combat.has_status(s, target, "k_provoke"):
 		amount = maxi(1, amount - 1)
 	if awake(target, "hollow_bones"):
@@ -286,7 +288,7 @@ static func after_damage(s: GameState, target: Unit, amount: int, source: Unit) 
 		target.status["hits_taken"] = int(target.status.get("hits_taken", 0)) + 1
 	if target.status.get("k_second_heart_pending", false):
 		target.status.erase("k_second_heart_pending")
-		Infection.add(s, target, 15)
+		Infection.strain(s, target, 15)
 	if amount > 0 and source != null and target.is_alive() and awake(target, "bloom") and source.is_enemy_of(target):
 		var near: Array[Unit] = []
 		for o in s.living():
@@ -359,7 +361,7 @@ static func _flies_move(s: GameState, dead: Unit) -> void:
 		return
 	s.emit({"type": "mutation", "unit": u.id, "mutation": "flies", "target": best.id})
 	GearFx._mark(s, best, GearFx.MARK_PHASES, u)
-	Infection.add(s, u, 2)
+	Infection.strain(s, u, 2)
 
 
 static func on_death(s: GameState, dead: Unit, source: Unit) -> void:
@@ -473,7 +475,7 @@ static func skips_turn(u: Unit) -> bool:
 	if not u.status.get("k_skip_turn", false):
 		return false
 	u.status.erase("k_skip_turn")
-	return true
+	return not EnemyRoster.is_boss(u)   # a boss shakes a stun off: its phases and timers run on its turns
 
 
 ## Extra AI target score: a provoking soldier is everyone's favourite.

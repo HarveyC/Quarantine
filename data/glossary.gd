@@ -208,7 +208,7 @@ static func _build() -> Dictionary:
 		"stats": [["+%d" % Infection.DAMAGE_GAIN_BASE, "per hit taken"], ["%d" % Infection.EXPOSED_AT, "{mutation} wakes"], ["%d" % Infection.TURNED_AT, "{turning|Turns}"]],
 		"more": ["Each hit from the Infected adds %d, +%d per damage, %d at most." % [Infection.DAMAGE_GAIN_BASE, Infection.DAMAGE_GAIN_PER_DAMAGE, Infection.DAMAGE_GAIN_MAX],
 			"From %d a soldier can {lapse}." % Infection.MUTATING_AT,
-			"Mutating: +1 move. Critical: +1 move and +10 aim.",
+			"Mutating: +1 move. Critical: +1 move, +10 aim, and all {infection} gained is halved.",
 			"Lower it with {stim}, {serum} or a {purge} at the field hospital."],
 		"see": ["lapse", "turning", "mutation", "serum"],
 		"aliases": ["Exposed", "Mutating", "Infection tier"], "labels": ["Clean", "Critical"]}
@@ -223,7 +223,7 @@ static func _build() -> Dictionary:
 		"line": "At %d {infection} the soldier is lost to the Bloom. Permanent." % Infection.TURNED_AT,
 		"art": "turning",
 		"stats": [["%d" % Infection.TURNED_AT, "Infection"], ["0", "way back"]],
-		"more": ["A Turned soldier fights for the Infected.", "They can come back in a later run as an {echo}."],
+		"more": ["A soldier's own gear and mutations never push them over: it takes the Infected.", "A Turned soldier fights for the Infected.", "They can come back in a later run as an {echo}."],
 		"see": ["infection", "echo", "lapse"],
 		"aliases": ["Turned"]}
 	t["mutation"] = {"name": "Mutation", "kind": "power", "icon": "mutation", "tone": "teal",
@@ -536,16 +536,16 @@ static func _build() -> Dictionary:
 		"see": ["overwatch", "tag_suppress"],
 		"aliases": ["Suppression", "Suppresses"], "labels": ["Suppress"]}
 	t["mark"] = {"name": "Marked", "kind": "status", "icon": "tag", "tone": Color("#ff5c86"),
-		"line": "Marked by a Marksman: every soldier aims better against it.",
+		"line": "The whole squad aims better at it and hurts it more.",
 		"art": "",
-		"stats": [["+%d" % Combat.TAG_BONUS, "aim for all"], ["1", "round"]],
+		"stats": [["+%d" % Combat.TAG_BONUS, "aim for all"], ["+%d" % Combat.MARK_DAMAGE, "damage taken"], ["1", "round"]],
 		"more": ["Lasts until the end of the next enemy phase."],
 		"see": ["tag_mark", "hit_chance"],
 		"aliases": ["Marksman Tag", "Marks"], "labels": ["Mark"]}
 	t["burning"] = {"name": "Burning", "kind": "status", "icon": "alert", "tone": Color("#ff7a45"),
 		"line": "On fire: damage at the start of each of its turns.",
 		"art": "hazards",
-		"stats": [["2", "dmg / turn"]],
+		"stats": [[str(GearFx.BURN_DAMAGE), "dmg / turn"]],
 		"see": ["hazards", "tag_burn"],
 		"aliases": ["Burn status", "On fire", "Ignite", "Ignites"]}
 	t["contained"] = {"name": "Contained", "kind": "status", "icon": "cure", "tone": Color("#e9e4d4"),
@@ -842,7 +842,7 @@ static func _build() -> Dictionary:
 		"line": "HP carries between fights. Everyone heals a little after each win.",
 		"art": "healing",
 		"stats": [["%d%%" % roundi(RunRules.HEAL_AFTER_FIGHT * 100), "after a fight"]],
-		"more": ["{patch_up} at the field hospital heals to full.", "{stim|Stims} and medkits heal in a fight, and both run out."],
+		"more": ["A won fight also washes off %d {infection}, never enough to put a {mutation} to sleep." % RunRules.DECON_AFTER_FIGHT, "{patch_up} at the field hospital heals to full.", "{stim|Stims} and medkits heal in a fight, and both run out."],
 		"see": ["patch_up", "stim", "outbreak"],
 		"labels": ["HP", "Heal"]}
 	t["hp_multiplier"] = {"name": "HP multiplier", "kind": "meter", "icon": "health", "tone": "hp",

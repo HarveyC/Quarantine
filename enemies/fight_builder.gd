@@ -9,14 +9,17 @@ extends RefCounted
 ##         modifiers: {extra_enemies, enemies_dead_at_start, ambush, detected, boss_health_mult}}
 ## Fights scale with `squad` (co-op squads are one soldier per player), not with `players`.
 
-const SKIRMISH_BUDGET := {1: 4, 2: 4, 3: 6}
-const NEST_BUDGET := {1: 3, 2: 4, 3: 5}     # on top of the elite and the Hive node
+## Late fights are crowds: one shot a turn can't keep up with them, a build whose hits spread and chain can.
+const SKIRMISH_BUDGET := {1: 4, 2: 6, 3: 14}
+const NEST_BUDGET := {1: 3, 2: 5, 3: 11}    # on top of the elite and the Hive node
 const BOSS_BUDGET := {1: 0, 2: 0, 3: 0}     # bosses bring their own adds
 const BUDGET_PER_ENEMY := 2                  # each "+1 enemy" from events or Severity
 ## Regular fights gain 2 budget for every 3 Outbreak points, so every point counts: 3 gives +2
 ## (one enemy, as Spreading always did), 6 gives +4 (Rampant's two), capped at 9+.
 const OUTBREAK_BUDGET_CAP := 6
-const ENEMY_CAP := 5
+## Most enemies a fight starts with: the squad's size plus this, never over ENEMY_CAP.
+const CROWD := {1: 1, 2: 2, 3: 4}
+const ENEMY_CAP := {1: 5, 2: 6, 3: 8}
 const MIN_START := 3
 ## Threat budget share, fewest starting enemies and boss health by squad size (4 is the baseline
 ## the budgets are tuned for). Tuned with the balance sim (tools/balance): a squad of each size
@@ -25,7 +28,7 @@ const SQUAD_BUDGET := {1: 0.25, 2: 0.5, 3: 0.75, 4: 1.0}
 const SQUAD_MIN_START := {1: 1, 2: 2, 3: 3, 4: 3}
 ## Boss health by act on top of the squad share. The boss is where a squad's run is decided, so
 ## act 1's is a fight a no-build squad usually wins and act 3's asks for the build.
-const BOSS_ACT_HEALTH := {1: 0.45, 2: 0.4, 3: 0.55}
+const BOSS_ACT_HEALTH := {1: 0.65, 2: 0.4, 3: 0.45}
 const SQUAD_BOSS_HEALTH := {1: 0.35, 2: 0.4, 3: 0.6, 4: 1.0}
 ## Colonel Hale's escort by squad size.
 ## Spore nests a Purge objective places, by squad size.
@@ -37,8 +40,9 @@ const BOSS_HEALTH := {"brood_mother": BroodMother.HEALTH, "breaker": Breaker.HEA
 ## The Broker's convoy on the field when the fight starts (more arrive as waves, see Broker.WAVE_KINDS).
 const BROKER_ADDS := {1: [], 2: ["cutter"], 3: ["cutter", "cutter"], 4: ["cutter", "cutter", "torchman"]}
 const HALE_ADDS := {1: [], 2: ["shieldman"], 3: ["shieldman", "overwatcher", "fallen"], 4: ["shieldman", "overwatcher", "emplacement", "sharpshooter"]}
-## A lone soldier can't break a Lurker's pin (a teammate has to hit it), so it never meets one.
-const SOLO_BANNED: Array[String] = ["lurker"]
+## A lone soldier can't break a Lurker's pin (a teammate has to hit it) or get behind a
+## Shieldman (it always turns to face them), so it never meets one.
+const SOLO_BANNED: Array[String] = ["lurker", "shieldman"]
 ## Chance a plain skirmish carries an elite, by act and the lowest Outbreak stage each rate starts at.
 ## Act 1 stays gentle; act 3 expects a build with the counters to its affixes (Armoured needs big hits,
 ## Regenerating Burn, Splitting area damage, Virulent Guard, Hasted Suppress, ...).
@@ -64,6 +68,11 @@ static func stage(outbreak: int) -> int:
 	if outbreak >= 3:
 		return 1
 	return 0
+
+
+## Most enemies on the field when a fight starts.
+static func crowd_cap(act: int, squad: int) -> int:
+	return mini(ENEMY_CAP[act], squad + int(CROWD[act]))
 
 
 ## Chance of an elite in a plain skirmish at this act and Outbreak stage.
@@ -97,7 +106,7 @@ static func build(spec: Dictionary) -> Dictionary:
 	var mods: Dictionary = spec.get("modifiers", {})
 	var st := stage(int(spec.get("outbreak", 0)))
 	var squad := clampi(int(spec.get("squad", 4)), 1, 4)
-	var cap := mini(ENEMY_CAP, squad + 1)
+	var cap := crowd_cap(act, squad)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(spec.get("seed", 1)) * 7919 + 17
 	# The elite is rolled first so preview() can show it without knowing Outbreak.
@@ -172,7 +181,7 @@ static func build(spec: Dictionary) -> Dictionary:
 	if st >= 1:
 		enc["spore_patches"] = 2 if st >= 3 else 1
 	if st >= 2:
-		enc["infect_bonus"] = 5
+		enc["infect_bonus"] = 3
 	if st >= 4:
 		enc["start_infection"] = 10
 	if node == "ambush" or mods.get("ambush", false):
@@ -220,7 +229,7 @@ static func ranged_limit(cap: int) -> int:
 
 ## Buys regulars until the budget or the cap runs out. Returns the budget left. Mostly melee: ranged
 ## kinds stop once ranged_limit is reached, and Runners (the staple) fit any budget.
-static func _buy(rng: RandomNumberGenerator, pool: Array[String], budget: int, enemies: Array[String], min_start: int, act: int = 1, cap: int = ENEMY_CAP, pack: Array = []) -> int:
+static func _buy(rng: RandomNumberGenerator, pool: Array[String], budget: int, enemies: Array[String], min_start: int, act: int = 1, cap: int = 5, pack: Array = []) -> int:
 	var ranged := 0
 	for e in enemies:
 		if EnemyRoster.is_ranged(EnemyRoster.parse(e).kind):

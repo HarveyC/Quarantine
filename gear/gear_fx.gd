@@ -19,7 +19,8 @@ extends RefCounted
 ## Gadgets and pocket consumables are abilities: ids "gear:<item>" and "item:<consumable>".
 ## Combat delegates them here (owns / validate_ability / apply_ability / available_abilities).
 
-const BURN_DAMAGE := 2
+const BURN_DAMAGE := 3
+const SPORE_PER_MUTATION := 2   # Spore-laced rounds
 const SMOKE_DEFENSE := 20
 const SMOKE_RADIUS := 1
 const SMOKE_TURNS := 2
@@ -206,7 +207,7 @@ static func shot_damage(s: GameState, u: Unit, t: Unit, dmg: int, reaction: bool
 	if not u.status.has("gear") or dmg <= 0:
 		return dmg
 	if has(u, "spore_rounds"):
-		dmg += awake_mutations(u)
+		dmg += SPORE_PER_MUTATION * awake_mutations(u)
 	return dmg
 
 
@@ -228,7 +229,7 @@ static func after_shot(s: GameState, u: Unit, t: Unit, hit: bool, reaction: bool
 	GearLinks.after_shot(s, u, t, hit, reaction, dmg)
 	GearTricks.after_shot(s, u, t, hit, reaction, dmg)
 	if has(u, "spore_rounds"):
-		Infection.add(s, u, 2)
+		Infection.strain(s, u, 2)
 	if hit and Kit.awake(u, "kindled_spores"):
 		_kindle(s, u, t)
 	if hit and t.is_alive():
@@ -239,7 +240,7 @@ static func after_shot(s: GameState, u: Unit, t: Unit, hit: bool, reaction: bool
 	if hit and has(u, "leech_rounds") and Infection.tier(u.infection) >= Infection.Tier.EXPOSED:
 		_mark(s, t, MARK_PHASES, u)
 		s.emit({"type": "gear", "unit": u.id, "item": "leech_rounds", "target": t.id})
-		Infection.add(s, u, 2)
+		Infection.strain(s, u, 2)
 	if hit and t.team == Types.Team.ENEMY and has(u, "purifier_rounds") and u.infection > 0:
 		Infection.add(s, u, -PURIFIER)
 	if hit and close and dmg > 0 and has(u, "choke"):
@@ -249,7 +250,6 @@ static func after_shot(s: GameState, u: Unit, t: Unit, hit: bool, reaction: bool
 				s.emit({"type": "gear", "unit": u.id, "item": "choke", "target": o.id, "damage": splash})
 				Rules.deal_damage(s, o, splash, u)
 				_pass_on(s, u, t, o)
-				break
 	if hit and u.is_enemy_of(t):
 		Overclock.on_hit(s, u, t, reaction, found)
 	if not t.is_alive() and u.is_enemy_of(t):
@@ -281,7 +281,7 @@ static func _kindle(s: GameState, u: Unit, t: Unit) -> void:
 		ignite(s, u, t, 1)
 	if not spores.is_empty():
 		set_fire(s, u, spores, 1)
-	Infection.add(s, u, KINDLED_INFECTION)
+	Infection.strain(s, u, KINDLED_INFECTION)
 
 
 ## Speed loader: the first Reload each turn costs no action.
@@ -838,12 +838,12 @@ static func apply_ability(s: GameState, u: Unit, action: Dictionary) -> void:
 				t.status.erase(st)
 		"adrenal_pump":
 			s.emit(ev)
-			Infection.add(s, u, 15)
+			Infection.strain(s, u, 15)
 			return
 		"stim":
 			u.actions_left += 1
 			s.emit(ev)
-			Infection.add(s, u, 5)
+			Infection.strain(s, u, 5)
 			return
 		"breather_mask":
 			var sealed: Array = []

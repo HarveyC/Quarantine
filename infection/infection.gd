@@ -21,6 +21,8 @@ const EXPOSED_AT := 25
 const MUTATING_AT := 50
 const CRITICAL_AT := 75
 const TURNED_AT := 100
+## Share of any Infection gain a Critical soldier takes: the last stretch climbs slowly, so living there is a build and not a coin flip.
+const CRITICAL_GAIN := 0.5
 
 ## Gain from being damaged by an Infected: BASE + PER_DAMAGE * amount, capped at MAX_GAIN.
 const DAMAGE_GAIN_BASE := 6
@@ -28,7 +30,7 @@ const DAMAGE_GAIN_PER_DAMAGE := 2
 const DAMAGE_GAIN_MAX := 15
 
 ## Chance (0-1) to Lapse at the start of a team phase, per tier.
-const LAPSE_CHANCE := {Tier.MUTATING: 0.10, Tier.CRITICAL: 0.30}
+const LAPSE_CHANCE := {Tier.MUTATING: 0.05, Tier.CRITICAL: 0.15}
 
 ## Passive bonuses per tier: {mobility, aim}. TURNED keeps the CRITICAL bonuses.
 const PASSIVES := {
@@ -72,6 +74,8 @@ static func add(s: GameState, u: Unit, amount: int) -> void:
 		return
 	if amount != 0:
 		amount = GearFx.infection_gain(s, u, Kit.infection_change(s, u, amount))
+		if amount > 0 and u.infection >= CRITICAL_AT:
+			amount = ceili(amount * CRITICAL_GAIN)
 		if amount > 0 and int(u.status.get("k_ward", 0)) > 0:
 			var blocked := mini(amount, int(u.status.k_ward))
 			u.status["k_ward"] = int(u.status.k_ward) - blocked
@@ -90,6 +94,12 @@ static func add(s: GameState, u: Unit, amount: int) -> void:
 		_turn(s, u)
 	if u.infection < had:
 		GearFx.on_infection_drop(s, u, had - u.infection)
+
+
+## Infection a soldier takes on through their own gear and mutations. It never Turns them: that takes an
+## enemy, a spore zone or an ally's mistake.
+static func strain(s: GameState, u: Unit, amount: int) -> void:
+	add(s, u, clampi(amount, 0, maxi(0, MAX - 1 - u.infection)))
 
 
 ## Re-applies the tier passives for the current value (after setting `infection` directly at spawn).

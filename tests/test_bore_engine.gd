@@ -104,7 +104,7 @@ func test_the_core_seals_again_and_the_second_window_kills() -> void:
 	for v in _valves(s):
 		_cut(s, v)
 	var t := s.living(Types.Team.PLAYER)[0]
-	Rules.deal_damage(s, e, 999, t)
+	Rules.deal_damage(s, e, 2, t)
 	var hp := e.hp
 	var turns := 0
 	while BoreEngine.is_open(e) and turns < 10:
@@ -124,6 +124,19 @@ func test_the_core_seals_again_and_the_second_window_kills() -> void:
 	Rules.deal_damage(s, e, 999, t)
 	assert_true(not e.is_alive(), "the second window can finish it")
 	assert_true(s.encounter.get("over", false), "the fight is over")
+
+
+func test_a_spent_window_seals_at_once_and_a_stun_cannot_hold_it_open() -> void:
+	var s := _state(4)
+	var e := _engine(s)
+	for v in _valves(s):
+		_cut(s, v)
+	Rules.deal_damage(s, e, 999, s.living(Types.Team.PLAYER)[0])
+	e.status["k_skip_turn"] = true
+	assert_true(not Kit.skips_turn(e), "a boss keeps its turn")
+	assert_true(not e.status.has("k_skip_turn"), "and the stun is spent")
+	BoreEngine.take_turn(s, e)
+	assert_true(not BoreEngine.is_open(e), "nothing left to take, so it seals on its next turn")
 
 
 func test_pistons_mark_lanes_through_the_squad() -> void:

@@ -21,17 +21,18 @@ class perks, but no gear, so later acts read a little harder than a real run.
 
 What to look for: "squad HP lost" per fight should be about the same at every squad size (HP carries
 over between fights, so this is the run-level difficulty), skirmish wins near 95%+, bosses 85-95%.
-The bot is a decent but not expert player: it doesn't dodge telegraphs on purpose or play objectives
-(only skirmish and boss fights are simulated).
+The bot is a decent but not expert player: it dodges marked tiles, walks round shields and uses active mutations and
+every signature it carries, but it doesn't plan combos or play objectives (only skirmish and boss fights are simulated).
 
 ## Build quality
 
-`build=none|scattered|lane|full` (see `build_quality.gd`) gives every soldier gear, perks, mutations and
-Grafts for the act: the same number of pieces at every level, differing in how well they feed each other
+`build=none|scattered|lane|full` (see `build_quality.gd`) gives every soldier gear, overclocks and
+mutations for the act: the same number of pieces at every level, differing in how well they feed each other
 (GearData `takes` / `makes`). `none` is the class kit alone, `scattered` picks pieces that connect to nothing,
-`lane` pieces that each connect, `full` the most connected with Mk II gear, the best rarity and an Act 3 Keystone.
+`lane` pieces that each connect, `full` the most connected, extra shots and
+fed payoffs first, best rarity, and an Act 3 Keystone.
 `node=act` plays a whole act as a run does: three skirmishes then the boss, HP and Infection carried, the 35% heal
-after each won fight, the fallen stay down.
+after each won fight, one Revive charge, and the Field hospital that always stands before a boss.
 
 ```
 GODOT=path/to/godot python3 tools/balance/run_sims.py OUT_DIR --only=build,buildboss   # ~40 min on 4 cores
@@ -40,5 +41,5 @@ python3 tools/balance/build_report.py BASE_DIR VARIANT_DIR     # base to variant
 ```
 
 `BUILD_N`, `BUILD_BOSS_N` and `BUILD_ACTS` (e.g. `2,3`) shrink or widen the batch. To test a rules change,
-make it in a worktree, rerun the batch into a second directory and compare. The bot fires flares, turrets and
-grenades but no active mutations, so builds that live on those read lower than they play.
+make it in a worktree, rerun the batch into a second directory and compare. `squad_bot.gd` changes move every
+number, so only compare runs made with the same bot.

@@ -4,7 +4,7 @@ extends RefCounted
 ## group, Knock rounds, Wick, Pin shot, Dug in, Wounding rounds and Dead reckoning.
 ## Rules only; GearFx calls these from its hooks and the beats live in EventPlayer.GEAR_PROCS.
 
-const KNOCK_DAMAGE := 2
+const KNOCK_DAMAGE := 3
 const WICK_LENGTH := 2
 const SLIP_STEPS := 4
 const NEAR := 3.0

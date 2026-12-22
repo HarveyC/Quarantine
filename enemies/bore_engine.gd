@@ -16,7 +16,7 @@ extends RefCounted
 const HEALTH := {1: 0.45, 2: 0.7, 3: 2.8, 4: 4.0}
 const PISTONS := {1: 1, 2: 2, 3: 2, 4: 3}            # marked lanes per turn while sealed
 const WINDOW := {1: 6, 2: 6, 3: 4, 4: 3}             # squad turns the core stays open
-const REGROW := {1: 1, 2: 2, 3: 2, 4: 2}             # valves the Engine regrows when it seals again
+const REGROW := {1: 1, 2: 1, 3: 2, 4: 2}             # valves the Engine regrows when it seals again
 const FIRST_FLOOR := 0.5                             # share of its HP the first window cannot cut through
 const VALVE_OFFSETS: Array[Vector2i] = [Vector2i(0, -6), Vector2i(-6, 3), Vector2i(6, 3)]
 const PAD_RADIUS := 2                                # platform that falls with a valve
@@ -56,13 +56,16 @@ static func is_open(u: Unit) -> bool:
 
 # --- phases --------------------------------------------------------------------------------
 
-## While the core is open for the first time a hit stops at the floor, so no single hit ends it.
+## While the core is open for the first time a hit stops at the floor, so no single hit ends it, and the
+## window is spent.
 static func clamp_damage(u: Unit, amount: int) -> int:
 	if is_open(u) and int(u.status.get("windows", 0)) == 0:
 		var floor_hp := ceili(u.max_hp * FIRST_FLOOR)
-		if u.hp > floor_hp:
-			return mini(amount, u.hp - floor_hp)
-		return 0
+		if u.hp <= floor_hp:
+			return 0
+		if amount >= u.hp - floor_hp:
+			u.status["window"] = 1   # nothing left to gain: it seals on its next turn
+			return u.hp - floor_hp
 	return amount
 
 

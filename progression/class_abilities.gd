@@ -257,7 +257,7 @@ static func apply(s: GameState, u: Unit, action: Dictionary) -> void:
 			ev.merge({"moved": moved})
 			s.emit(ev)
 			Infection.add(s, t, -moved)
-			Infection.add(s, u, moved)
+			Infection.strain(s, u, moved)
 			GearFx.on_purge(s, u, t, moved, true)
 		"talk_down":
 			s.emit(ev)
@@ -425,7 +425,7 @@ static func _after_melee_kill(s: GameState, u: Unit, t: Unit) -> void:
 		u.actions_left += 1
 		s.emit({"type": "perk", "unit": u.id, "perk": "bloodlust"})
 	if u.kind == "reaper" and EnemyRoster.infects(t):
-		Infection.add(s, u, FEED_INFECTION)
+		Infection.strain(s, u, FEED_INFECTION)
 
 
 ## A Bash landed: knock back and stun (bosses and rooted things stand firm).

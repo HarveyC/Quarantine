@@ -6,8 +6,8 @@ extends RefCounted
 ## GearFx calls these from its hooks and the beats live in EventPlayer.GEAR_PROCS.
 
 const ECHO := 1
-const LANCE_DAMAGE := 2
-const SPORE_DAMAGE := 2
+const LANCE_DAMAGE := 3
+const SPORE_DAMAGE := 4
 
 static var _busy := false   # a link never sets off a link of its own kind
 
