@@ -690,13 +690,13 @@ in an online match plays the same thing.
   `EventPlayer.cinematics` is false (C key) or above 3x (autoplay).
 - **Unit models** (`view/unit_view.gd`, `view/skinned_body.gd`, `view/model_kit.gd`): every
   unit but the props is a skinned character (`assets/characters/*.glb`, built by
-  `tools/build_characters.py` from CC0 Quaternius base bodies plus our gear and growths; the
-  Lurker and Burrower are on the Quaternius spider rig). Humanoids share one skeleton and play
+  `tools/build_characters.py` from CC0 Quaternius base bodies plus our gear and growths).
+  Humanoids share one skeleton and play
   clips from `anims_ual1/2.glb` (Universal Animation Library), advanced from `tick` so slow
   motion slows them: idle / jog / crouch loops, hit, melee and spit one-shots, death seeked by
   progress. Armed units carry the weapon on a "gun" bone that is posed procedurally (low ready
   to shouldered, recoil, chest bladed when aiming) and both arms are bent onto its grips by
-  two-bone IK. Turned soldiers switch to the infected clips. Props and the Drifter
+  two-bone IK. Turned soldiers switch to the infected clips. Props
   (`assets/models`, `tools/gen_models.py`) are static and breathe. Per-kind body size is
   `ModelKit.SIZE`. `view/character.gdshader` adds grime, camo, rim light, spreading infection
   veins and hit flash (skinned meshes read rest positions from vertex colours so the noise
@@ -704,7 +704,7 @@ in an online match plays the same thing.
   Calls: `set_moving`, `set_aim`, `recoil`, `hit_react`, `set_lunge`, `muzzle_world`, `chest_world`, `strike`,
   `throw`, `reload`.
 - **Sculpted characters** (`assets/characters/sculpt`, built by `tools/sculpt`, see its README):
-  every soldier class, civilians, the Runner, Spitter, Leaper, Shrieker, Brute and Bloater, the Breaker, all guns and the soldiers' clips are our own models with
+  every soldier class, civilians, every infected but the Brood Mother, the Breaker, all guns and the soldiers' clips are our own models with
   baked textures, drawn by `view/sculpt.gdshader`. Creatures have their own skeletons and
   clips (named `<Kind>_Run`, `_Attack`, `_Cast`..., see `SkinnedBody.creature_clips`); soldiers and civilians play `anims_soldier.glb` and hold guns from `guns.glb`. The bodies
   they replaced stay as "grunt", "husk" and "wailer" for the variants that still wear them.

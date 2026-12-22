@@ -58,8 +58,9 @@ static var TURN := _hand_turns()
 ## Clips in which a hand leaves the gun.
 const HAND_OFF := {"Soldier_Throw": "r", "Soldier_Call": "l", "Soldier_Reload": "l"}
 ## When the blow of a melee clip lands, seconds in (the caller plays it so that meets the hit).
-const STRIKE_AT := {"Soldier_Butt": 0.35, "Runner_Attack": 0.36, "Leaper_Attack": 0.36, "Brute_Attack": 0.42, "Bloater_Attack": 0.32, "Breaker_Attack": 0.5, "Reaper_Cleave": 0.34, "Punch_Cross": 0.3, "Shield_OneShot": 0.3, "Zombie_Scratch": 0.5}
-const RELEASE_AT := {"Soldier_Throw": 0.55, "Reaper_Throw": 0.55, "Breaker_Debris": 0.75}
+const STRIKE_AT := {"Soldier_Butt": 0.35, "Runner_Attack": 0.36, "Leaper_Attack": 0.36, "Brute_Attack": 0.42, "Bloater_Attack": 0.32, "Lurker_Attack": 0.36, "Burrower_Attack": 0.42, "Broodling_Attack": 0.26, "Hooker_Attack": 0.38, "Stalker_Attack": 0.35, "Sapper_Attack": 0.34,
+	"Carapace_Attack": 0.42, "Drifter_Attack": 0.34, "Breaker_Attack": 0.5, "Reaper_Cleave": 0.34, "Punch_Cross": 0.3, "Shield_OneShot": 0.3, "Zombie_Scratch": 0.5}
+const RELEASE_AT := {"Soldier_Throw": 0.55, "Reaper_Throw": 0.55, "Breaker_Debris": 0.75, "Sapper_Throw": 0.5}
 
 static var _library: AnimationLibrary
 
@@ -152,7 +153,7 @@ static func creature_clips(ap: AnimationPlayer) -> Dictionary:
 	var out := {}
 	# the part of the clip name after the rig prefix ("SpiderArmature|Spider_Walk" -> "walk")
 	var by := {"idle": ["idle", "aim", "crouch"], "walk": ["walk"], "run": ["walk"], "gallop": ["walk"],
-		"debris": ["throw"], "attack": ["melee", "shoot"], "death": ["death"], "jump": ["leap"], "cast": ["call"],
+		"debris": ["throw"], "throw": ["throw"], "attack": ["melee", "shoot"], "death": ["death"], "jump": ["leap"], "cast": ["call"],
 		"idle_hitreact_left": ["hit"], "hitreact": ["hit"],
 		"walk_f": ["walk"], "run_f": ["walk"], "atk_01": ["melee", "shoot"], "defence": ["hit"], "rise1": ["leap"]}
 	for nm in ap.get_animation_list():
@@ -253,7 +254,9 @@ func throw() -> float:
 ## Seconds into each death clip when the body hits the floor; clips not listed land just past half way.
 const LAND_AT := {"Death01": 0.95, "Hit_Knockback": 0.3, "SpiderArmature|Spider_Death": 0.5,
 	"Soldier_Death": 0.8, "Soldier_Blown": 0.42, "Runner_Death": 0.72, "Breaker_Death": 1.75,
-	"Spitter_Death": 0.72, "Leaper_Death": 0.52, "Shrieker_Death": 0.72, "Brute_Death": 0.92, "Bloater_Death": 0.62}
+	"Spitter_Death": 0.72, "Leaper_Death": 0.52, "Shrieker_Death": 0.72, "Brute_Death": 0.92, "Bloater_Death": 0.62,
+	"Lurker_Death": 0.48, "Burrower_Death": 0.8, "Broodling_Death": 0.36, "Hooker_Death": 0.72, "Stalker_Death": 0.74, "Weaver_Death": 0.72,
+	"Sapper_Death": 0.72, "Carapace_Death": 0.84, "Hush_Death": 0.72, "Drifter_Death": 0.6}
 ## Clips made for this game play at the speed they were made for, whatever the caller asks.
 const OWN_PACE := {"Soldier_Death": 1.15, "Soldier_Blown": 1.0, "Runner_Death": 1.15}
 

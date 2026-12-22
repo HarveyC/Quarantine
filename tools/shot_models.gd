@@ -10,6 +10,7 @@ extends SceneTree
 const MAIN := preload("res://scenes/main.tscn")
 const Board := preload("res://view/board.gd")
 const UnitView := preload("res://view/unit_view.gd")
+const EnemyBeats := preload("res://view/enemy_beats.gd")
 
 ## name -> {dist, cast | strip: [kind, act, from, to, frames, yaw, gap, options], eye, at (close camera)}
 const SHOTS := {
@@ -38,6 +39,10 @@ const SHOTS := {
 	"trooper_death": {"eye": Vector3(0, 2.4, 9.0), "at": Vector3(0, 0.7, 0), "strip": ["trooper", "death", 0.05, 1.3, 6, 60, 1.6]},
 	"run_strip": {"eye": Vector3(0, 2.4, 8.6), "at": Vector3(0, 0.9, 0), "strip": ["trooper", "run", 0.6, 1.1, 7, 80, 1.35]},
 	"infected": {"eye": Vector3(0, 2.0, 7.4), "at": Vector3(0, 0.95, 0), "cast": [["spitter", -3.3, 0.0, 20, "idle", 0.4], ["leaper", -1.8, 0.4, 25, "idle", 1.0], ["shrieker", -0.4, 0.0, 0, "idle", 1.0], ["brute", 1.4, -0.4, -10, "idle", 0.6], ["bloater", 3.4, 0.0, -20, "idle", 1.0]]},
+	"infected2": {"eye": Vector3(0, 2.0, 8.6), "at": Vector3(0, 0.95, 0), "cast": [["lurker", -4.0, 0.6, 30, "idle", 0.4], ["hooker", -2.4, -0.2, 25, "idle", 1.0], ["stalker", -0.8, -0.4, 10, "idle", 1.0], ["broodling", 0.2, 1.2, 0, "idle", 0.6], ["weaver", 1.0, -0.5, -10, "cast", 0.7], ["burrower", 3.4, 0.2, -35, "idle", 1.0]]},
+	"infected3": {"eye": Vector3(0, 2.0, 7.4), "at": Vector3(0, 0.95, 0), "cast": [["sapper", -3.0, 0.3, 25, "idle", 1.5], ["hush", -1.2, 0.0, 15, "cast", 0.6], ["carapace", 0.7, -0.2, -5, "idle", 1.0], ["drifter", 3.0, -0.4, -20, "idle", 1.0]]},
+	"infected2_tactical": {"dist": 14.0, "cast": [["lurker", 2.6, -1.4, -50, "run", 0.1], ["burrower", 1.0, 1.4, -60, "melee", 0.3], ["hooker", 3.6, 0.4, -60, "cast", 0.5], ["stalker", 0.6, -0.6, -60, "melee", 0.3], ["weaver", 3.0, 2.4, -60, "run", 0.3], ["broodling", -0.4, 0.8, -60, "run", 0.2], ["sapper", -0.6, 2.6, -60, "run", 0.3], ["hush", 4.4, -1.4, -60, "cast", 0.6], ["carapace", 0.0, -2.2, -60, "melee", 0.3], ["drifter", 1.6, 3.6, -60, "idle", 0.6], ["trooper", -3.2, 0.0, 120, "aim", 1.0]]},
+	"drifter": {"eye": Vector3(0, 2.2, 8.0), "at": Vector3(0, 1.2, 0), "cast": [["drifter", -3.0, 0.0, 30, "idle", 0.4], ["drifter", -1.1, 0.0, 30, "melee", 0.35], ["drifter", 0.9, 0.0, 30, "death", 0.35], ["drifter", 3.0, 0.0, 30, "death", 1.5]]},
 	"infected_tactical": {"dist": 13.0, "cast": [["spitter", 2.6, -1.4, -50, "melee", 0.1], ["leaper", 1.0, 1.4, -60, "run", 0.3], ["shrieker", 3.6, 0.4, -60, "cast", 0.5], ["brute", 0.6, -0.6, -60, "melee", 0.3], ["bloater", 2.4, 2.4, -60, "run", 0.3], ["trooper", -2.2, 0.0, 120, "aim", 1.0], ["medic", -2.6, 2.0, 120, "idle", 1.0, {"player": 1}]]},
 	"runner_strip": {"eye": Vector3(0, 2.4, 8.6), "at": Vector3(0, 0.7, 0), "strip": ["runner", "run", 0.6, 1.05, 6, 80, 1.7]},
 }
@@ -132,6 +137,8 @@ func _unit(v: MissionView, e: Array, at: Vector3) -> UnitView:
 	u.hp = 4
 	if e[0] != "civilian":
 		u = UnitData.make(e[0], Types.Team.PLAYER if e[0] in ["trooper", "medic", "breacher", "hazmat", "vector", "reaper", "civilian"] else Types.Team.ENEMY)
+	if UnitData.ENEMIES.get(u.kind, {}).get("flying", false):
+		u.status["flying"] = true
 	u.id = 900 + randi() % 90
 	u.owner_player = int(o.get("player", 0)) if u.team == Types.Team.PLAYER else -1
 	if u.team == Types.Team.PLAYER:
@@ -145,6 +152,7 @@ func _unit(v: MissionView, e: Array, at: Vector3) -> UnitView:
 	var uv := UnitView.new()
 	v.add_child(uv)
 	uv.build(u)
+	EnemyBeats.dress(uv, u)
 	uv.set_overlays_visible(false)
 	uv.position = at + Vector3(e[1], 0, e[2])
 	uv.set_yaw(deg_to_rad(float(e[3])))

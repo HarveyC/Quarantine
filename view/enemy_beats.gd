@@ -12,7 +12,7 @@ const FactionBeats := preload("res://view/faction_beats.gd")
 ## model (ModelKit.CHARACTERS sizes the rest). Bosses and elites read bigger.
 const SCALE := {
 	"hive_node": [1.3, 0.7], "egg_sac": [0.9, 0.55], "spore_nest": [1.1, 0.6],
-	"source_root": [1.2, 0.9], "relay": [0.7, 1.9], "carrier": [1.4, 0.95], "the_source": [2.6, 2.2], "bore_engine": [0.7, 0.8], "coolant_valve": [1.0, 1.0], "drifter": [1.1, 0.7],
+	"source_root": [1.2, 0.9], "relay": [0.7, 1.9], "carrier": [1.4, 0.95], "the_source": [2.6, 2.2], "bore_engine": [0.7, 0.8], "coolant_valve": [1.0, 1.0],
 }
 const ELITE_SCALE := 1.2
 

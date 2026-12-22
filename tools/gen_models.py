@@ -6,7 +6,7 @@ to dress the CC0 character bodies.
 Run with Blender 4.2+ (or the `bpy` pip module, Python 3.11/3.13):
     blender --background --python tools/gen_models.py
     python3 tools/gen_models.py            # with `pip install bpy`
-Optional: pass model names after `--` to rebuild only some, e.g. `-- drifter egg_sac`.
+Optional: pass model names after `--` to rebuild only some, e.g. `-- hive_node egg_sac`.
 
 How a model is laid out (the game relies on these names, see view/model_kit.gd):
   * Empties are joints: "body" (the game makes it breathe) and optionally "muzzle".
@@ -392,21 +392,6 @@ def blob(r, at, scale, seed, wobble=0.04):
     return bm
 
 
-def build_drifter():
-    m = Model("drifter")
-    rnd = random.Random(31)
-    m.joint("body", (0, 0, 1.1))
-    m.add("body", blob(0.34, (0, 0, 1.15), (1.0, 1.0, 0.9), 3), "sac")
-    for i in range(7):
-        a = i * 0.8976
-        m.add("body", sphere(0.12, (math.cos(a) * 0.3, math.sin(a) * 0.3, 1.06), (1, 1, 0.7)), "flesh")
-        tendril(m, "body", (math.cos(a) * 0.22, math.sin(a) * 0.22, 0.92), (math.cos(a) * 0.3, math.sin(a) * 0.3, -1), 0.55, 0.025, 6, rnd)
-    m.add("body", blob(0.2, (0, 0, 0.9), (1.2, 1.2, 0.6), 5), "flesh_raw")
-    glow_cluster(m, "body", (0, 0, 1.4), 5, 0.2, rnd, spread=0.6)
-    m.joint("muzzle", (0, 0, 0.8), "body")
-    return m
-
-
 def build_hive_node():
     m = Model("hive_node")
     rnd = random.Random(7)
@@ -525,7 +510,7 @@ def build_coolant_valve():
 
 
 MODELS = {
-    "drifter": build_drifter, "hive_node": build_hive_node, "egg_sac": build_egg_sac,
+    "hive_node": build_hive_node, "egg_sac": build_egg_sac,
     "spore_nest": build_spore_nest, "source_root": build_source_root, "the_source": build_the_source,
     "bore_engine": build_bore_engine, "coolant_valve": build_coolant_valve,
 }
