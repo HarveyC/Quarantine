@@ -125,8 +125,8 @@ func test_choke_passes_every_status_on() -> void:
 	assert_eq(GearFx.status_count(s, o), 3, "Mark, Burning and Suppress all carried")
 
 
-## A payoff reads what the shot found, not what the same shot just put on.
-func test_a_status_pays_out_on_the_next_hit() -> void:
+## A payoff reads what the shot found and what the same hit puts on, so a pair of linked items pays at once.
+func test_a_status_pays_out_on_the_hit_that_makes_it() -> void:
 	var s := _state()
 	var u := _add(s, "trooper", Types.Team.PLAYER, Vector2i(2, 2))
 	var t := _add(s, "brute", Types.Team.ENEMY, Vector2i(6, 2))
@@ -134,10 +134,23 @@ func test_a_status_pays_out_on_the_next_hit() -> void:
 	t.hp = 50
 	_gear(u, ["laser_sight", ["headhunter", 1]])
 	_hit(s, u, t, 3)
-	assert_eq(t.hp, 50, "the hit that Marks pays nothing extra")
-	_hit(s, u, t, 3)
-	assert_eq(t.hp, 47 - Combat.MARK_DAMAGE, "the next one lands twice")
+	assert_eq(t.hp, 47 - Combat.MARK_DAMAGE, "the hit that Marks lands twice")
 	assert_true(GearFx.is_marked(s, t), "and Open contract keeps the Mark")
+
+
+func test_a_second_landing_goes_on_when_the_first_one_killed() -> void:
+	var s := _state()
+	var u := _add(s, "trooper", Types.Team.PLAYER, Vector2i(2, 2))
+	var t := _add(s, "runner", Types.Team.ENEMY, Vector2i(6, 2))
+	var near := _add(s, "brute", Types.Team.ENEMY, Vector2i(8, 2))
+	var far := _add(s, "brute", Types.Team.ENEMY, Vector2i(11, 5))
+	_gear(u, ["headhunter"])
+	GearFx._mark(s, t, 2, u)
+	GearFx.before_shot(s, u, t)
+	t.hp = 0
+	GearFx.after_shot(s, u, t, true, false, 3)
+	assert_eq(near.hp, near.max_hp - 3, "the nearest enemy takes the second landing")
+	assert_eq(far.hp, far.max_hp, "and nobody else")
 
 
 ## A status made by this turn's shot is still there for the next turn's.

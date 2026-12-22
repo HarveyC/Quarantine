@@ -7,6 +7,7 @@ extends RefCounted
 
 const ECHO := 3
 const SPREAD := 2          # tiles a spreading link reaches
+const CARRY := 4           # tiles a second landing goes on when the first one killed
 const LANCE_DAMAGE := 3
 const SPORE_DAMAGE := 4
 
@@ -38,6 +39,13 @@ static func _foes_near(s: GameState, u: Unit, centre: Vector2i, radius: int, ski
 		if o != skip and u.is_enemy_of(o) and GearFx._cheb(o.pos, centre) <= radius:
 			out.append(o)
 	return out
+
+
+## The enemy a second landing goes on to when `t` died to the first: the nearest within CARRY that `u` can see.
+static func nearest_to(s: GameState, u: Unit, t: Unit) -> Unit:
+	var near := _foes_near(s, u, t.pos, CARRY, t).filter(func(o): return Combat.can_see(s, u.pos, o.pos))
+	near.sort_custom(func(a, b): return GearFx._dist(a.pos, t.pos) < GearFx._dist(b.pos, t.pos))
+	return near[0] if not near.is_empty() else null
 
 
 static func _tag(s: GameState, o: Unit, phases: int) -> void:
@@ -80,15 +88,6 @@ static func after_shot(s: GameState, u: Unit, t: Unit, hit: bool, reaction: bool
 				s.emit({"type": "gear", "unit": u.id, "item": "echo_array", "target": o.id, "damage": ECHO})
 				Rules.deal_damage(s, o, ECHO, u)
 		_leave("echo_array")
-	if t.is_alive() and _has(u, "pin_tag_rounds") and GearFx.is_marked(s, t):
-		GearFx._suppress(s, u, t)
-		s.emit({"type": "gear", "unit": u.id, "item": "pin_tag_rounds", "target": t.id})
-	if t.is_alive() and reaction and _has(u, "patient_eye"):
-		GearFx._mark(s, t, GearFx.MARK_PHASES, u)
-		if _rule(u, "patient_eye"):
-			for o in _foes_near(s, u, t.pos, 1, t):
-				GearFx._mark(s, o, GearFx.MARK_PHASES, u)
-		s.emit({"type": "gear", "unit": u.id, "item": "patient_eye", "target": t.id})
 	if t.is_alive() and _has(u, "volatile_spores") and GearFx.is_burning(s, t) and Infection.tier(u.infection) >= Infection.Tier.EXPOSED \
 			and _enter("volatile_spores"):
 		t.status.erase("burning")
@@ -96,6 +95,24 @@ static func after_shot(s: GameState, u: Unit, t: Unit, hit: bool, reaction: bool
 		for o in _foes_near(s, u, t.pos, SPREAD, t):
 			Rules.deal_damage(s, o, SPORE_DAMAGE, u)
 		_leave("volatile_spores")
+
+
+## Pin-tag rounds: a hit on a Marked enemy Suppresses it. Runs once the hit's own Mark is on.
+static func pin_tag(s: GameState, u: Unit, t: Unit) -> void:
+	if t.is_alive() and _has(u, "pin_tag_rounds") and GearFx.is_marked(s, t):
+		GearFx._suppress(s, u, t)
+		s.emit({"type": "gear", "unit": u.id, "item": "pin_tag_rounds", "target": t.id})
+
+
+## Patient eye: an overwatch hit Marks.
+static func watch_mark(s: GameState, u: Unit, t: Unit) -> void:
+	if not t.is_alive() or not _has(u, "patient_eye"):
+		return
+	GearFx._mark(s, t, GearFx.MARK_PHASES, u)
+	if _rule(u, "patient_eye"):
+		for o in _foes_near(s, u, t.pos, 1, t):
+			GearFx._mark(s, o, GearFx.MARK_PHASES, u)
+	s.emit({"type": "gear", "unit": u.id, "item": "patient_eye", "target": t.id})
 
 
 ## `t` was just set Burning by `u`.

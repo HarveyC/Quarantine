@@ -165,18 +165,44 @@ static func last_round(u: Unit) -> bool:
 	return has(u, "ks_last_round") and (u.status.get("last_round", false) or Ammo.rounds(u) == 1)
 
 
-## Before a shot spends its round (Combat.fire) or a melee hit lands (ClassAbilities.strike): what the hit will find on the target. Payoffs read
-## this, so a status the shot itself puts on doesn't pay out until the next hit.
+## Before a shot spends its round (Combat.fire) or a melee hit lands (ClassAbilities.strike): what the hit finds on
+## the target. after_shot adds what the shot itself puts on (`_set_up`), so a soldier who brings both halves of a
+## link gets paid on the first hit: most enemies don't live to a third.
 static func before_shot(s: GameState, u: Unit, t: Unit, melee := false) -> void:
 	if not u.status.has("gear"):
 		return
 	u.status["last_round"] = last_round(u) and not melee
-	u.status["shot_found"] = {"marked": is_marked(s, t), "burning": is_burning(s, t), "suppressed": is_suppressed(s, t), "count": status_count(s, t)}
+	u.status["shot_found"] = _found(s, t)
 
 
-## The hit lands again: `item` says why. A second landing never sets off a third of the same kind.
+static func _found(s: GameState, t: Unit) -> Dictionary:
+	return {"marked": is_marked(s, t), "burning": is_burning(s, t), "suppressed": is_suppressed(s, t), "count": status_count(s, t)}
+
+
+## The statuses a hit puts on its target, before the payoffs read it.
+static func _set_up(s: GameState, u: Unit, t: Unit, reaction: bool) -> void:
+	if Kit.awake(u, "kindled_spores"):
+		_kindle(s, u, t)
+	if t.is_alive():
+		if has(u, "shock_rounds"):
+			_suppress(s, u, t)
+		if has(u, "incendiary_rounds"):
+			ignite(s, u, t, BURN_TURNS)
+	if has(u, "leech_rounds") and Infection.tier(u.infection) >= Infection.Tier.EXPOSED:
+		_mark(s, t, MARK_PHASES, u)
+		s.emit({"type": "gear", "unit": u.id, "item": "leech_rounds", "target": t.id})
+		Infection.strain(s, u, 2)
+	if reaction:
+		GearLinks.watch_mark(s, u, t)
+	GearLinks.pin_tag(s, u, t)
+
+
+## The hit lands again: `item` says why. A second landing never sets off a third of the same kind. When the first
+## one killed, the second goes on to the nearest enemy.
 static func _land_again(s: GameState, u: Unit, t: Unit, item: String, dmg: int) -> void:
-	if not t.is_alive() or dmg <= 0 or s.phase == Types.Phase.ENDED:
+	if not t.is_alive():
+		t = GearLinks.nearest_to(s, u, t)
+	if t == null or dmg <= 0 or s.phase == Types.Phase.ENDED:
 		return
 	s.emit({"type": "gear", "unit": u.id, "item": item, "target": t.id, "damage": dmg})
 	Rules.deal_damage(s, t, dmg, u)
@@ -226,23 +252,18 @@ static func after_shot(s: GameState, u: Unit, t: Unit, hit: bool, reaction: bool
 		return
 	var close := _dist(u.pos, t.pos) <= CLOSE
 	var found: Dictionary = u.status.get("shot_found", {})   # a free shot set off below overwrites it
+	GearTricks.paint(s, u, t, hit)
 	if hit:
+		_set_up(s, u, t, reaction)
+		var now := _found(s, t)
+		for k in now:   # a dead target keeps what the hit found on it
+			found[k] = maxi(int(found.get(k, 0)), int(now[k])) if k == "count" else found.get(k, false) or now[k]
+		u.status["shot_found"] = found
 		_payoffs(s, u, t, dmg, close)
 	u.status.erase("last_round")
 	GearLinks.after_shot(s, u, t, hit, reaction, dmg)
 	GearTricks.after_shot(s, u, t, hit, reaction, dmg)
 	if has(u, "spore_rounds"):
-		Infection.strain(s, u, 2)
-	if hit and Kit.awake(u, "kindled_spores"):
-		_kindle(s, u, t)
-	if hit and t.is_alive():
-		if has(u, "shock_rounds"):
-			_suppress(s, u, t)
-		if has(u, "incendiary_rounds"):
-			ignite(s, u, t, BURN_TURNS)
-	if hit and has(u, "leech_rounds") and Infection.tier(u.infection) >= Infection.Tier.EXPOSED:
-		_mark(s, t, MARK_PHASES, u)
-		s.emit({"type": "gear", "unit": u.id, "item": "leech_rounds", "target": t.id})
 		Infection.strain(s, u, 2)
 	if hit and t.team == Types.Team.ENEMY and has(u, "purifier_rounds") and u.infection > 0:
 		Infection.add(s, u, -PURIFIER)

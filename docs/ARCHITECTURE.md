@@ -249,7 +249,8 @@ Run-level and pure data, like the rules core. Design: "Equipment and builds" in 
 - **Roles and links**: every item has one role from `ROLES` (source makes a status, relay turns or spreads one, payoff
   cashes one in, bend rewrites a rule) and reads (`takes`) and makes (`makes`) things from `LINKS`. A build is items that
   feed each other (`GearData.feeds(a, b)`); nothing counts pieces. A payoff reads what the shot found on the target
-  (`GearFx.before_shot`), so a status pays out from the next hit on. tests/test_item_roles.gd holds the table to this.
+  (`GearFx.before_shot`) plus what the hit itself puts on (`GearFx._set_up`), so both halves of a link pay on one hit;
+  a second landing on an enemy the first one killed goes on to the nearest within `GearLinks.CARRY`. tests/test_item_roles.gd holds the table to this.
 - **Loadout** (`Loadout`, on the run soldier record as `record.gear`):
   `{"slots": {slot: {"id", "oc"} | null}, "pockets": [{"id", "charges"} | null]}`. Always go through
   `Loadout.equip(run, record, id)` (a duplicate or the old item in the slot goes to the stash,
