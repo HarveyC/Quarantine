@@ -640,14 +640,13 @@ func test_melee_classes_hold_melee_props_and_draw_the_sidearm() -> void:
 		var weapon := uv._model.find_child("melee_weapon", true, false) as Node3D
 		var drawn := uv._model.find_child("sidearm_drawn", true, false) as Node3D
 		assert_true(weapon != null and drawn != null, "%s has its melee weapon and sidearm" % kind)
-		assert_true(uv._model.find_child("bloom_arm", true, false) != null, "%s class prop" % kind)
 		uv.tick(0.05)
 		assert_true(weapon.visible and not drawn.visible, "%s: melee weapon in hand at rest" % kind)
 		uv.aim_now(1.0)
 		uv.tick(0.05)
 		assert_true(drawn.visible and not weapon.visible, "%s: sidearm drawn to aim" % kind)
 		uv.tick(0.5)
-		assert_eq(String(uv._skin.player.current_animation), "Pistol_Aim_Neutral", "%s pistol stance" % kind)
+		assert_eq(String(uv._skin.player.current_animation), "Reaper_Aim", "%s pistol stance" % kind)
 		var hand: Vector3 = uv._to_world(uv._skin.skel, uv._skin.bone_pose("hand_r").origin)
 		assert_true(uv.muzzle_world().distance_to(hand) < 0.45, "%s muzzle at the weapon hand" % kind)
 		uv.aim_now(0.0)

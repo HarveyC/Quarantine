@@ -17,7 +17,13 @@ const SHOTS := {
 		["runner", 2.0, -1.0, -45, "run", 0.3], ["runner", 1.4, 1.2, -60, "idle", 1.0], ["runner", 0.2, 0.2, -70, "melee", 0.3]]},
 	"close": {"eye": Vector3(0, 1.7, 5.2), "at": Vector3(0, 0.95, 0), "cast": [["trooper", -1.7, 0.0, 25, "idle", 0.4], ["trooper", -0.2, 0.0, -30, "aim", 1.0, {"player": 1}], ["runner", 1.5, 0.0, -30, "idle", 0.9]]},
 	"squad": {"eye": Vector3(0, 1.8, 6.4), "at": Vector3(0, 0.95, 0), "cast": [["trooper", -2.7, 0.0, 20, "idle", 0.4], ["medic", -1.6, 0.0, 10, "idle", 1.4, {"player": 1}], ["breacher", -0.5, 0.0, 0, "aim", 1.0, {"player": 2}],
-		["hazmat", 0.6, 0.0, -10, "idle", 0.2, {"player": 3}], ["vector", 1.7, 0.0, -10, "aim", 1.0], ["trooper", 2.8, 0.0, -30, "aim", 1.0, {"player": 1, "gun": "service_pistol"}]]},
+		["hazmat", 0.6, 0.0, -10, "idle", 0.2, {"player": 3}], ["vector", 1.7, 0.0, -10, "aim", 1.0], ["reaper", 2.8, 0.0, -20, "idle", 1.0, {"player": 1}]]},
+	"squad_back": {"eye": Vector3(0, 1.8, 6.4), "at": Vector3(0, 0.95, 0), "cast": [["trooper", -2.7, 0.0, 200, "idle", 0.4], ["medic", -1.6, 0.0, 190, "idle", 1.4, {"player": 1}], ["breacher", -0.5, 0.0, 180, "idle", 1.0, {"player": 2}],
+		["hazmat", 0.6, 0.0, 170, "idle", 0.2, {"player": 3}], ["vector", 1.7, 0.0, 170, "idle", 1.0], ["reaper", 2.8, 0.0, 150, "idle", 1.0, {"player": 1}]]},
+	"worn": {"eye": Vector3(0, 1.8, 6.4), "at": Vector3(0, 0.95, 0), "cast": [["trooper", -2.7, 0.0, 30, "idle", 0.4, {"gear": {"body": "plated_rig", "utility": "motion_tracker"}}], ["medic", -1.6, 0.0, 150, "idle", 1.4, {"gear": {"body": "exo_frame", "utility": "sentry_turret"}}], ["breacher", -0.5, 0.0, 20, "idle", 1.0, {"gear": {"body": "flame_coat", "utility": "grapple"}}],
+		["hazmat", 0.6, 0.0, 10, "idle", 0.2, {"infection": 95}], ["vector", 1.7, 0.0, 10, "idle", 1.0, {"infection": 80, "gear": {"body": "ghillie_cloak"}}], ["trooper", 2.8, 0.0, -20, "idle", 1.0, {"infection": 95, "gear": {"body": "bio_mesh"}}]]},
+	"squad_act": {"eye": Vector3(0, 1.8, 6.8), "at": Vector3(0, 0.95, 0), "cast": [["medic", -2.9, 0.0, 60, "run", 0.5, {"player": 1}], ["breacher", -1.6, 0.0, 60, "aim", 1.0, {"player": 2}], ["reaper", -0.3, 0.0, 60, "aim", 1.0], ["reaper", 1.0, 0.0, 70, "melee", 0.36, {"player": 3}], ["civilian", 2.3, 0.0, -20, "crouch", 0.6], ["civilian", 3.2, 0.0, -30, "idle", 0.6]]},
+	"squad_tactical": {"dist": 12.0, "cast": [["trooper", -2.6, 0.0, 120, "idle", 1.0], ["medic", -1.4, 0.0, 120, "idle", 1.0], ["breacher", -0.2, 0.0, 120, "idle", 1.0], ["hazmat", -2.0, 2.0, 120, "idle", 1.0, {"player": 1}], ["vector", -0.8, 2.0, 120, "idle", 1.0, {"player": 1}], ["reaper", 0.4, 2.0, 120, "idle", 1.0, {"player": 1}], ["civilian", 1.6, 0.6, 100, "idle", 1.0]]},
 	"guns": {"eye": Vector3(0, 1.9, 6.4), "at": Vector3(0, 1.1, 0), "cast": [["trooper", -3.0, 0.0, 70, "aim", 1.0], ["trooper", -1.8, 0.0, 70, "aim", 1.0, {"gun": "dmr"}], ["trooper", -0.6, 0.0, 70, "aim", 1.0, {"gun": "pdw"}],
 		["trooper", 0.6, 0.0, 70, "aim", 1.0, {"gun": "shotgun"}], ["trooper", 1.8, 0.0, 70, "aim", 1.0, {"gun": "lmg"}], ["trooper", 3.0, 0.0, 70, "aim", 1.0, {"gun": "sidearm"}]]},
 	"holds": {"eye": Vector3(0, 1.7, 5.0), "at": Vector3(0, 1.15, 0), "cast": [["trooper", -1.9, 0.0, -20, "idle", 0.4], ["trooper", -0.8, 0.0, -65, "aim", 1.0], ["trooper", 0.3, 0.0, 40, "aim", 1.0, {"gun": "shotgun"}], ["trooper", 1.4, 0.0, -30, "aim", 1.0, {"gun": "sidearm"}], ["trooper", 2.2, 0.0, -40, "idle", 0.4, {"gun": "sidearm"}]]},
@@ -118,12 +124,22 @@ func _clear(v: MissionView, at: Vector2i) -> void:
 
 func _unit(v: MissionView, e: Array, at: Vector3) -> UnitView:
 	var o: Dictionary = e[6] if e.size() > 6 else {}
-	var u := UnitData.make(e[0], Types.Team.PLAYER if e[0] in ["trooper", "medic", "breacher", "hazmat", "vector", "reaper"] else Types.Team.ENEMY)
+	var u := Unit.new()
+	u.kind = e[0]
+	u.max_hp = 4
+	u.hp = 4
+	if e[0] != "civilian":
+		u = UnitData.make(e[0], Types.Team.PLAYER if e[0] in ["trooper", "medic", "breacher", "hazmat", "vector", "reaper", "civilian"] else Types.Team.ENEMY)
 	u.id = 900 + randi() % 90
 	u.owner_player = int(o.get("player", 0)) if u.team == Types.Team.PLAYER else -1
 	if u.team == Types.Team.PLAYER:
 		u.status["weapon"] = str(o.get("gun", Weapons.id_for(u.kind)))
 	u.infection = int(o.get("infection", 0))
+	if o.has("gear"):   # {slot: item id}
+		var worn := {}
+		for slot in o.gear:
+			worn[slot] = {"id": o.gear[slot]}
+		u.status["gear"] = worn
 	var uv := UnitView.new()
 	v.add_child(uv)
 	uv.build(u)

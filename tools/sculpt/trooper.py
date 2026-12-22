@@ -27,7 +27,8 @@ def shoulder_mark(c):
     c.team *= 1 - np.clip(bar, 0, 1)
 
 
-def parts(gear=True):
+def kit():
+    """The Trooper's parts by name; the other classes swap theirs in."""
     sk = skeleton()
     arm = ["spine_03", "clavicle_l", "upperarm_l", "lowerarm_l", "hand_l"]
     hand = ["lowerarm_l", "hand_l"] + ["%s_0%d_l" % (f, i) for f in ("index", "middle", "ring", "pinky", "thumb") for i in (1, 2, 3)]
@@ -69,4 +70,8 @@ def parts(gear=True):
         Part("visor", S.visor(), M.glowing("2a2a2a", 0, 0.8), "Head", 0.0025, 420, uv=1.2),
         Part("filters", S.filters(), M.metal("505458", rough=0.5), "Head", 0.0022, 1500, uv=1.3),
     ]
-    return out + S.infection_parts()
+    return {p.name: p for p in out}
+
+
+def parts():
+    return list(kit().values()) + S.infection_parts()

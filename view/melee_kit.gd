@@ -1,9 +1,8 @@
 extends RefCounted
-## Melee classes (Reaper, Warden) wear another class's character and carry props built
-## from primitives at runtime: the Reaper a bonesaw machete in the weapon hand, the Bloom
-## breaking out along that arm, and rags; the Warden a riot shield on the off forearm, a
-## shock maul and amber hazard striping. Both carry a sidearm: holstered on the hip, it is
-## swapped into the weapon hand (and the melee weapon put away) while aiming.
+## Melee classes. The Reaper is sculpted with its cleaver in hand (tools/sculpt/reaper.py); the Warden
+## wears the old Trooper body with props built from primitives at runtime: a riot shield on the off
+## forearm, a shock maul and amber hazard striping. Both carry a sidearm, swapped into the weapon
+## hand (and the melee weapon put away) while aiming.
 ##
 ## Prop meshes go on BoneAttachment3D nodes under the skeleton, so ModelKit's role
 ## materials, grime and hit flash apply to them like to the baked gear. Their roles reuse
@@ -14,11 +13,11 @@ extends RefCounted
 const GunModels := preload("res://view/gun_models.gd")
 
 ## kind -> the class whose character it borrows.
-const BODY := {"reaper": "marksman", "warden": "grunt"}
+const BODY := {"reaper": "reaper", "warden": "grunt"}
 ## Body size (the Warden reads heavier).
 const SIZE := {"reaper": 0.98, "warden": 1.06}
 ## Where the drawn sidearm's muzzle is, in the weapon hand's (hand_r) space.
-const MUZZLE := {"reaper": Vector3(-0.035, 0.225, 0.095), "warden": Vector3(-0.035, 0.335, 0.1)}
+const MUZZLE := {"reaper": Vector3(-0.035, 0.26, 0.064), "warden": Vector3(-0.035, 0.335, 0.1)}
 
 const SHOCK := Color(0.45, 0.75, 1.0)
 const G := Vector3(-0.035, 0.085, 0.0)   # centre of the right fist, in hand_r space
@@ -48,25 +47,25 @@ static func dress(model: Node3D, kind: String) -> void:
 		for c in gun.get_children():
 			if c is Node3D:
 				(c as Node3D).visible = false
-	_attach(sk, "hand_r", "melee_weapon", _blade() if kind == "reaper" else _maul())
+	if kind == "reaper":   # sculpted with its cleaver in hand; only the drawn sidearm is added
+		var pistol := _attach(sk, "hand_r", "sidearm_drawn", GunModels.mesh_of("sidearm"))
+		pistol.transform = Transform3D(Basis(Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0)), G)
+		pistol.visible = false
+		return
+	_attach(sk, "hand_r", "melee_weapon", _maul())
 	_attach(sk, "hand_r", "sidearm_drawn", _sidearm(kind)).visible = false
 	_attach(sk, "thigh_r", "sidearm_holster", _holster(kind))
-	if kind == "reaper":
-		_attach(sk, "lowerarm_r", "bloom_arm", _bloom_arm())
-		_attach(sk, "spine_02", "rags", _rags())
-	else:
-		var sh := _attach(sk, "lowerarm_l", "shield", _shield())
-		# shield width along the forearm, height across it, its face out of the back of the arm
-		sh.transform = Transform3D(Basis(Vector3(0, -1, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0)), Vector3(-0.085, 0.12, -0.12))
-		_attach(sk, "upperarm_l", "pauldron_l", _pauldron(-1.0))
-		_attach(sk, "upperarm_r", "pauldron_r", _pauldron(1.0))
+	var sh := _attach(sk, "lowerarm_l", "shield", _shield())
+	# shield width along the forearm, height across it, its face out of the back of the arm
+	sh.transform = Transform3D(Basis(Vector3(0, -1, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0)), Vector3(-0.085, 0.12, -0.12))
+	_attach(sk, "upperarm_l", "pauldron_l", _pauldron(-1.0))
+	_attach(sk, "upperarm_r", "pauldron_r", _pauldron(1.0))
 
 
-## Class palette over the player tint (`mats`: role -> ShaderMaterial from ModelKit):
-## the Reaper dark and ragged, the Warden in heavier, darker steel.
+## Class palette over the player tint (`mats`: role -> ShaderMaterial from ModelKit): the Warden in
+## heavier, darker steel.
 static func tint(kind: String, mats: Dictionary) -> void:
-	var dark: Dictionary = {"reaper": {"cloth_team": 0.62, "cloak_team": 0.6, "armor_team": 0.55, "rags": 0.2},
-		"warden": {"armor_team": 0.25, "plate": 0.1}}.get(kind, {})
+	var dark: Dictionary = {"warden": {"armor_team": 0.25, "plate": 0.1}}.get(kind, {})
 	for role in dark:
 		if mats.has(role):
 			var m: ShaderMaterial = mats[role]
@@ -74,8 +73,6 @@ static func tint(kind: String, mats: Dictionary) -> void:
 			if kind == "warden" and role == "armor_team":
 				c = c.lerp(Color("3c3e3a"), 0.5)
 			m.set_shader_parameter("albedo", c.darkened(dark[role]))
-	if kind == "reaper" and mats.has("cloth_team"):
-		mats.cloth_team.set_shader_parameter("camo", 0.15)
 
 
 ## Shows the drawn sidearm (and hides the holstered one and the melee weapon), or puts it away.
@@ -102,46 +99,6 @@ static func _attach(sk: Skeleton3D, bone: String, nm: String, mesh: Mesh) -> Mes
 
 
 # --- props -------------------------------------------------------------------
-
-## Reaper: a long machete with a bonesaw spine and a cleaver tip, Bloom growing up the hilt.
-static func _blade() -> Mesh:
-	var p := [
-		["leather", "tube", G + Vector3(0, 0, -0.06), G + Vector3(0, 0, 0.07), 0.017],
-		["metal", "box", G + Vector3(0, 0, 0.075), Vector3(0.03, 0.07, 0.012)],
-		["metal", "box", G + Vector3(0, 0.012, 0.34), Vector3(0.007, 0.066, 0.52)],
-		["metal", "box", G + Vector3(0, 0.022, 0.585), Vector3(0.007, 0.086, 0.08)],
-		["glow", "box", G + Vector3(0.0045, 0.0, 0.33), Vector3(0.002, 0.007, 0.4)],
-		["glow", "box", G + Vector3(-0.0045, 0.004, 0.27), Vector3(0.002, 0.006, 0.28)],
-		["flesh_raw", "ball", G + Vector3(0, -0.012, 0.1), 0.028],
-		["glow", "ball", G + Vector3(0.012, -0.02, 0.12), 0.012],
-	]
-	for i in 7:   # the saw teeth along the spine
-		p.append(["metal", "box", G + Vector3(0, -0.024, 0.15 + i * 0.055), Vector3(0.006, 0.016, 0.016), Vector3(PI * 0.25, 0, 0)])
-	return GunModels.build_mesh(p, {}, {"flesh_raw": Color("5a3a36"), "leather": Color("2a2420")})
-
-
-## Reaper: Bloom tissue and glowing veins breaking out of the weapon forearm.
-static func _bloom_arm() -> Mesh:
-	return GunModels.build_mesh([
-		["flesh_raw", "ball", Vector3(0.0, 0.07, 0.05), 0.04],
-		["flesh_raw", "ball", Vector3(0.03, 0.15, 0.045), 0.03],
-		["flesh_raw", "ball", Vector3(-0.02, 0.2, 0.05), 0.022],
-		["glow", "ball", Vector3(0.012, 0.08, 0.075), 0.016],
-		["glow", "ball", Vector3(0.035, 0.16, 0.066), 0.012],
-		["glow", "tube", Vector3(0.0, 0.02, 0.05), Vector3(0.02, 0.24, 0.045), 0.007],
-		["glow", "tube", Vector3(0.04, 0.03, 0.02), Vector3(0.03, 0.2, 0.045), 0.005],
-	], {}, {"flesh_raw": Color("5a3a36")})
-
-
-## Reaper: tattered strips hanging down the back.
-static func _rags() -> Mesh:
-	var p := []
-	for i in 5:
-		var x := -0.12 + i * 0.06
-		var h := 0.32 + 0.09 * float((i * 7) % 3)
-		p.append(["rags", "box", Vector3(x, -0.1 - h * 0.5, -0.15), Vector3(0.055, h, 0.008), Vector3(0.12, 0, (i - 2) * 0.08)])
-	return GunModels.build_mesh(p, {}, {"rags": Color("2b2a24")})
-
 
 ## Warden: a short stun maul, shock coils glowing round the head.
 static func _maul() -> Mesh:

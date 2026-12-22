@@ -25,7 +25,7 @@ four rifles, the fatigues / rags / coats (copies of the body surface pushed out,
 keep its skinning), infection growths and crystals, claws, sacs and egg clusters are all
 built from code with the primitives in `tools/gen_models.py`.
 
-Everything in `sculpt/` (Trooper, Runner, Breaker, the guns, the soldiers' clips) is modelled,
+Everything in `sculpt/` (the squad, civilians, Runner, Breaker, the guns, the soldiers' clips) is modelled,
 painted and animated from scratch by `tools/sculpt`. It uses no third-party art; only the bone
 layout of the soldiers follows the Universal Animation Library.
 

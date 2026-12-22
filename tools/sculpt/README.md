@@ -1,6 +1,6 @@
 # Sculpted characters
 
-The Trooper, the Runner, the Breaker, every gun and the soldiers' clips are modelled here in plain
+The squad, civilians, the Runner, the Breaker, every gun and the soldiers' clips are modelled here in plain
 Python: no Blender, no bought or downloaded art.
 
     pip install numpy scipy scikit-image numba xatlas fast-simplification pillow
@@ -13,9 +13,11 @@ Then let Godot reimport (`godot --headless --import`) and look at the result in 
     xvfb-run godot --rendering-driver opengl3 -s tools/shot_models.gd -- out=/tmp shots=close,tactical
     xvfb-run godot --fixed-fps 24 --rendering-driver opengl3 -s tools/shot_models.gd -- out=/tmp/f film=runner
 
+Soldiers start from `trooper.kit()` (parts by name, shapes in `soldier.py`) and swap in their own.
+
 ## How a model is made
 
-1. A model file (`runner.py`, `trooper.py`, `breaker.py`, `guns.py`) describes parts as signed
+1. A model file (`runner.py`, `breaker.py`, `guns.py`, ...) describes parts as signed
    distance shapes from `sdf.py`, each with a paint function from `paint.py` and the bones it follows.
 2. `build.py` turns each part into a mesh (marching cubes, then simplified), unwraps it, and bakes
    every texel straight from the shape, so rivets, seams and wrinkles too small for the mesh still

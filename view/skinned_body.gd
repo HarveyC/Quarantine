@@ -21,8 +21,8 @@ const SOLDIER := {
 }
 ## Bodies with nothing in their hands: civilians and (with MELEE on top) the melee classes.
 const UNARMED := {
-	"idle": "Idle", "walk": "Jog_Fwd", "aim": "Idle", "crouch": "Crouch_Idle",
-	"hit": "Hit_Chest", "death": "Death01", "blown": "Hit_Knockback", "melee": "Punch_Cross", "throw": "OverhandThrow",
+	"idle": "Civilian_Idle", "walk": "Civilian_Run", "aim": "Civilian_Idle", "crouch": "Civilian_Cower",
+	"hit": "Civilian_Hit", "death": "Soldier_Death", "blown": "Soldier_Blown", "melee": "Punch_Cross", "throw": "OverhandThrow",
 	"call": "Idle_Rail_Call",
 }
 const FERAL := {
@@ -34,11 +34,12 @@ const FERAL := {
 ## one-handed pistol stance to shoot, a strike or a shield bash for melee and (the
 ## Warden) a shield-up guard stance.
 const MELEE := {
-	"reaper": {"aim": "Pistol_Aim_Neutral", "shoot": "Pistol_Shoot", "melee": "Punch_Cross"},
+	"reaper": {"idle": "Reaper_Idle", "walk": "Reaper_Run", "crouch": "Reaper_Idle", "hit": "Reaper_Hit", "aim": "Reaper_Aim", "melee": "Reaper_Cleave", "throw": "Reaper_Throw"},
 	"warden": {"aim": "Pistol_Aim_Neutral", "shoot": "Pistol_Shoot", "melee": "Shield_OneShot", "guard": "Idle_Shield"},
 }
 ## Single-pose clips used as base loops (they would otherwise stop after one play).
-const LOOPED := ["Soldier_Idle", "Soldier_Run", "Soldier_Aim", "Soldier_Crouch"]
+const LOOPED := ["Soldier_Idle", "Soldier_Run", "Soldier_Aim", "Soldier_Crouch",
+	"Reaper_Idle", "Reaper_Run", "Reaper_Aim", "Civilian_Idle", "Civilian_Run", "Civilian_Cower"]
 const HELD := ["Pistol_Aim_Neutral", "Pistol_Idle", "Idle_Shield"]
 ## Warden aiming: where the shield hand is held (character space, riding the chest).
 const SHIELD_BRACE := Vector3(-0.02, 1.08, 0.34)
@@ -57,8 +58,8 @@ static var TURN := _hand_turns()
 ## Clips in which a hand leaves the gun.
 const HAND_OFF := {"Soldier_Throw": "r", "Soldier_Call": "l", "Soldier_Reload": "l"}
 ## When the blow of a melee clip lands, seconds in (the caller plays it so that meets the hit).
-const STRIKE_AT := {"Soldier_Butt": 0.35, "Runner_Attack": 0.36, "Breaker_Attack": 0.5, "Punch_Cross": 0.3, "Shield_OneShot": 0.3, "Zombie_Scratch": 0.5}
-const RELEASE_AT := {"Soldier_Throw": 0.55, "Breaker_Debris": 0.75}
+const STRIKE_AT := {"Soldier_Butt": 0.35, "Runner_Attack": 0.36, "Breaker_Attack": 0.5, "Reaper_Cleave": 0.34, "Punch_Cross": 0.3, "Shield_OneShot": 0.3, "Zombie_Scratch": 0.5}
+const RELEASE_AT := {"Soldier_Throw": 0.55, "Reaper_Throw": 0.55, "Breaker_Debris": 0.75}
 
 static var _library: AnimationLibrary
 

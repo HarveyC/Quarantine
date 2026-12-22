@@ -272,6 +272,18 @@ class Mirror(Node):
         return self.a.d(Q)
 
 
+class Flip(Node):
+    """The mirror image alone: a shape modelled on the left, worn on the right."""
+
+    def __init__(self, a):
+        self.a = a
+        lo, hi = a.bb
+        self.bb = (F([-hi[0], lo[1], lo[2]]), F([-lo[0], hi[1], hi[2]]))
+
+    def d(self, P):
+        return self.a.d(P * F([-1, 1, 1]))
+
+
 class Disp(Node):
     """Pushes the surface out by fn(P) metres (at most `amt`)."""
 
