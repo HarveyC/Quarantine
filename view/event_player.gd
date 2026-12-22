@@ -2039,7 +2039,7 @@ func _beat_turned(ev: Dictionary) -> Dictionary:
 	if uv == null:
 		return {}
 	_focus(uv)
-	uv.set_turned()
+	uv.turn_into()
 	uv.flash(Palette.TEAL)
 	view.fx.pulse(uv.position, Palette.TEAL, 1.2)
 	view.fx.floating_text(_head(uv), "TURNED", Palette.TEAL, 60)
@@ -2047,7 +2047,8 @@ func _beat_turned(ev: Dictionary) -> Dictionary:
 	view.fx.puff(uv.position + Vector3(0, 0.8, 0), Palette.TEAL_DIM, 1.6, 1.4, 0.6)
 	_sfx("turned")
 	view.camera_rig.shake(0.6)
-	return {"dur": 1.2}
+	# the growths burst out as the body is wrenched straight
+	return {"dur": 1.7, "update": func(k: float) -> void: uv.pulse_infection(clampf((k - 0.3) / 0.45, 0.0, 1.0))}
 
 
 func _beat_alerted(ev: Dictionary) -> Dictionary:

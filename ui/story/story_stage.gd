@@ -388,8 +388,7 @@ func _set_bore(kind: String) -> void:
 		"sample":
 			_squad(at + Vector3(-1.5, 0, 0), Vector3(0, 0, 0), 1.2)
 			for i in 2:
-				var hv := _unit(["hazmat", "trooper"][i], -1, 0, at + Vector3(2.8 + i * 1.1, 0, -0.4 + i * 0.6), at + Vector3(-1, 0, -1.5))
-				_white(hv)
+				_unit(["collector", "handler"][i], -1, 0, at + Vector3(2.8 + i * 1.1, 0, -0.4 + i * 0.6), at + Vector3(-1, 0, -1.5))
 			_box(Vector3(0.7, 0.5, 0.45), at + Vector3(1.2, 0.25, -1.4), Color("d8dad2"))   # the sample case
 			_box(Vector3(0.3, 0.12, 0.2), at + Vector3(1.2, 0.56, -1.4), TEAL, 0.0, 6.0)
 			_omni(at + Vector3(1.2, 1.0, -1.4), TEAL, 1.5, 4.0, true)
@@ -454,14 +453,6 @@ func _fire() -> void:
 	_omni(Vector3(-3, 2, -2), Color("ffb347"), 5.0, 14.0, true)
 
 
-## Halden-Voss white: recolours a model's armour and cloth.
-func _white(uv: Node3D) -> void:
-	var mats: Dictionary = uv.get("_mats")
-	for role in ["body", "cloth_team", "cloak_team", "armor_team"]:
-		if mats.has(role):
-			mats[role].set_shader_parameter("albedo", Color("c9ccc4") if role != "body" else Color("8a8d86"))
-
-
 ## A boss alone in the dark, lit from below and behind, the camera pushing in.
 func _set_boss() -> void:
 	_ground(Color("15171a"))
@@ -511,8 +502,7 @@ func _set_boss() -> void:
 			col = Color("e8f0ff")
 			for x in [-6.5, 6.5]:
 				_box(Vector3(3.0, 3.0, 2.2), Vector3(x, 1.5, -4.5), CONCRETE, 0.0)
-				var post := _unit("sharpshooter", -1, 0, Vector3(x, 3.0, -4.5), Vector3(0, 0, 10))
-				_white(post)
+				_unit("sharpshooter", -1, 0, Vector3(x, 3.0, -4.5), Vector3(0, 0, 10))
 				var beam := _box(Vector3(0.03, 0.03, 12.0), Vector3(x * 0.35, 2.6, 1.0), Color("ff3a2a"), 0.0, 4.0)
 				beam.rotation.y = -0.35 * signf(x)
 			_box(Vector3(4.0, 4.4, 2.6), Vector3(0, 2.2, -5.5), CONCRETE, 0.0)

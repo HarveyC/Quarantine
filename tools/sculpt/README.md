@@ -35,7 +35,7 @@ Axes: metres, Y up, facing +Z, the character's left is +X.
   (red: team light, green: Bloom teal, blue: lamp amber). `view/sculpt.gdshader` reads them. The
   `.webp.import` files are committed because Godot's defaults leave out mipmaps.
 - Soldiers use the shared humanoid skeleton (`soldier_skeleton.json`) plus a `gun` bone, so the
-  clips in `soldier_anims.py` also drive the older bodies. Creatures have their own skeletons, and
+  clips in `soldier_anims.py` drive them all. Creatures have their own skeletons, and
   `SkinnedBody` finds their clips by the end of the name (`_Idle`, `_Run`, `_Attack`, ...).
 - Numbers that must agree with the game: hit and release times (`STRIKE_AT`, `RELEASE_AT`,
   `LAND_AT` in `view/skinned_body.gd`), the length of each `_Run` clip (one stride at the speed units move), and gun

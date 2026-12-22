@@ -1,12 +1,10 @@
 extends RefCounted
-## Loads unit models and swaps their role materials for the character shader, tinted
-## per player. Every kind is a skinned model sculpted by tools/sculpt (see its README); worn
-## gear and growths are still props built from code. See tools/build_characters.py for the
-## props' naming contract (material roles, "grow<N>_*" infection growths, "sac", "muzzle").
+## Loads unit models and gives each unit its own copy of their materials, tinted per player.
+## Everything is sculpted by tools/sculpt (see its README): one material per model, named
+## "sculpt_<name>", with its textures beside the model. Bodies name what the game looks for:
+## "grow<N>_*" infection growths, "sac", and a "muzzle" bone.
 
 const Palette := preload("res://view/palette.gd")
-const SHADER := preload("res://view/character.gdshader")
-## Sculpted bodies and guns (tools/sculpt): one material per model, named "sculpt_<name>".
 const SCULPT := preload("res://view/sculpt.gdshader")
 const SCULPT_DIR := "res://assets/characters/sculpt/"
 const GunModels := preload("res://view/gun_models.gd")
@@ -84,18 +82,6 @@ const SIZE := {
 }
 ## Bone shots aim at when it isn't "spine_03" or "Thorax" (the Relay's is out of reach at the top of its mast).
 const AIM_BONE := {"relay": "spine_02"}
-## Creature rigs with no death clip: they topple over (see UnitView._death_topple).
-const NO_DEATH_CLIP: Array[String] = []
-const BODY_TEX := {
-	"male": [preload("res://assets/characters/textures/male_albedo.jpg"), preload("res://assets/characters/textures/male_normal.png")],
-	"female": [preload("res://assets/characters/textures/female_albedo.jpg"), preload("res://assets/characters/textures/female_normal.png")],
-}
-
-const ARMOR := Color("2e322c")
-## Roles that glow on their own and skip grime / veins / hit flash.
-const GLOWING := ["glow", "sac", "visor", "lens", "lamp", "mark_team"]
-## Roles that infection veins can spread over.
-const VEINABLE := ["body", "chitin", "cloth_team", "armor_team", "cloak_team", "skin", "strap", "leather", "plate", "flesh", "flesh_raw", "rags", "white"]
 
 
 ## Model for `kind`; kinds without one borrow the Trooper's body (squad) or the Runner's.
@@ -133,14 +119,11 @@ static func apply_materials(root: Node, player: int, is_soldier: bool) -> Dictio
 static func _apply(n: Node, player: int, is_soldier: bool, mats: Dictionary) -> void:
 	if n is MeshInstance3D:
 		var mi := n as MeshInstance3D
-		var skinned := mi.skin != null or mi.get_parent() is BoneAttachment3D
 		for i in mi.mesh.get_surface_count():
 			var src := mi.mesh.surface_get_material(i)
-			var role := src.resource_name if src != null else "cloth_team"
+			var role := src.resource_name
 			if not mats.has(role):
-				mats[role] = _sculpted(role, player, is_soldier) if role.begins_with("sculpt_") else _make(role, src as StandardMaterial3D, player, is_soldier)
-				if skinned and not role.begins_with("sculpt_"):
-					_skinned(mats[role], role, String(mi.name), is_soldier)
+				mats[role] = _sculpted(role, player, is_soldier)
 			mi.set_surface_override_material(i, mats[role])
 	for c in n.get_children():
 		_apply(c, player, is_soldier, mats)
@@ -162,85 +145,14 @@ static func _sculpted(role: String, player: int, is_soldier: bool) -> ShaderMate
 	return m
 
 
-## How strongly the infection's veins show on a material (0 = never). A sculpted creature has its
-## Bloom painted in and needs few more; guns, machines and people who are not infected have none.
+## How far the infection's veins spread on a material (0 = never). Soldiers keep room between them for
+## what grows; a sculpted creature has its Bloom painted in and needs few more; gear, guns, machines and
+## people who are not infected have none.
 static func vein_share(role: String, is_soldier: bool) -> float:
-	if role.begins_with("sculpt_"):
-		return 0.0 if role == "sculpt_guns" or role.begins_with("sculpt_worn") or not UnitData.ENEMIES.get(role.trim_prefix("sculpt_"), {}).get("infects", true) else (0.65 if is_soldier else 0.5)
-	if not role in VEINABLE:
+	var nm := role.trim_prefix("sculpt_")
+	if nm == "guns" or nm.begins_with("worn") or not UnitData.ENEMIES.get(nm, {}).get("infects", true):
 		return 0.0
-	# bare infected skin carries fewer veins than the cloth so they don't read as camo
-	return 0.75 if role in ["body", "chitin"] and not is_soldier else 1.0
-
-
-static func _make(role: String, src: StandardMaterial3D, player: int, is_soldier: bool) -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = SHADER
-	var col := src.albedo_color if src != null else Color.GRAY
-	var rough := src.roughness if src != null else 0.85
-	var metal := src.metallic if src != null else 0.0
-	var body := Palette.player_body(player) if player >= 0 or not is_soldier else Color("4b4a40")
-	var ui := Palette.player_ui(player) if player >= 0 or not is_soldier else Palette.AMBER
-	match role:
-		"cloth_team", "body":
-			col = body if is_soldier else Palette.ENEMY_BODY
-		"eyes":
-			col = Color("1a1612")
-		"hair":
-			col = Color("2a2420")
-		"armor_team":
-			col = ARMOR.lerp(body, 0.22).darkened(0.12)
-		"cloak_team":
-			col = body.darkened(0.45)
-		"mark_team":
-			col = ui
-			_emit(m, ui, 0.7)
-		"visor":
-			col = ui.darkened(0.5)
-			_emit(m, ui, 2.4)
-		"glow":
-			col = Palette.TEAL.darkened(0.4)
-			_emit(m, Palette.TEAL, 3.2)
-			m.set_shader_parameter("pulse", 0.18)
-		"sac":
-			col = Palette.TEAL_DIM.darkened(0.3)
-			_emit(m, Palette.TEAL, 1.8)
-			m.set_shader_parameter("pulse", 0.25)
-		"growth":
-			_emit(m, Palette.TEAL, 1.4)
-		"lens", "lamp":
-			_emit(m, src.emission if src != null else col, 2.5)
-	m.set_shader_parameter("albedo", col)
-	m.set_shader_parameter("roughness", rough)
-	m.set_shader_parameter("metallic", metal)
-	var glowing := role in GLOWING
-	m.set_shader_parameter("grime", 0.0 if glowing else (0.7 if is_soldier else 0.45))
-	m.set_shader_parameter("rim", 0.0 if glowing else (0.38 if is_soldier else 0.18))
-	if not is_soldier:
-		m.set_shader_parameter("rim_color", Color("3f8a7c"))
-		m.set_shader_parameter("vein_energy", 1.1)
-	m.set_meta("role", role)
-	return m
-
-
-## Skinned parts: noise from the baked rest positions; the body gets its textures.
-static func _skinned(m: ShaderMaterial, role: String, mesh_name: String, is_soldier: bool) -> void:
-	m.set_shader_parameter("rest_from_color", true)
-	if role == "cloth_team" and is_soldier:
-		m.set_shader_parameter("camo", 0.8)
-	if role != "body":
-		return
-	var tex: Array = BODY_TEX.female if mesh_name.contains("Female") else BODY_TEX.male
-	m.set_shader_parameter("textured", true)
-	m.set_shader_parameter("albedo_tex", tex[0])
-	m.set_shader_parameter("normal_tex", tex[1])
-	m.set_shader_parameter("skin_tint", Color(0.8, 0.74, 0.68) if is_soldier else Color(0.42, 0.47, 0.44))
-	m.set_shader_parameter("skin_all", 0.0 if is_soldier else 1.0)
-
-
-static func _emit(m: ShaderMaterial, color: Color, energy: float) -> void:
-	m.set_shader_parameter("emission_color", color)
-	m.set_shader_parameter("emission_energy", energy)
+	return 0.65 if is_soldier else 0.5
 
 
 static func find(root: Node, joint: String) -> Node3D:

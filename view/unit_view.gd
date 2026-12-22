@@ -3,8 +3,7 @@ extends Node3D
 ## updated only by the event player, so the 3D view and HUD can lag behind the
 ## rules state while animations play.
 ##
-## Soldiers, the infected and civilians are skinned characters (sculpted by tools/sculpt, or CC0
-## Quaternius bodies and clips dressed by tools/build_characters.py) driven by
+## Every unit is a skinned character sculpted by tools/sculpt and driven by
 ## SkinnedBody: clips for idle / walk / crouch / hit / death, the rifle posed
 ## procedurally from low ready to aimed with both hands on it by IK, one-shots for melee
 ## and spitting. Things that never move (nests, roots, valves, the Bore Engine, the Source)
@@ -123,7 +122,6 @@ var _death_dir := Vector3.ZERO   # away from the blow (world, flat)
 var _death_shove := 0.0          # how far the blow carries the body
 var _death_heavy := false
 var _death_landed := false
-var _death_topple := false       # rig without a death clip: falls over backwards
 var _death_glow := 0.0           # enemy glow at the moment of death, fading out
 var _death_emit := {}            # infected: glowing material -> its emission parameters at death
 # fitting the body to stairs and ramps under its feet (see _fit_ground)
@@ -450,13 +448,9 @@ func set_turned() -> void:
 	turned = true
 	lapsed = false
 	var dead_col := Palette.player_body(owner_player).lerp(Palette.ENEMY_BODY, 0.7)
-	for role in ["body", "cloth_team", "cloak_team", "armor_team"]:
-		if _mats.has(role):
-			_mats[role].set_shader_parameter("albedo", dead_col.darkened(0.1 if role == "cloth_team" else 0.3))
-	for role in _mats:
-		if String(role).begins_with("sculpt_"):   # the colours of the squad go grey and cold
-			_mats[role].set_shader_parameter("team_color", dead_col)
-			_mats[role].set_shader_parameter("albedo", Color(0.72, 0.78, 0.76))
+	for m in _mats.values():   # the colours of the squad go grey and cold
+		m.set_shader_parameter("team_color", dead_col)
+		m.set_shader_parameter("albedo", Color(0.72, 0.78, 0.76))
 	_class_label.modulate = Palette.TEAL
 	if _skin != null:
 		_skin.set_feral(true)
@@ -464,6 +458,13 @@ func set_turned() -> void:
 	_glow.light_energy = 1.0
 	_refresh_infection()
 	_refresh_status()
+
+
+## The moment a soldier is lost: set_turned, seen to happen.
+func turn_into() -> void:
+	set_turned()
+	if _skin != null:
+		_skin.play_once("change")
 
 
 ## Squad concealment shown on this soldier (EventPlayer.concealed).
@@ -860,9 +861,8 @@ func _measure_feet() -> void:
 
 func _apply_flash() -> void:
 	for m in _mats.values():
-		if not (m.get_meta("role") in ModelKit.GLOWING):
-			m.set_shader_parameter("flash", _flash * 0.9)
-			m.set_shader_parameter("flash_color", _flash_color)
+		m.set_shader_parameter("flash", _flash * 0.9)
+		m.set_shader_parameter("flash_color", _flash_color)
 
 
 ## Death: starts the fall at the killing blow, from `from_world` (the killer or the blast).
@@ -885,12 +885,7 @@ func start_death(from_world: Vector3, heavy := false) -> void:
 	_death_glow = _glow.light_energy if _glow != null else 0.0
 	if not soldier_body:
 		for m in _mats.values():
-			if String(m.get_meta("role")).begins_with("sculpt_"):
-				_death_emit[m] = {"bloom_energy": 2.6, "lamp_energy": 3.0}
-				continue
-			var e: Variant = m.get_shader_parameter("emission_energy")
-			if m.get_meta("role") in ModelKit.GLOWING and e != null:
-				_death_emit[m] = {"emission_energy": float(e)}
+			_death_emit[m] = {"bloom_energy": 2.6, "lamp_energy": 3.0}
 	_hit = 0.0
 	_lunge = 0.0
 	_moving = false
@@ -903,9 +898,6 @@ func start_death(from_world: Vector3, heavy := false) -> void:
 		var style := "knockdown" if heavy and not big else "collapse"
 		var rate := (1.0 if style == "knockdown" else 1.45) * (0.8 if big else 1.0)
 		_death_land = _skin.start_death(style, rate)
-		_death_topple = _death_land <= 0.0   # no death clip on its own rig: it topples
-		if _death_topple:
-			_death_land = 0.5
 		_death_shove = (0.45 if style == "knockdown" else 0.18) * (0.5 if big else 1.0)
 	else:
 		_death_land = 0.32
@@ -938,8 +930,6 @@ func _advance_death(delta: float) -> void:
 		# the blow carries the body back as it falls, easing out on the floor
 		var local := _body.basis.inverse() * _death_dir
 		_rig.position = local * _death_shove * (1.0 - pow(1.0 - k, 3.0))
-		if _death_topple:
-			_rig.rotation.x = -(PI * 0.5) * (1.0 - pow(1.0 - k, 3.0))
 	elif _model != null:
 		_animate_rupture()
 	if not _death_landed and _death_t >= _death_land:
@@ -1032,9 +1022,8 @@ func _refresh_infection() -> void:
 	_refresh_mutations()
 	var k := 1.0 if turned else clampf(infection / 100.0, 0.0, 1.0)
 	_set_veins(k if stage > 0 else 0.0)
-	for role in ["visor", "sculpt_" + kind]:
-		if not _mats.has(role):
-			continue
+	var role := "sculpt_" + kind
+	if _mats.has(role):
 		_mats[role].set_shader_parameter("emission_color", Palette.player_ui(owner_player).lerp(Palette.TEAL, k))
 	if not turned:
 		_glow.visible = tier >= 2
