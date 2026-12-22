@@ -469,13 +469,16 @@ func test_hands_stay_on_the_rifle() -> void:
 		for i in 10:
 			uv.tick(0.05)
 		var body = uv._skin
-		var grip: Vector3 = body.bone_pose("support").origin
-		assert_true(body.bone_pose("hand_l").origin.distance_to(grip) < 0.06, "off hand on the support grip (aim %s)" % aim)
-		assert_true(body.bone_pose("hand_r").origin.distance_to(body.bone_pose("gun").origin) < 0.06, "trigger hand on the grip (aim %s)" % aim)
-	assert_eq(String(uv._skin.player.current_animation), "Idle", "standing still plays idle")
+		for side in ["l", "r"]:   # each wrist sits where its hand wraps the gun
+			var sock: Transform3D = body.bone_pose("support" if side == "l" else "gun")
+			var wrist: Vector3 = sock.origin + body.bone_pose("gun").basis.orthonormalized() * body.WRIST[side]
+			assert_true(body.bone_pose("hand_" + side).origin.distance_to(wrist) < 0.03, "%s hand holds the gun (aim %s)" % [side, aim])
+	uv.aim_now(0.0)
+	uv.tick(0.05)
+	assert_eq(String(uv._skin.player.current_animation), "Soldier_Idle", "standing still plays idle")
 	uv.set_moving(true)
 	uv.tick(0.5)
-	assert_eq(String(uv._skin.player.current_animation), "Jog_Fwd", "moving plays the jog")
+	assert_eq(String(uv._skin.player.current_animation), "Soldier_Run", "moving plays the run")
 	uv.free()
 
 

@@ -6,6 +6,9 @@ extends RefCounted
 
 const Palette := preload("res://view/palette.gd")
 const SHADER := preload("res://view/character.gdshader")
+## Sculpted bodies and guns (tools/sculpt): one material per model, named "sculpt_<name>".
+const SCULPT := preload("res://view/sculpt.gdshader")
+const SCULPT_DIR := "res://assets/characters/sculpt/"
 const GunModels := preload("res://view/gun_models.gd")
 const MeleeKit := preload("res://view/melee_kit.gd")
 const EnemyKit := preload("res://view/enemy_kit.gd")
@@ -24,14 +27,17 @@ const MODELS := {
 ## Quaternius bodies and animations, see view/skinned_body.gd). Kinds listed here use
 ## them; the rest still use the jointed models above.
 const CHARACTERS := {
-	"trooper": preload("res://assets/characters/trooper.glb"),
+	"trooper": preload("res://assets/characters/sculpt/trooper.glb"),
+	"grunt": preload("res://assets/characters/trooper.glb"),   # the old Trooper body, for kinds that borrow it
 	"marksman": preload("res://assets/characters/marksman.glb"),
 	"medic": preload("res://assets/characters/medic.glb"),
 	"breacher": preload("res://assets/characters/breacher.glb"),
 	"hazmat": preload("res://assets/characters/hazmat.glb"),
 	"vector": preload("res://assets/characters/vector.glb"),
 	"civilian": preload("res://assets/characters/civilian.glb"),
-	"runner": preload("res://assets/characters/runner.glb"),
+	"runner": preload("res://assets/characters/sculpt/runner.glb"),
+	"breaker": preload("res://assets/characters/sculpt/breaker.glb"),
+	"husk": preload("res://assets/characters/runner.glb"),   # the old Runner body, for variants dressed over it
 	"spitter": preload("res://assets/characters/spitter.glb"),
 	"leaper": preload("res://assets/characters/leaper.glb"),
 	"shrieker": preload("res://assets/characters/shrieker.glb"),
@@ -78,26 +84,23 @@ const GLOWING := ["glow", "sac", "visor", "lens", "lamp", "mark_team"]
 const VEINABLE := ["body", "chitin", "cloth_team", "armor_team", "cloak_team", "skin", "strap", "leather", "plate", "flesh", "flesh_raw", "rags", "white"]
 
 
-## Model for `kind`; kinds without one borrow the Trooper's (squad) or the Runner's.
+## Model for `kind`; kinds without one borrow the old Trooper's body (squad) or the husk's.
 static func instantiate(kind: String, is_soldier: bool) -> Node3D:
-	if CHARACTERS.has(kind):
-		var c: Node3D = CHARACTERS[kind].instantiate()
-		if GunModels.has_gun(kind):   # own body, procedural gun (Hazmat LMG, Vector carbine)
-			GunModels.swap(c, kind)
-		return c
 	if MODELS.has(kind):
 		return MODELS[kind].instantiate()
-	if EnemyKit.has(kind):   # an infected rig in a scripted variant
-		var v: Node3D = CHARACTERS[EnemyKit.body_of(kind)].instantiate()
-		EnemyKit.dress(v, kind)
-		return v
 	if MeleeKit.is_melee(kind):   # borrowed body, melee props and a sidearm
 		var b: Node3D = CHARACTERS[MeleeKit.body_of(kind)].instantiate()
 		MeleeKit.dress(b, kind)
 		return b
-	var m: Node3D = (CHARACTERS.trooper if is_soldier else CHARACTERS.runner).instantiate()
-	if GunModels.has_gun(kind):   # borrowed body, own weapon
-		GunModels.swap(m, kind)
+	var m: Node3D
+	if CHARACTERS.has(kind):
+		m = CHARACTERS[kind].instantiate()
+	elif EnemyKit.has(kind):   # an infected rig in a scripted variant
+		m = CHARACTERS[EnemyKit.body_of(kind)].instantiate()
+		EnemyKit.dress(m, kind)
+	else:
+		m = (CHARACTERS.grunt if is_soldier else CHARACTERS.husk).instantiate()
+	GunModels.swap(m, kind)   # everyone with hands for one carries a sculpted gun
 	return m
 
 
@@ -129,12 +132,39 @@ static func _apply(n: Node, player: int, is_soldier: bool, mats: Dictionary) -> 
 			var src := mi.mesh.surface_get_material(i)
 			var role := src.resource_name if src != null else "cloth_team"
 			if not mats.has(role):
-				mats[role] = _make(role, src as StandardMaterial3D, player, is_soldier)
-				if skinned:
+				mats[role] = _sculpted(role, player, is_soldier) if role.begins_with("sculpt_") else _make(role, src as StandardMaterial3D, player, is_soldier)
+				if skinned and not role.begins_with("sculpt_"):
 					_skinned(mats[role], role, String(mi.name), is_soldier)
 			mi.set_surface_override_material(i, mats[role])
 	for c in n.get_children():
 		_apply(c, player, is_soldier, mats)
+
+
+## A sculpted model paints itself from its own textures; only the player's colour, the lights and the
+## infection come from here.
+static func _sculpted(role: String, player: int, is_soldier: bool) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = SCULPT
+	for t in ["albedo", "normal", "orm", "glow"]:
+		m.set_shader_parameter(t + "_tex", load("%s%s_%s.webp" % [SCULPT_DIR, role.trim_prefix("sculpt_"), t]))
+	if is_soldier:
+		m.set_shader_parameter("team_color", Palette.player_body(player) if player >= 0 else Color("4b4a40"))
+		m.set_shader_parameter("emission_color", Palette.player_ui(player) if player >= 0 else Palette.AMBER)
+	m.set_shader_parameter("bloom_color", Palette.TEAL)
+	m.set_shader_parameter("rim", 0.3 if is_soldier else 0.22)
+	m.set_meta("role", role)
+	return m
+
+
+## How strongly the infection's veins show on a material (0 = never). A sculpted creature has its
+## Bloom painted in and needs few more; guns and machines have none.
+static func vein_share(role: String, is_soldier: bool) -> float:
+	if role.begins_with("sculpt_"):
+		return 0.0 if role in ["sculpt_guns", "sculpt_breaker"] else (1.0 if is_soldier else 0.5)
+	if not role in VEINABLE:
+		return 0.0
+	# bare infected skin carries fewer veins than the cloth so they don't read as camo
+	return 0.75 if role in ["body", "chitin"] and not is_soldier else 1.0
 
 
 static func _make(role: String, src: StandardMaterial3D, player: int, is_soldier: bool) -> ShaderMaterial:

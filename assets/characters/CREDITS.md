@@ -1,6 +1,6 @@
 # Characters: credits and how they're built
 
-Every unit except the Bloom's props and the Drifter is a skinned character built by
+Except for `sculpt/`, the Bloom's props and the Drifter, every unit is a skinned character built by
 `tools/build_characters.py` from public-domain (CC0 1.0) art by **Quaternius**
 (https://quaternius.com), dressed with our own scripted gear, weapons and infection growths.
 
@@ -24,6 +24,10 @@ Gear (helmets, plate carriers, pads, packs, the medic's kit, the breacher's shie
 four rifles, the fatigues / rags / coats (copies of the body surface pushed out, so they
 keep its skinning), infection growths and crystals, claws, sacs and egg clusters are all
 built from code with the primitives in `tools/gen_models.py`.
+
+Everything in `sculpt/` (Trooper, Runner, Breaker, the guns, the soldiers' clips) is modelled,
+painted and animated from scratch by `tools/sculpt`. It uses no third-party art; only the bone
+layout of the soldiers follows the Universal Animation Library.
 
 ## Rebuild
 

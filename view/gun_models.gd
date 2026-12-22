@@ -1,116 +1,36 @@
 extends RefCounted
-## Procedural guns, keyed by look (a signature weapon id, see Weapons.look_of): for classes that
-## borrow another class's character model (Hazmat and Vector wear the Trooper's body), and for
-## soldiers carrying an alternate gun whose look isn't their class's baked one. Builds the weapon
-## in the "gun" bone's space (+Z out of the barrel, +Y up, origin at the grip) and swaps it in
-## for the baked gun, moving the "muzzle" and "support" sockets to match. Surfaces reuse the
-## baked gun's role materials so ModelKit tints them.
+## The sculpted guns (assets/characters/sculpt/guns.glb, tools/sculpt/guns.py), one mesh per look
+## (a signature weapon id, see Weapons.look_of), hung on the "gun" bone (+Z out of the barrel, +Y
+## up, origin at the grip) with the "muzzle" and "support" sockets moved to match. Also holds the
+## mesh builder the prop kits (melee, grafts, gear, enemies) share.
 
 const Palette := preload("res://view/palette.gd")
 
 ## Classes whose body is borrowed, and the look of their own gun.
 const KIND_LOOK := {"hazmat": "lmg", "vector": "carbine"}
 
-## look -> {parts: [[role, "box"|"tube", a, b, size_or_radius]], muzzle, support}.
-## "box": centre `a`, size `b`. "tube": from `a` to `b` along Z with radius `r`.
+const SCENE := preload("res://assets/characters/sculpt/guns.glb")
+## Sockets per look, in gun space (printed by tools/sculpt/guns.py).
 const GUNS := {
-	"rifle": {   # assault rifle: receiver, handguard, curved-ish box magazine, fixed stock
-		"parts": [
-			["metal", "box", Vector3(0, 0.05, 0.05), Vector3(0.07, 0.1, 0.34)],
-			["strap", "box", Vector3(0, 0.05, 0.3), Vector3(0.065, 0.08, 0.18)],
-			["metal", "tube", Vector3(0, 0.06, 0.38), Vector3(0, 0.06, 0.6), 0.013],
-			["strap", "box", Vector3(0, -0.05, 0.1), Vector3(0.04, 0.13, 0.06)],
-			["strap", "box", Vector3(0, 0.03, -0.22), Vector3(0.05, 0.1, 0.2)],
-			["strap", "box", Vector3(0, -0.05, -0.02), Vector3(0.04, 0.1, 0.05)],
-			["metal", "box", Vector3(0, 0.12, 0.05), Vector3(0.03, 0.03, 0.1)],
-			["amber", "box", Vector3(0.036, 0.05, 0.15), Vector3(0.004, 0.02, 0.06)],
-		],
-		"muzzle": Vector3(0, 0.06, 0.61), "support": Vector3(0, 0.0, 0.28),
-	},
-	"dmr": {   # long rifle: long barrel, big scope, heavy stock
-		"parts": [
-			["metal", "box", Vector3(0, 0.05, 0.05), Vector3(0.07, 0.1, 0.38)],
-			["metal", "tube", Vector3(0, 0.06, 0.25), Vector3(0, 0.06, 0.8), 0.014],
-			["metal", "tube", Vector3(0, 0.15, -0.05), Vector3(0, 0.15, 0.22), 0.028],
-			["lens", "box", Vector3(0, 0.15, 0.225), Vector3(0.03, 0.03, 0.004)],
-			["strap", "box", Vector3(0, 0.03, -0.26), Vector3(0.05, 0.11, 0.24)],
-			["strap", "box", Vector3(0, -0.04, 0.08), Vector3(0.04, 0.09, 0.06)],
-			["strap", "box", Vector3(0, -0.05, -0.03), Vector3(0.04, 0.1, 0.05)],
-		],
-		"muzzle": Vector3(0, 0.06, 0.81), "support": Vector3(0, 0.0, 0.32),
-	},
-	"pdw": {   # compact: short barrel, long stick magazine, stub stock
-		"parts": [
-			["metal", "box", Vector3(0, 0.05, 0.04), Vector3(0.065, 0.1, 0.26)],
-			["metal", "tube", Vector3(0, 0.06, 0.17), Vector3(0, 0.06, 0.32), 0.012],
-			["strap", "box", Vector3(0, -0.07, 0.06), Vector3(0.035, 0.16, 0.045)],
-			["strap", "box", Vector3(0, 0.04, -0.15), Vector3(0.04, 0.06, 0.12)],
-			["strap", "box", Vector3(0, -0.05, -0.03), Vector3(0.04, 0.1, 0.05)],
-			["metal", "box", Vector3(0, 0.115, 0.04), Vector3(0.03, 0.025, 0.07)],
-		],
-		"muzzle": Vector3(0, 0.06, 0.33), "support": Vector3(0, 0.0, 0.16),
-	},
-	"shotgun": {   # pump gun: fat barrel over a tube magazine, slide grip
-		"parts": [
-			["metal", "box", Vector3(0, 0.05, 0.03), Vector3(0.07, 0.1, 0.28)],
-			["metal", "tube", Vector3(0, 0.07, 0.15), Vector3(0, 0.07, 0.62), 0.02],
-			["metal", "tube", Vector3(0, 0.025, 0.18), Vector3(0, 0.025, 0.55), 0.016],
-			["strap", "box", Vector3(0, 0.03, 0.36), Vector3(0.06, 0.06, 0.14)],
-			["strap", "box", Vector3(0, 0.03, -0.22), Vector3(0.05, 0.11, 0.22)],
-			["strap", "box", Vector3(0, -0.05, -0.03), Vector3(0.04, 0.1, 0.05)],
-		],
-		"muzzle": Vector3(0, 0.07, 0.63), "support": Vector3(0, 0.03, 0.36),
-	},
-	"lmg": {   # light machine gun: long shrouded barrel, box magazine, bipod
-		"parts": [
-			["metal", "box", Vector3(0, 0.045, 0.04), Vector3(0.085, 0.12, 0.36)],
-			["strap", "tube", Vector3(0, 0.06, 0.2), Vector3(0, 0.06, 0.52), 0.034],
-			["metal", "tube", Vector3(0, 0.06, 0.5), Vector3(0, 0.06, 0.74), 0.015],
-			["metal", "tube", Vector3(0, 0.06, 0.7), Vector3(0, 0.06, 0.76), 0.024],
-			["strap", "box", Vector3(0.055, -0.04, 0.07), Vector3(0.09, 0.14, 0.13)],
-			["amber", "box", Vector3(0.101, -0.04, 0.07), Vector3(0.004, 0.03, 0.1)],
-			["metal", "box", Vector3(0, 0.135, 0.06), Vector3(0.025, 0.03, 0.16)],
-			["strap", "box", Vector3(0, 0.02, -0.24), Vector3(0.06, 0.11, 0.22)],
-			["strap", "box", Vector3(0, -0.05, -0.01), Vector3(0.04, 0.1, 0.06)],
-			["metal", "box", Vector3(0.02, 0.01, 0.55), Vector3(0.012, 0.012, 0.2)],
-			["metal", "box", Vector3(-0.02, 0.01, 0.55), Vector3(0.012, 0.012, 0.2)],
-		],
-		"muzzle": Vector3(0, 0.06, 0.77), "support": Vector3(0, 0.0, 0.3),
-	},
-	"sidearm": {   # service pistol: slide over a short grip, no stock
-		"parts": [
-			["metal", "box", Vector3(0, 0.07, 0.07), Vector3(0.05, 0.07, 0.22)],
-			["metal", "tube", Vector3(0, 0.065, 0.17), Vector3(0, 0.065, 0.22), 0.012],
-			["strap", "box", Vector3(0, -0.01, 0.0), Vector3(0.04, 0.12, 0.06)],
-			["amber", "box", Vector3(0.026, 0.07, 0.08), Vector3(0.004, 0.015, 0.08)],
-		],
-		"muzzle": Vector3(0, 0.065, 0.23), "support": Vector3(0, 0.0, 0.05),
-	},
-	"carbine": {   # bio-carbine: compact, a glowing culture vial along the receiver
-		"parts": [
-			["metal", "box", Vector3(0, 0.05, 0.02), Vector3(0.065, 0.1, 0.3)],
-			["strap", "box", Vector3(0, 0.05, 0.24), Vector3(0.06, 0.075, 0.16)],
-			["metal", "tube", Vector3(0, 0.06, 0.3), Vector3(0, 0.06, 0.44), 0.014],
-			["glow", "tube", Vector3(0.045, 0.06, -0.06), Vector3(0.045, 0.06, 0.12), 0.018],
-			["metal", "box", Vector3(0.045, 0.06, 0.03), Vector3(0.042, 0.042, 0.03)],
-			["strap", "box", Vector3(0, -0.04, 0.08), Vector3(0.04, 0.13, 0.05)],
-			["strap", "box", Vector3(0, 0.03, -0.2), Vector3(0.05, 0.1, 0.18)],
-			["strap", "box", Vector3(0, -0.04, -0.03), Vector3(0.04, 0.09, 0.05)],
-			["metal", "box", Vector3(0, 0.12, 0.02), Vector3(0.04, 0.04, 0.08)],
-			["lens", "box", Vector3(0, 0.12, 0.061), Vector3(0.025, 0.025, 0.004)],
-		],
-		"muzzle": Vector3(0, 0.06, 0.45), "support": Vector3(0, -0.02, 0.22),
-	},
+	"rifle": {"muzzle": Vector3(0, 0.06, 0.525), "support": Vector3(0, 0.03, 0.185)},
+	"dmr": {"muzzle": Vector3(0, 0.06, 0.765), "support": Vector3(0, 0.032, 0.205)},
+	"pdw": {"muzzle": Vector3(0, 0.055, 0.28), "support": Vector3(0, 0.018, 0.15)},
+	"shotgun": {"muzzle": Vector3(0, 0.066, 0.525), "support": Vector3(0, 0.004, 0.235)},
+	"lmg": {"muzzle": Vector3(0, 0.056, 0.645), "support": Vector3(0, 0.018, 0.22)},
+	"sidearm": {"muzzle": Vector3(0, 0.064, 0.175), "support": Vector3(0, -0.012, 0.028)},
+	"carbine": {"muzzle": Vector3(0, 0.058, 0.435), "support": Vector3(0, 0.026, 0.18)},
 }
+
+static var _meshes := {}   # look -> Mesh
 
 
 static func has_gun(kind: String) -> bool:
 	return KIND_LOOK.has(kind)
 
 
-## Replaces the baked gun under `model` with `kind`'s own. No-op if either is missing.
+## Arms `model` with `kind`'s signature gun. No-op on a body with no gun bone.
 static func swap(model: Node, kind: String) -> void:
-	swap_look(model, KIND_LOOK.get(kind, ""))
+	swap_look(model, kind_look(kind))
 
 
 ## The look a soldier of `kind` shows with no alternate gun.
@@ -118,28 +38,47 @@ static func kind_look(kind: String) -> String:
 	return KIND_LOOK.get(kind, Weapons.look_of(Weapons.id_for(kind)))
 
 
-## Replaces the baked gun under `model` with the procedural gun for `look`. No-op if either is missing.
+static func mesh_of(look: String) -> Mesh:
+	if _meshes.is_empty():
+		var root := SCENE.instantiate()
+		for mi in root.find_children("*", "MeshInstance3D", true, false):
+			_meshes[String(mi.name)] = (mi as MeshInstance3D).mesh
+		root.free()
+	return _meshes.get(look, null)
+
+
+## Puts the gun for `look` in `model`'s hands, in place of any it holds. No-op for an unknown look
+## or a body with no gun bone. The model remembers the look as meta "gun_look" (SkinnedBody aims a
+## pistol at arm's length).
 static func swap_look(model: Node, look: String) -> void:
-	var att := model.find_child("gun", true, false)
-	if not GUNS.has(look) or att == null or att.get_child_count() == 0 or not att.get_child(0) is MeshInstance3D:
-		return
-	var old := att.get_child(0) as MeshInstance3D
-	var by_role := {}
-	for i in old.mesh.get_surface_count():
-		var m := old.mesh.surface_get_material(i)
-		if m != null:
-			by_role[m.resource_name] = m
-	var def: Dictionary = GUNS[look]
-	old.mesh = build_mesh(def.parts, by_role)
 	var skel := model.find_children("*", "Skeleton3D", true, false)
-	if skel.is_empty():
+	if not GUNS.has(look) or skel.is_empty():
 		return
 	var sk := skel[0] as Skeleton3D
+	var bone := sk.find_bone("gun")
+	if bone < 0:
+		return
+	var att := model.find_child("gun", true, false) as Node3D
+	if att == null:
+		att = BoneAttachment3D.new()
+		att.name = "gun"
+		sk.add_child(att)
+		(att as BoneAttachment3D).bone_name = "gun"
+		att.transform = sk.get_bone_global_rest(bone)
+	var mi: MeshInstance3D = null
+	if att.get_child_count() > 0:
+		mi = att.get_child(0) as MeshInstance3D
+	if mi == null:
+		mi = MeshInstance3D.new()
+		mi.name = "gun_mesh"
+		att.add_child(mi)
+	mi.mesh = mesh_of(look)
+	model.set_meta("gun_look", look)
 	for sock in ["muzzle", "support"]:
 		var i := sk.find_bone(sock)
 		if i >= 0:
 			var rest := sk.get_bone_rest(i)
-			rest.origin = def[sock]
+			rest.origin = GUNS[look][sock]
 			sk.set_bone_rest(i, rest)
 			sk.set_bone_pose_position(i, rest.origin)
 

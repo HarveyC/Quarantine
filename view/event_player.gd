@@ -1081,6 +1081,7 @@ func _beat_reload(ev: Dictionary) -> Dictionary:
 	view.fx.pulse(uv.position, Palette.AMBER, 0.5)
 	uv.flash(Palette.AMBER)
 	_sfx(GunFeel.reload_sound(uv.weapon if uv.weapon != "" else Weapons.id_for(uv.kind)), 2.0)
+	uv.reload()
 	return {"dur": 0.35 if free else 0.5}
 
 
@@ -1733,6 +1734,7 @@ func _melee_beat(ev: Dictionary, style := {}) -> Dictionary:
 	# Time the sound so its impact (`lead` seconds into the file) lands with the strike.
 	var lead: float = {"blade": 0.2, "bash": 0.0}.get(style.get("sound", "claw"), 0.35)
 	_sfx(str(style.get("sound", "claw")), 0.0, maxf(0.0, t_hit - lead))
+	uv.strike(t_hit)
 	var st := {"landed": false, "kill": hit and _dies_next(tv.unit_id)}
 	var update := func(k: float) -> void:
 		var s := k * dur
@@ -1835,10 +1837,13 @@ func _throw_beat(ev: Dictionary) -> Dictionary:
 	var nade := view.fx.spawn_round("slug", Color("3a4031"), 2.4, false)
 	nade.set_meta("arc", 0.0 if demo else 2.2 / maxf(0.1, from.distance_to(to)))
 	var flight := 0.35 if demo else 0.6
-	var dur := flight + (0.55 if demo else 0.12)
+	var let_go := 0.0 if demo else uv.throw()
+	nade.visible = let_go <= 0.0
+	var dur := let_go + flight + (0.55 if demo else 0.12)
 	var st := {"blink": 0}
 	var update := func(k: float) -> void:
-		var t := k * dur
+		var t := k * dur - let_go
+		nade.visible = t >= 0.0
 		view.fx.place_bullet(nade, from, to, clampf(t / flight, 0.0, 1.0))
 		if demo and t > flight and st.blink < 2 and t > flight + 0.22 * st.blink:
 			st.blink += 1

@@ -4,3 +4,5 @@ export/
 .claude/
 build/
 __pycache__/
+# the sculpted textures need mipmaps, which only their import settings can say
+!assets/characters/sculpt/*.webp.import

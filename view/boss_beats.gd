@@ -74,6 +74,7 @@ static func beat(ep: Node, ev: Dictionary) -> Dictionary:
 			return {"dur": 0.9}
 		"debris":   # the rig tears rubble down on the marked tiles
 			fx.floating_text(head, "RUBBLE!", Palette.DANGER, 52)
+			uv.throw()
 			for c in cells:
 				var at := Board.cell_to_world(c)
 				fx.spark_arc(uv.position + Vector3(0, 2.4, 0), at + Vector3(0, 0.3, 0), Color("6a6d70"), 0.6)
@@ -84,6 +85,7 @@ static func beat(ep: Node, ev: Dictionary) -> Dictionary:
 			return {"dur": 0.8}
 		"charge":   # a run that hit nobody: the cover it flattened and the shake say it
 			fx.floating_text(head, "CHARGE", Palette.DANGER, 48)
+			uv.set_aim(0.0)
 			for c in ev.get("path", []):
 				fx.burst(Board.cell_to_world(c, 0.1), Vector3.UP, DUST, 4, 3.0, false, 0.07)
 			view.camera_rig.shake(0.5)
