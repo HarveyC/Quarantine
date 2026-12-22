@@ -294,3 +294,15 @@ func test_shaped_charge_breach_brings_down_the_walls_around_the_target() -> void
 	foe2.hp = 60
 	assert_true(Rules.apply(s2, {"type": Types.ABILITY, "unit": b2.id, "ability": "breach", "target": foe2.id}), "breach")
 	assert_eq(s2.grid.edge(Vector2i(3, 3), Vector2i(1, 0)), Grid.EDGE_WALL, "no perk, no hole")
+
+
+func test_field_of_fire_fires_when_nobody_moves() -> void:
+	var s := _state()
+	var w := _add(s, "trooper", Types.Team.PLAYER, Vector2i(2, 2))
+	var e := _add(s, "brute", Types.Team.ENEMY, Vector2i(6, 2))
+	_wear(w, "ks_field_of_fire")
+	w.overwatch = true
+	w.status["ow_until"] = Combat.phase_index(s) + 2
+	s.phase = Types.Phase.ENEMY
+	GearFx.on_enemy_phase_end(s)
+	assert_true(s.log.any(func(ev): return ev.type == "shot" and ev.unit == w.id and ev.target == e.id), "the nearest enemy is shot at")

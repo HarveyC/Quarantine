@@ -10,7 +10,7 @@ const SLIP_STEPS := 4
 const NEAR := 3.0
 const TAP_PENALTY := 20
 
-static var _busy := false   # a trick never sets off a trick of its own kind
+static var _busy := {}   # trick ids resolving right now: a trick never sets off its own kind, but always sets off the others
 
 
 static func _has(u: Unit, id: String) -> bool:
@@ -48,7 +48,7 @@ static func after_shot(s: GameState, u: Unit, t: Unit, hit: bool, reaction: bool
 		if hit and t.is_alive():
 			GearFx._mark(s, t, GearFx.MARK_PHASES, u)
 			_gear(s, u, "laser_sight", t)
-	if not hit or _busy:
+	if not hit:
 		return
 	if not reaction and s.phase == Types.Phase.TEAM and _has(u, "light_harness") \
 			and int(u.status.get("gear_move_len", 0)) >= SLIP_STEPS:
@@ -85,10 +85,8 @@ static func after_shot(s: GameState, u: Unit, t: Unit, hit: bool, reaction: bool
 		var open := cover == Types.Cover.NONE or (cover == Types.Cover.HALF and _rule(u, "bipod"))
 		if open and int(u.status.get("dug_turn", -1)) != s.turn:
 			u.status["dug_turn"] = s.turn
-			_busy = true
 			_gear(s, u, "bipod", t)
 			Combat.fire(s, u, t, true)
-			_busy = false
 
 
 ## Pin shot: the Suppress is spent and `t` loses its next turn. Bosses and nests keep their turn.
@@ -109,10 +107,8 @@ static func _tight_group(s: GameState, u: Unit, t: Unit, dmg: int) -> void:
 	if int(rec.get("turn", -1)) == s.turn and int(rec.get("target", -1)) == t.id:
 		rec["again"] = true   # Same hole (Overclock) reads it
 		if t.is_alive():
-			_busy = true
 			_gear(s, u, "match_rounds", t, {"damage": int(rec.damage)})
 			Rules.deal_damage(s, t, int(rec.damage), u)
-			_busy = false
 	else:
 		u.status["tight"] = {"turn": s.turn, "target": t.id, "damage": dmg}
 
@@ -132,7 +128,6 @@ static func _knock(s: GameState, u: Unit, t: Unit) -> void:
 		if t.pos != before:
 			_gear(s, u, "slug_rounds", t)
 			return
-	_busy = true
 	_gear(s, u, "slug_rounds", t, {"blocked": true, "damage": dmg})
 	t.status["k_skip_turn"] = true
 	t.actions_left = 0
@@ -140,7 +135,6 @@ static func _knock(s: GameState, u: Unit, t: Unit) -> void:
 	Rules.deal_damage(s, t, dmg, u)
 	if blocker != null and blocker.is_alive() and blocker != u:
 		Rules.deal_damage(s, blocker, dmg, u)
-	_busy = false
 
 
 # --- Kills (GearFx.on_kill) -----------------------------------------------------------------
@@ -200,8 +194,8 @@ static func damage_taken(s: GameState, target: Unit, amount: int, source: Unit) 
 		if _has(target, "flame_coat") and GearFx.is_burning(s, source):
 			amount = maxi(1, amount / 2)
 			_gear(s, target, "flame_coat")
-	if source != null and source.is_alive() and source.is_enemy_of(target) and not _busy:
-		_busy = true
+	if source != null and source.is_alive() and source.is_enemy_of(target) and not _busy.has("spall"):
+		_busy["spall"] = true
 		if _has(target, "ballistic_plate"):
 			var back := maxi(1, amount / 2)
 			var any := false
@@ -211,7 +205,7 @@ static func damage_taken(s: GameState, target: Unit, amount: int, source: Unit) 
 					Rules.deal_damage(s, o, back, target)
 			if any:
 				_gear(s, target, "ballistic_plate", source, {"damage": back})
-		_busy = false
+		_busy.erase("spall")
 	if source != null and source.is_alive() and source.is_enemy_of(target) and _has(target, "riot_shield") \
 			and GearFx._cheb(source.pos, target.pos) <= 1 and int(target.status.get("bash_turn", -1)) != s.turn:
 		target.status["bash_turn"] = s.turn
@@ -245,9 +239,9 @@ static func after_move(s: GameState, u: Unit) -> void:
 
 static func on_reload(s: GameState, u: Unit) -> void:
 	u.status["plate_hits"] = 0
-	if not _has(u, "extended_mag") or _busy:
+	if not _has(u, "extended_mag") or _busy.has("extended_mag"):
 		return
-	_busy = true
+	_busy["extended_mag"] = true
 	var shots := 2 if _rule(u, "extended_mag") else 1
 	for o in GearLinks._nearest_visible(s, u, 9, 99):
 		if shots <= 0 or not Ammo.can_fire(u) or not u.is_alive():
@@ -256,7 +250,7 @@ static func on_reload(s: GameState, u: Unit) -> void:
 			shots -= 1
 			_gear(s, u, "extended_mag", o)
 			Combat.fire(s, u, o, false)
-	_busy = false
+	_busy.erase("extended_mag")
 
 
 ## Start of the team phase: Wounding rounds' wounds open.

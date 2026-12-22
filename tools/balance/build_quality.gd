@@ -6,8 +6,8 @@ extends RefCounted
 ##   none       the class kit alone
 ##   scattered  pieces that don't plug into what the soldier already has
 ##   lane       each piece plugs into at least one other
-##   full       each piece is the best-connected one on offer, best rarity first, Mk II upgrades
-##              and, in Act 3, a Keystone that reads what the build makes
+##   full       one of the THEMES below, picked at random: a source, what spreads it and what pays it
+##              off, and, in Act 3, the Keystone that rewrites it
 ## Nothing here ships in the game.
 
 const LEVELS: Array[String] = ["none", "scattered", "lane", "full"]
@@ -28,6 +28,21 @@ const RARITY_ORDER := {"common": 0, "uncommon": 1, "rare": 2}
 const SLOT_ORDER: Array[String] = ["body", "head", "offhand", "weapon", "ammo", "utility", "utility2"]
 
 
+## The builds "full" stands for, each playable by any class. Gear is in the order a run would find it (Act 1 takes
+## the first piece, Act 2 three, Act 3 all five).
+const THEMES := {
+	"mark": {"gear": ["steady_hands", "flare_launcher", "chain_link", "echo_array", "targeting_optic"], "keystone": "ks_warrant"},
+	"burn": {"gear": ["flame_coat", "incendiary_rounds", "headhunter", "cinder_lens", "flash_fry"], "keystone": "ks_wildfire"},
+	"suppress": {"gear": ["plated_rig", "sig_lockdown", "pressure_nozzle", "cascade_rounds", "bounty_ledger"], "keystone": "ks_crossfire"},
+	"overwatch": {"gear": ["bipod", "expanding_rounds", "headhunter", "hair_trigger", "sentry_turret"], "keystone": "ks_field_of_fire"},
+	"shots": {"gear": ["match_rounds", "steady_hands", "double_tap", "kill_chain", "sig_death_sweep"], "keystone": "ks_last_round"},
+	"close": {"gear": ["exo_frame", "choke", "breach_and_clear", "headhunter", "flash_fry"], "keystone": "ks_perfect_storm"},
+	"strain": {"gear": ["adrenal_pump", "spore_rounds", "plated_ribs", "serum_lance", "kill_chain"], "keystone": "ks_early_bloom"},
+	"purge": {"gear": ["hazard_liner", "purifier_rounds", "headhunter", "serum_lance", "sig_quarantine_field"], "keystone": "ks_catharsis"},
+	"guard": {"gear": ["ballistic_plate", "headhunter", "pin_tag_rounds", "retaliation_plate", "echo_array"], "keystone": "ks_aegis"},
+}
+
+
 ## A run-style soldier record {kind, prog, gear, infection, hp, max_hp} with the build.
 static func make(rng: RandomNumberGenerator, kind: String, act: int, rank: int, level: String) -> Dictionary:
 	var prog := Progression.new_record(kind)
@@ -40,7 +55,10 @@ static func make(rng: RandomNumberGenerator, kind: String, act: int, rank: int, 
 	if level == "none":
 		return rec
 	var budget: Dictionary = BUDGET[act]
-	_pick_gear(rng, rec, act, int(budget.gear), level)
+	if level == "full":
+		_wear_theme(rng, rec, act, int(budget.gear))
+	else:
+		_pick_gear(rng, rec, act, int(budget.gear), level)
 	_overclock(rng, rec, rank)
 	if int(budget.gun) > 0:
 		_pick_gun(rng, rec, act, prefs, level)
@@ -118,42 +136,34 @@ static func _pick_gear(rng: RandomNumberGenerator, rec: Dictionary, act: int, co
 			var it: Dictionary = GearData.ITEMS[id]
 			if RARITY_ORDER[it.rarity] > cap or worn.has(id) or Loadout.preview_equip(rec, id).mode != "equip" or it.slot == "melee":
 				continue
-			pool[id] = _fit(id, have, worn, level)
+			pool[id] = _fit(id, have, level)
 		if pool.is_empty():
 			return
 		var top: float = pool.values().max()
 		var from: Array = pool.keys().filter(func(id): return pool[id] >= top)
 		from.sort()
 		Loadout.equip(holder, rec, from[rng.randi() % from.size()])
-	if level == "full" and act >= 3:
-		var made := GearTags.links(rec)
-		var keys: Array = GearData.KEYSTONES.keys()
-		keys.sort()
-		var score := func(id): return (GearData.KEYSTONES[id].takes as Array).filter(func(l): return made.makes.has(l)).size()
-		var best: int = keys.map(score).max()
-		keys = keys.filter(func(id): return score.call(id) == best)
-		Loadout.equip(holder, rec, keys[rng.randi() % keys.size()])
 
 
-## How much a level wants item `id`: scattered shuns connections, lane wants one, full wants the most, with
-## a payoff only once something feeds it.
-static func _fit(id: String, have: Dictionary, worn: Array, level: String) -> float:
-	var on := GearTags.connects(id, have)
-	if level == "scattered":
-		return 0.0 if on else 1.0
-	if level == "lane":
-		return 1.0 if on else 0.0
-	var n := 0.0
-	for w in worn:
-		n += float(GearData.feeds(w, id)) + float(GearData.feeds(id, w))
-	var it: Dictionary = GearData.ITEMS[id]
-	if it.role == "payoff":
-		var fed: bool = it.takes.all(func(l): return have.makes.has(l) or GearTags.LOOSE.has(l))
-		n = minf(n, 2.0) + 1.5 if fed else 0.0
-	n = minf(n, 3.5)   # a fifth way to feed the same thing is worth nothing new
-	if it.makes.has("Shot") and (it.role != "payoff" or n > 0.0):
-		n += 2.5   # anyone would take another shot a turn
-	return n + 0.4 * RARITY_ORDER[it.rarity]
+## What a won fight in the act adds to a build: one more piece of the same quality, while there is a slot for it.
+static func loot(rng: RandomNumberGenerator, rec: Dictionary, act: int, level: String) -> void:
+	if level != "none":
+		_pick_gear(rng, rec, act, 1, "lane" if level == "full" else level)
+
+
+static func _wear_theme(rng: RandomNumberGenerator, rec: Dictionary, act: int, count: int) -> void:
+	var names: Array = THEMES.keys()
+	var theme: Dictionary = THEMES[names[rng.randi() % names.size()]]
+	var holder := {"gear": {}}
+	for id in theme.gear.slice(0, count):
+		Loadout.equip(holder, rec, id)
+	if act >= 3:
+		Loadout.equip(holder, rec, theme.keystone)
+
+
+## How much a level wants item `id`: scattered shuns connections, lane wants one.
+static func _fit(id: String, have: Dictionary, level: String) -> float:
+	return float(GearTags.connects(id, have) == (level == "lane"))
 
 
 static func _pick_gun(rng: RandomNumberGenerator, rec: Dictionary, act: int, prefs: Array, level: String) -> void:

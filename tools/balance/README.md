@@ -29,9 +29,9 @@ every signature it carries, but it doesn't plan combos or play objectives (only 
 `build=none|scattered|lane|full` (see `build_quality.gd`) gives every soldier gear, overclocks and
 mutations for the act: the same number of pieces at every level, differing in how well they feed each other
 (GearData `takes` / `makes`). `none` is the class kit alone, `scattered` picks pieces that connect to nothing,
-`lane` pieces that each connect, `full` the most connected, extra shots and
-fed payoffs first, best rarity, and an Act 3 Keystone.
-`node=act` plays a whole act as a run does: three skirmishes then the boss, HP and Infection carried, the 35% heal
+`lane` pieces that each connect, `full` one of nine themed builds (`BuildQuality.THEMES`: Mark, Burn, Suppress,
+Overwatch, extra shots, close range, Strain, Purge, Guard) with its Keystone in Act 3.
+`node=act` plays a whole act as a run does: three skirmishes then the boss, HP and Infection carried, one more item and the 35% heal
 after each won fight, one Revive charge, and the Field hospital that always stands before a boss.
 
 ```

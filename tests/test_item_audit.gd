@@ -355,7 +355,7 @@ func _probes() -> Dictionary:
 		x.foe.status["tagged"] = Combat.phase_index(x.s) + 2
 		x.near.status["tagged"] = Combat.phase_index(x.s) + 2
 		GearFx.after_shot(x.s, x.u, x.foe, true, false, 3)
-		return _expect(x.near.hp == x.near.max_hp - 1 - Combat.MARK_DAMAGE, "other Marked enemy untouched")
+		return _expect(x.near.hp == x.near.max_hp - GearLinks.ECHO - Combat.MARK_DAMAGE, "other Marked enemy untouched")
 	p["cinder_lens"] = func(x):
 		GearFx.ignite(x.s, x.u, x.foe, 2)
 		return _expect(GearFx.is_marked(x.s, x.foe), "burning enemy not Marked")
@@ -416,7 +416,7 @@ func _probes() -> Dictionary:
 		x.foe.status["tagged"] = Combat.phase_index(x.s) + 2
 		x.foe.hp = 0
 		GearFx.on_kill(x.s, x.u, x.foe, false)
-		return _expect(int(x.u.cooldowns["lockdown"]) == 3, "cooldown not cut")
+		return _expect(int(x.u.cooldowns["lockdown"]) == 2, "cooldown not cut")
 	p["spotter_scope"] = func(x):
 		x.foe.status["tagged"] = Combat.phase_index(x.s) + 2
 		return _expect(_term(Combat.hit_chance(x.s, x.u, x.foe), "Dead reckoning") == 100, "a Marked enemy can still be missed")
@@ -653,3 +653,21 @@ func test_every_deployment_order_fills_for_some_class() -> void:
 				filled = true
 				break
 		assert_true(filled, "order %s can be filled" % id)
+
+
+## A link sets off the other links: spread Suppress burns everyone it reaches, and a fire's Mark spreads.
+func test_links_of_different_items_chain() -> void:
+	for case in [["pressure_nozzle", "cascade_rounds"], ["cinder_lens", "chain_link"]]:
+		var s := _state()
+		var u := _add(s, "trooper", Types.Team.PLAYER, U_AT)
+		var foe := _add(s, "runner", Types.Team.ENEMY, FOE_AT)
+		var near := _add(s, "runner", Types.Team.ENEMY, FOE_AT + Vector2i(0, 2))
+		_gear(u, case)
+		if case[0] == "pressure_nozzle":
+			GearFx._suppress(s, u, foe)
+			assert_true(GearFx.is_suppressed(s, near), "the Suppress spreads two tiles")
+			assert_true(GearFx.is_burning(s, foe) and GearFx.is_burning(s, near), "and burns both")
+		else:
+			GearFx.ignite(s, u, foe, 1)
+			assert_true(GearFx.is_marked(s, foe) and GearFx.is_marked(s, near), "the fire's Mark spreads")
+		assert_true(GearLinks._busy.is_empty(), "nothing is left busy")
