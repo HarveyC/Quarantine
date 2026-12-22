@@ -178,7 +178,7 @@ static func _support(s: GameState, u: Unit) -> Dictionary:
 static func _gear_use(s: GameState, u: Unit) -> Dictionary:
 	if skip_gear:
 		return {}
-	var foes := _hostiles(s, u).filter(func(t: Unit) -> bool: return EnemyAI.is_alerted(t))
+	var foes := _open_foes(s, u).filter(func(t: Unit) -> bool: return EnemyAI.is_alerted(t))
 	for ab in GearFx.available_abilities(s, u):
 		if not ab.ready:
 			continue
@@ -287,7 +287,7 @@ static func _signature(s: GameState, u: Unit) -> Dictionary:
 
 
 static func _use_signature(s: GameState, u: Unit, id: String) -> Dictionary:
-	var hostiles := _hostiles(s, u)
+	var hostiles := _open_foes(s, u)
 	var base := {"type": Types.ABILITY, "unit": u.id, "ability": id}
 	match id:
 		"deadeye", "bring_down":
@@ -334,7 +334,7 @@ static func _class_attack(s: GameState, u: Unit) -> Dictionary:
 		return melee
 	if u.abilities.has("breach"):
 		var best: Dictionary = {}
-		for t in _hostiles(s, u):
+		for t in _open_foes(s, u):
 			var a := {"type": Types.ABILITY, "unit": u.id, "ability": "breach", "target": t.id}
 			if _ok(s, a) and (best.is_empty() or t.hp > s.get_unit(best.target).hp):
 				best = a
@@ -343,7 +343,7 @@ static func _class_attack(s: GameState, u: Unit) -> Dictionary:
 	if u.abilities.has("incinerate") and int(u.cooldowns.get("incinerate", 0)) <= 0:
 		var best_cell := Vector2i(-1, -1)
 		var best_score := 1
-		for t in _hostiles(s, u):
+		for t in _open_foes(s, u):
 			if Kit.cheb(u.pos, t.pos) > 3:
 				continue
 			var score := 0
@@ -400,6 +400,8 @@ static func _best_shot(s: GameState, u: Unit, from: Vector2i) -> Dictionary:
 		return {}
 	var best := {}
 	for t in Combat.shot_targets(s, u):
+		if _immune(s, t):
+			continue
 		var ev := _shot_value(s, u, t, from)
 		var a := {"type": Types.SHOOT, "unit": u.id, "target": t.id}
 		if (best.is_empty() or ev > best.ev) and _ok(s, a):
@@ -431,7 +433,7 @@ static func _shot_value(s: GameState, u: Unit, t: Unit, from: Vector2i) -> float
 	if Kit.cheb(from, t.pos) <= 3 and ["choke", "slug_rounds", "flash_fry"].any(func(id): return GearFx.has(u, id)):
 		v *= 1.4   # gear that only works up close
 	if _immune(s, t):
-		return 0.01
+		return 0.0
 	if t.status.get("shield", false) and _shielded(s, t, u, from):
 		return 0.02   # a riot shield stops everything from the front: walk round it
 	if t.status.has("pinning"):
@@ -462,6 +464,11 @@ static func _immune(s: GameState, t: Unit) -> bool:
 		if o.kind == kind:
 			return true
 	return false
+
+
+## Enemies an attack can hurt right now.
+static func _open_foes(s: GameState, u: Unit) -> Array[Unit]:
+	return _hostiles(s, u).filter(func(t: Unit) -> bool: return not _immune(s, t))
 
 
 static func _is_tether(s: GameState, t: Unit) -> bool:
@@ -606,7 +613,8 @@ static func _danger_cache(s: GameState) -> Dictionary:
 static func _distance_field(s: GameState, hostiles: Array[Unit]) -> Dictionary:
 	var src: Array[Vector2i] = []
 	for h in hostiles:
-		src.append(h.pos)
+		if not _immune(s, h):   # walk to what can be hurt: a sealed boss waits until its posts or valves are gone
+			src.append(h.pos)
 	return EnemyAI._distance_field(s.grid, src)
 
 
