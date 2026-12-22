@@ -185,11 +185,14 @@ static func _land_again(s: GameState, u: Unit, t: Unit, item: String, dmg: int) 
 ## Payoffs that make a hit land twice: Headhunter, Breach and clear, Last round, Perfect storm.
 static func _payoffs(s: GameState, u: Unit, t: Unit, dmg: int, close: bool) -> void:
 	var found: Dictionary = u.status.get("shot_found", {})
-	if has(u, "headhunter") and found.get("marked", false) and int(u.status.get("headhunter_turn", -1)) != s.turn:
-		u.status["headhunter_turn"] = s.turn
+	if has(u, "headhunter") and found.get("marked", false):
 		_land_again(s, u, t, "headhunter", dmg)
 		if not rule(u, "headhunter") and not t.status.get("warrant", false):
 			t.status.erase("tagged")
+			var next := GearLinks._foes_near(s, u, t.pos, 4, t).filter(func(o): return not is_marked(s, o))
+			next.sort_custom(func(a, b): return _dist(a.pos, t.pos) < _dist(b.pos, t.pos))
+			if not next.is_empty():   # the contract moves on
+				_mark(s, next[0], MARK_PHASES, u)
 	if has(u, "breach_and_clear") and found.get("suppressed", false) \
 			and (int(u.status.get("breach_clear_turn", -1)) != s.turn or (close and rule(u, "breach_and_clear"))):
 		u.status["breach_clear_turn"] = s.turn
@@ -318,7 +321,7 @@ static func on_kill(s: GameState, u: Unit, t: Unit, _reaction: bool) -> void:
 			_mark(s, best, MARK_PHASES, u)
 	if is_burning(s, t) and has(u, "phosphor_rounds"):
 		for o in s.living():
-			if u.is_enemy_of(o) and _cheb(o.pos, t.pos) <= 1:
+			if u.is_enemy_of(o) and _cheb(o.pos, t.pos) <= GearLinks.SPREAD:
 				ignite(s, u, o, 1)
 
 
@@ -514,9 +517,15 @@ static func is_restrained(s: GameState, u: Unit) -> bool:
 
 
 ## End of the enemy phase, before hazards age (Rules.run_enemy_phase). Crossfire (Keystone): an enemy the
-## soldier Suppressed that stayed put draws the free shot now.
+## soldier Suppressed that stayed put draws the free shot now. Field of Fire (Keystone): an overwatch nobody moved
+## into fires at the nearest enemy.
 static func on_enemy_phase_end(s: GameState) -> void:
 	for w in s.living(Types.Team.PLAYER):
+		if has(w, "ks_field_of_fire") and Combat.is_overwatching(s, w) and int(w.status.get("fof_phase", -1)) != Combat.phase_index(s):
+			var held := GearLinks._nearest_visible(s, w, 1, Combat.SIGHT_RANGE)
+			if not held.is_empty() and Ammo.can_fire(w):
+				s.emit({"type": "gear", "unit": w.id, "item": "field_of_fire", "target": held[0].id})
+				Combat.fire(s, w, held[0], true)
 		if not has(w, "ks_crossfire"):
 			continue
 		for e in s.living(Types.Team.ENEMY):

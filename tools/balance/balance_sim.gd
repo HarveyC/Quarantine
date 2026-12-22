@@ -276,6 +276,8 @@ func run_act(kinds: PackedStringArray, act: int, seed: int, rank: int, tag: Stri
 				carry[i] = {"hp": mini(int(sd.max_hp), int(sd.hp) + ceili(int(sd.max_hp) * RunRules.HEAL_AFTER_FIGHT)),
 					"infection": RunRules.after_decon(records[i], int(sd.infection)) if records[i].has("prog") else maxi(0, int(sd.infection) - RunRules.DECON_AFTER_FIGHT)}
 				next.append(i)
+				if records[i].has("prog"):
+					BuildQuality.loot(rng, records[i], act, build_level)
 		# What a run gives back between fights: one Revive charge an act.
 		if revives > 0:
 			for i in kinds.size():

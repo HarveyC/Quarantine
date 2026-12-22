@@ -441,6 +441,7 @@ static func keep_overwatch(s: GameState, w: Unit, mover: Unit) -> bool:
 		w.status["k_kz_last"] = mover.id   # Lockdown: one shot per mover, the pin lands in Signatures.after_reaction
 		return true
 	if GearFx.has(w, "ks_field_of_fire"):
+		w.status["fof_phase"] = Combat.phase_index(s)
 		w.status["k_kz_last"] = mover.id   # Field of Fire: one shot per mover, never the same one twice running
 		s.emit({"type": "gear", "unit": w.id, "item": "field_of_fire", "target": mover.id})
 		return true
