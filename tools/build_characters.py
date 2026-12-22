@@ -965,8 +965,7 @@ def _sk_body(kind, src, height, keep=None, slices=None, renames=None):
 
 # One-clip Sketchfab bodies: the clip serves as idle and walk, the game adds procedural lunge,
 # stagger and topple (see SkinnedBody.creature_clips).
-CREATURES = {"brute": lambda rnd: _sk_body("brute", "chainsaw_brute", 2.0, slices={"Brute_Idle": (1, 22)}),
-             "cutter": lambda rnd: _sk_body("cutter", "axe_brute", 1.9, keep=lambda n: False),
+CREATURES = {"cutter": lambda rnd: _sk_body("cutter", "axe_brute", 1.9, keep=lambda n: False),
              "hush": lambda rnd: _sk_body("hush", "numen_drone", 1.9, slices={"Hush_Walk": (1, 29)}),
              "loader": lambda rnd: _sk_body("loader", "mech_drone", 2.1, renames={"Take 001": "Loader_Idle"}),
              "sterilizer": lambda rnd: _sk_body("sterilizer", "hazmat_zombie", 1.9, renames={
@@ -984,9 +983,9 @@ NAMES = {
     "vector": lambda: build_soldier("vector"),
     "civilian": build_civilian,
 }
-for _k in ("runner", "spitter", "leaper", "shrieker", "bloater", "brood_mother"):
+for _k in ("runner", "shrieker", "brood_mother"):
     NAMES[_k] = (lambda k: lambda: build_infected(k))(_k)
-for _k in ("lurker", "burrower", "hound", "hooker", "broodling", "stalker", "brute", "cutter", "hush", "loader", "sterilizer"):
+for _k in ("lurker", "burrower", "hound", "hooker", "broodling", "stalker", "cutter", "hush", "loader", "sterilizer"):
     NAMES[_k] = (lambda k: lambda: build_creature(k))(_k)
 NAMES["hulk"] = lambda: build_infected("brute", out="hulk")
 for _k in ("fallen", "sharpshooter", "colonel_hale"):

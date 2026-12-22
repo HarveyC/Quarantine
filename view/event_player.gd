@@ -1451,6 +1451,8 @@ func _beat_ability(ev: Dictionary) -> Dictionary:
 		var user := _uv(ev)
 		if user != null:
 			user.spend_pocket(str(ev.ability).trim_prefix("item:"))   # the pouch empties on the body
+	elif _uv(ev) != null:
+		_uv(ev).cast()
 	if SIGNATURE_LOOK.has(str(ev.get("ability", ""))):
 		return _signature_beat(ev)
 	match str(ev.get("ability", "")):

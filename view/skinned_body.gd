@@ -58,7 +58,7 @@ static var TURN := _hand_turns()
 ## Clips in which a hand leaves the gun.
 const HAND_OFF := {"Soldier_Throw": "r", "Soldier_Call": "l", "Soldier_Reload": "l"}
 ## When the blow of a melee clip lands, seconds in (the caller plays it so that meets the hit).
-const STRIKE_AT := {"Soldier_Butt": 0.35, "Runner_Attack": 0.36, "Breaker_Attack": 0.5, "Reaper_Cleave": 0.34, "Punch_Cross": 0.3, "Shield_OneShot": 0.3, "Zombie_Scratch": 0.5}
+const STRIKE_AT := {"Soldier_Butt": 0.35, "Runner_Attack": 0.36, "Leaper_Attack": 0.36, "Brute_Attack": 0.42, "Bloater_Attack": 0.32, "Breaker_Attack": 0.5, "Reaper_Cleave": 0.34, "Punch_Cross": 0.3, "Shield_OneShot": 0.3, "Zombie_Scratch": 0.5}
 const RELEASE_AT := {"Soldier_Throw": 0.55, "Reaper_Throw": 0.55, "Breaker_Debris": 0.75}
 
 static var _library: AnimationLibrary
@@ -78,6 +78,7 @@ var _shot := ""           # a one-shot playing over the base loop
 var _shot_left := 0.0
 var _dying := false
 var _bones := {}          # name -> index, for IK and sockets
+var sculpted := false     # a creature we made ourselves (tools/sculpt), with clips timed for this game
 var single := false       # a creature rig whose walk and idle are the same clip (or it has no walk)
 
 
@@ -100,6 +101,7 @@ func setup(model: Node3D, enemy: bool) -> void:
 		player = own[0]
 		player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 		clips = creature_clips(player)
+		sculpted = _is_sculpted(model)
 		single = clips.get("walk", "") == clips.get("idle", "x") or not clips.has("walk")
 		play_base("idle")
 		return
@@ -123,6 +125,19 @@ func setup(model: Node3D, enemy: bool) -> void:
 	play_base("idle")
 
 
+static func _is_sculpted(model: Node3D) -> bool:
+	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		var m := mi.mesh.surface_get_material(0)
+		if m != null and m.resource_name.begins_with("sculpt_"):
+			return true
+	return false
+
+
+## Radians of stride a second: half a turn for each footfall of the run clip.
+func stride() -> float:
+	return TAU / player.get_animation(clips.walk).length if sculpted and has_clip("walk") else 11.0
+
+
 ## Turned soldiers lurch like the infected.
 func set_feral(on: bool) -> void:
 	armed = armed and not on    # the rifle hangs forgotten
@@ -137,7 +152,7 @@ static func creature_clips(ap: AnimationPlayer) -> Dictionary:
 	var out := {}
 	# the part of the clip name after the rig prefix ("SpiderArmature|Spider_Walk" -> "walk")
 	var by := {"idle": ["idle", "aim", "crouch"], "walk": ["walk"], "run": ["walk"], "gallop": ["walk"],
-		"debris": ["throw"], "attack": ["melee", "shoot"], "death": ["death"], "jump": ["leap"],
+		"debris": ["throw"], "attack": ["melee", "shoot"], "death": ["death"], "jump": ["leap"], "cast": ["call"],
 		"idle_hitreact_left": ["hit"], "hitreact": ["hit"],
 		"walk_f": ["walk"], "run_f": ["walk"], "atk_01": ["melee", "shoot"], "defence": ["hit"], "rise1": ["leap"]}
 	for nm in ap.get_animation_list():
@@ -237,9 +252,10 @@ func throw() -> float:
 
 ## Seconds into each death clip when the body hits the floor; clips not listed land just past half way.
 const LAND_AT := {"Death01": 0.95, "Hit_Knockback": 0.3, "SpiderArmature|Spider_Death": 0.5,
-	"Soldier_Death": 0.8, "Soldier_Blown": 0.42, "Runner_Death": 0.72, "Breaker_Death": 1.75}
+	"Soldier_Death": 0.8, "Soldier_Blown": 0.42, "Runner_Death": 0.72, "Breaker_Death": 1.75,
+	"Spitter_Death": 0.72, "Leaper_Death": 0.52, "Shrieker_Death": 0.72, "Brute_Death": 0.92, "Bloater_Death": 0.62}
 ## Clips made for this game play at the speed they were made for, whatever the caller asks.
-const OWN_PACE := {"Soldier_Death": 1.15, "Soldier_Blown": 1.0, "Runner_Death": 1.15, "Breaker_Death": 1.0}
+const OWN_PACE := {"Soldier_Death": 1.15, "Soldier_Blown": 1.0, "Runner_Death": 1.15}
 
 
 ## Death: plays a death clip from its start, advanced by `advance` like any other clip (so
@@ -255,7 +271,7 @@ func start_death(style := "collapse", rate := 1.0) -> float:
 	_dying = true
 	_shot = ""
 	armed = false
-	rate = OWN_PACE.get(clip, rate)
+	rate = OWN_PACE.get(clip, 1.0 if sculpted else rate)
 	player.play(clip, 0.06, rate)
 	player.seek(0.0, true)
 	var length := player.get_animation(clip).length
