@@ -13,7 +13,6 @@ import urllib.request
 
 MODELS = {
     "mech_drone": "8d06874aac5246c59edb4adbe3606e0e",   # Mech Drone by Willy Decarpentrie
-    "hazmat_zombie": "49b3b4307f6a4d2386fdb02354158d04",   # Zombie Hazmat by LxNazarov
 }
 
 

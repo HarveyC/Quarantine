@@ -45,4 +45,3 @@ and retargeted by `tools/build_characters.py`.
 | Used for | Model | Author | Link |
 |---|---|---|---|
 | Loader frame | Mech Drone | Willy Decarpentrie | https://sketchfab.com/3d-models/mech-drone-8d06874aac5246c59edb4adbe3606e0e |
-| Sterilizer | Zombie Hazmat | LxNazarov | https://sketchfab.com/3d-models/zombie-hazmat-49b3b4307f6a4d2386fdb02354158d04 |

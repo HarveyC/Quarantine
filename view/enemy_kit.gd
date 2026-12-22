@@ -13,13 +13,9 @@ const GunModels := preload("res://view/gun_models.gd")
 const BODY := {"broker": "deserter",
 	"relay": "wailer",
 	"tender": "wailer", "carrier": "hulk", "arc_welder": "husk", "choir_prophet": "wailer",
-	"netter": "deserter", "handler": "deserter", "collector": "deserter",
-	"acolyte": "husk", "cantor": "wailer", 
 	"director": "colonel_hale"}
 const SIZE := {"broker": 1.35,
 	"relay": 0.7, "choir_prophet": 1.45,
-	"netter": 1.05, "handler": 0.95, "collector": 1.15,
-	"acolyte": 0.85, "cantor": 1.0, 
 	"tender": 0.9, "carrier": 1.0, "arc_welder": 0.9}
 ## Parts a boss drops at a phase change (UnitView.shed_part; the Breaker's are meshes of its own model): kind -> {phase: [prop names]}.
 const SHED := {"breaker": {2: ["plate_front"], 3: ["skirts"]}}
@@ -30,9 +26,6 @@ const TINT := {
 	"tender": {"body": -0.3, "skin": -0.3, "flesh": -0.3},
 	"carrier": {"body": -0.35, "skin": -0.35, "flesh": -0.35},
 	"arc_welder": {"body": -0.3, "skin": -0.3, "flesh": -0.3},
-	"netter": {"body": 0.3}, "handler": {"body": 0.1, "rags": -0.15},
-	"collector": {"body": -0.1, "rags": 0.1},
-	"acolyte": {"body": 0.35, "skin": 0.3, "rags": 0.3}, "cantor": {"body": 0.45, "skin": 0.4, "flesh": 0.2},
 	"choir_prophet": {"body": 0.4, "skin": 0.35, "flesh": 0.3, "rags": 0.5},
 	"director": {"body": 0.3, "cloth_team": 0.45, "armor_team": 0.35, "cloak_team": 0.5},
 }
@@ -69,9 +62,6 @@ static func dress(model: Node3D, kind: String) -> void:
 			_attach(sk, "spine_03", "long_coat", _coat())
 			_attach(sk, "Head", "headset", _headset())
 			_attach(sk, "lowerarm_l", "data_slate", _slate())
-		"collector":
-			_attach(sk, "spine_03", "net_launcher", _net_launcher())
-			_attach(sk, "spine_03", "winch_drum", _winch())
 		"choir_prophet":
 			_attach(sk, "spine_03", "robe", _robe())
 			_attach(sk, "Head", "halo", _halo())
@@ -207,23 +197,6 @@ static func _slate() -> Mesh:
 	return GunModels.build_mesh(p, {}, {"frame": Color("2a2d30"), "lens": [Color(0.1, 0.3, 0.4), Color(0.4, 0.8, 1.0)]})
 
 
-static func _net_launcher() -> Mesh:
-	var p := [
-		["metal", "tube", Vector3(-0.2, -0.05, 0.22), Vector3(0.2, 0.2, 0.22), 0.045, 0.06],
-		["strap", "box", Vector3(0.0, 0.08, 0.2), Vector3(0.5, 0.05, 0.03), Vector3(0.0, 0.0, 0.5)],
-		["lamp", "ball", Vector3(0.2, 0.2, 0.22), 0.03],
-	]
-	return GunModels.build_mesh(p, {}, {"metal": Color("4a4d50"), "strap": Color("d36a1c"), "lamp": [Color(0.55, 0.2, 0.08), Color(1.0, 0.55, 0.15)]})
-
-
-static func _winch() -> Mesh:
-	var p := [
-		["metal", "tube", Vector3(-0.14, 0.0, -0.2), Vector3(0.14, 0.0, -0.2), 0.11],
-		["strap", "tube", Vector3(-0.1, 0.0, -0.2), Vector3(0.1, 0.0, -0.2), 0.125],
-		["metal", "box", Vector3(0.0, 0.16, -0.2), Vector3(0.1, 0.06, 0.1)],
-		["lamp", "ball", Vector3(0.0, 0.2, -0.16), 0.02],
-	]
-	return GunModels.build_mesh(p, {}, {"metal": Color("4a4d50"), "strap": Color("d36a1c"), "lamp": [Color(0.55, 0.2, 0.08), Color(1.0, 0.55, 0.15)]})
 static func _robe() -> Mesh:
 	var p := [
 		["robe", "tube", Vector3(0.0, 0.1, 0.0), Vector3(0.0, -1.15, 0.0), 0.5, 0.2],

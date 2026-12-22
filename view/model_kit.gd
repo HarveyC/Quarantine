@@ -73,7 +73,12 @@ const CHARACTERS := {
 	"weaver": preload("res://assets/characters/sculpt/weaver.glb"),
 	"drifter": preload("res://assets/characters/sculpt/drifter.glb"),
 	"loader": preload("res://assets/characters/loader.glb"),
-	"sterilizer": preload("res://assets/characters/sterilizer.glb"),
+	"netter": preload("res://assets/characters/sculpt/netter.glb"),
+	"handler": preload("res://assets/characters/sculpt/handler.glb"),
+	"sterilizer": preload("res://assets/characters/sculpt/sterilizer.glb"),
+	"collector": preload("res://assets/characters/sculpt/collector.glb"),
+	"acolyte": preload("res://assets/characters/sculpt/acolyte.glb"),
+	"cantor": preload("res://assets/characters/sculpt/cantor.glb"),
 	"lantern_echoes": preload("res://assets/characters/trooper.glb"),   # the Last Echo wears a soldier's body
 }
 ## Body size per kind (the characters share one skeleton; bosses and brutes read bigger).
@@ -83,9 +88,9 @@ const SIZE := {
 }
 ## Bone shots aim at on creature rigs that have no "spine_03" or "Thorax"; "" means the middle of the
 ## mesh (rigs whose bones carry scale-compensation, like the Loader's).
-const AIM_BONE := {"loader": "", "sterilizer": "", "hound": "Torso2"}
+const AIM_BONE := {"loader": "", "hound": "Torso2"}
 ## Creature rigs with no death clip: they topple over (see UnitView._death_topple).
-const NO_DEATH_CLIP := ["loader", "sterilizer"]
+const NO_DEATH_CLIP := ["loader"]
 const BODY_TEX := {
 	"male": [preload("res://assets/characters/textures/male_albedo.jpg"), preload("res://assets/characters/textures/male_normal.png")],
 	"female": [preload("res://assets/characters/textures/female_albedo.jpg"), preload("res://assets/characters/textures/female_normal.png")],

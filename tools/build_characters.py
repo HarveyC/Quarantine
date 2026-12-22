@@ -904,9 +904,6 @@ def _sk_body(kind, src, height, keep=None, slices=None, renames=None):
 # One-clip Sketchfab bodies: the clip serves as idle and walk, the game adds procedural lunge,
 # stagger and topple (see SkinnedBody.creature_clips).
 CREATURES = {"loader": lambda rnd: _sk_body("loader", "mech_drone", 2.1, renames={"Take 001": "Loader_Idle"}),
-             "sterilizer": lambda rnd: _sk_body("sterilizer", "hazmat_zombie", 1.9, renames={
-                 "Zombie_Idle": "Sterilizer_Idle", "Zombie_Walk_Root": "Sterilizer_Walk", "Zombie_Skill": "Sterilizer_Attack",
-                 "Zombie_EnemySpotted": "Sterilizer_Hitreact"}),
              "hound": _hound}
 
 NAMES = {
@@ -921,7 +918,7 @@ NAMES = {
 }
 for _k in ("runner", "shrieker", "brood_mother"):
     NAMES[_k] = (lambda k: lambda: build_infected(k))(_k)
-for _k in ("hound", "loader", "sterilizer"):
+for _k in ("hound", "loader"):
     NAMES[_k] = (lambda k: lambda: build_creature(k))(_k)
 NAMES["hulk"] = lambda: build_infected("brute", out="hulk")
 NAMES["deserter"] = lambda: build_turned("deserter")

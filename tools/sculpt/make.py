@@ -9,7 +9,7 @@ sys.path.insert(0, HERE)
 import build  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(HERE))
-KINDS = ["trooper", "medic", "breacher", "hazmat", "vector", "reaper", "civilian", "runner", "spitter", "leaper", "shrieker", "brute", "bloater", "lurker", "burrower", "broodling", "hooker", "stalker", "weaver", "sapper", "carapace", "hush", "drifter", "cutter", "torchman", "fence", "packrat", "rigger", "lookout", "fallen", "sharpshooter", "shieldman", "overwatcher", "emplacement", "sergeant", "grenadier", "field_medic", "breaker", "guns", "soldier_anims"]
+KINDS = ["trooper", "medic", "breacher", "hazmat", "vector", "reaper", "civilian", "runner", "spitter", "leaper", "shrieker", "brute", "bloater", "lurker", "burrower", "broodling", "hooker", "stalker", "weaver", "sapper", "carapace", "hush", "drifter", "cutter", "torchman", "fence", "packrat", "rigger", "lookout", "fallen", "sharpshooter", "shieldman", "overwatcher", "emplacement", "sergeant", "grenadier", "field_medic", "netter", "handler", "sterilizer", "collector", "acolyte", "cantor", "breaker", "guns", "soldier_anims"]
 OUT_NAME = {"soldier_anims": "anims_soldier"}
 
 
