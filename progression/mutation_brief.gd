@@ -6,7 +6,7 @@ extends RefCounted
 
 ## Mutations: [icon, short, chips, drawback].
 const MUTATIONS := {
-	"spore_sense": ["reveal", "Mark the nearest enemy every turn", [["6", "tiles, through walls"]], "Spore zones infect you twice as fast"],
+	"spore_sense": ["reveal", "Mark the nearest enemy every turn", [["6", "tiles"]], "Spore zones infect you twice as fast"],
 	"barbed_hide": ["attack", "Melee attackers get hurt and Suppressed", [["3", "damage back"]], "Infects allies next to you"],
 	"bone_magazine": ["reload", "Shoot on an empty magazine", [["+2", "damage"]], "Every empty shot adds 5 Infection"],
 	"adrenal_surge": ["ability", "A third action this turn", [["+1", "action"]], "Only 1 action next turn"],
@@ -14,7 +14,7 @@ const MUTATIONS := {
 	"servo_arm": ["refit", "Gadgets and pocket items cost no action", [["1", "per turn"]], "Screams jam it"],
 	"acid_spit": ["suppress", "Spit through cover and Suppress", [["3", "damage"], ["5", "tiles"]], "Infects allies near the target"],
 	"kindled_spores": ["incinerate", "Hits set the target alight", [["2", "turns Burning"]], "+2 Infection per ignition"],
-	"leech_bite": ["attack", "Claw harder the worse off they are", [["+2", "per status"], ["-3", "Infection per damage"]], "More Infection from infected prey"],
+	"leech_bite": ["attack", "Claw harder the worse off they are", [["+2", "per status"], ["-3", "Infection"]], "More Infection from infected prey"],
 	"chitin_plates": ["armor", "First hit each turn thrown back", [["1", "hit"]], "-1 move, no Hunker"],
 	"second_heart": ["health", "Stay up at 1 HP once", [["1", "per fight"]], "+15 Infection when it triggers"],
 	"hydraulic_legs": ["refit", "Run at an enemy and land on it", [["4", "damage"], ["4+", "tiles"]], "Screams jam it"],
@@ -23,7 +23,7 @@ const MUTATIONS := {
 	"flies": ["tag", "Marks hurt more and never die out", [["+2", "damage"], ["4", "tiles"]], "+2 Infection when they move"],
 	"regenerator": ["guard", "A fresh shield every team phase", [["1", "hit"]], "No Medic heals, +2 Infection a turn"],
 	"hollow_voice": ["stun", "Turn an infected enemy on its pack", [["1", "action"]], "Your Lapse chance doubles"],
-	"patient_zero": ["mutation", "Mutations cost no Infection", [["1", "free action a turn"]], "Lapse roll every enemy phase"],
+	"patient_zero": ["mutation", "Mutations cost no Infection", [["1", "free use"]], "Lapse roll every enemy phase"],
 }
 
 
