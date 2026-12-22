@@ -7,8 +7,8 @@ extends Node3D
 ## Quaternius bodies and clips dressed by tools/build_characters.py) driven by
 ## SkinnedBody: clips for idle / walk / crouch / hit / death, the rifle posed
 ## procedurally from low ready to aimed with both hands on it by IK, one-shots for melee
-## and spitting. The Bloom's props and the Drifter are static models (assets/models)
-## that breathe. Infection shows as spreading veins (character shader) and growths that
+## and spitting. Things that never move (nests, roots, valves, the Bore Engine, the Source)
+## are bodies with clips too. Infection shows as spreading veins (character shader) and growths that
 ## break out per tier. `tick` runs on the event player's clock, so slow motion in a shot
 ## cinematic slows the bodies too.
 
@@ -31,6 +31,7 @@ const MODEL_SCALE := 1.12
 
 var unit_id := 0
 var kind := ""
+var rooted := false      # grown or bolted into the floor: never moves or turns
 var weapon := ""          # weapon id fired (Weapons.id_of), for the gun's look and feel
 var display_name := ""
 var owner_player := -1
@@ -67,10 +68,6 @@ var _sink := 0.0          # 0 on the ground, 1 fully underground (burrowing enem
 var _sink_applied := 0.0
 var _rig: Node3D         # bob, lean, knockback, lunge
 var _model: Node3D
-var _muzzle: Node3D      # props: where spores leave
-var _prop: Node3D        # props: the part that breathes
-var _prop_y := 0.0
-var _aim_local := Vector3(0, 0.85, 0)   # props: middle of the model's bounds, in the rig's space
 var _aim_world := Vector3.INF           # what the weapon is pointed at (aim_at), INF = level
 var _pitch := 0.0                       # weapon pitch towards _aim_world, radians (+ = down)
 var _sac: Node3D         # spitter / bloater glowing sac
@@ -141,6 +138,7 @@ var _fit_snap := true
 func build(u: Unit) -> void:
 	unit_id = u.id
 	kind = u.kind
+	rooted = kind in ROOTED
 	weapon = Weapons.id_of(u)
 	display_name = u.display_name
 	owner_player = u.owner_player
@@ -190,14 +188,8 @@ func _build_model() -> void:
 	_growths = ModelKit.growths(_model)
 	_mut_nodes = MutationKit.nodes(_model)
 	_sac = ModelKit.find(_model, "sac")
-	if ModelKit.is_skinned(_model):
-		_skin = SkinnedBody.new()
-		_skin.setup(_model, not soldier_body)
-	else:
-		_prop = ModelKit.find(_model, "body")
-		_prop_y = _prop.position.y if _prop != null else 0.0
-		_muzzle = ModelKit.find(_model, "muzzle")
-		_aim_local = ModelKit.bounds(_model, _rig).get_center()
+	_skin = SkinnedBody.new()
+	_skin.setup(_model, not soldier_body)
 	_build_lights()
 
 
@@ -237,7 +229,7 @@ func _build_lights() -> void:
 			key.light_color = Color("ffe6c4")
 			key.omni_range = 4.2
 			key.position = Vector3(1.0, 3.6, 1.6)
-		elif UnitData.ENEMIES.get(kind, {}).get("machine", false):
+		elif UnitData.ENEMIES.get(kind, {}).get("machine", false) or kind == "bore_engine":
 			_glow.light_color = Color("ffb45a")
 			if _skin != null:
 				_glow.position = _skin.bone_pose("Head").origin * MODEL_SCALE + Vector3(0, 0.1, 0.5)
@@ -245,7 +237,18 @@ func _build_lights() -> void:
 		elif not carries_bloom(kind):   # people with nothing growing on them
 			_glow.light_color = Color("ffb45a")
 			key.light_color = Color("ffe6c4")
+		if BIG_LIGHT.has(kind):
+			_glow.position = Vector3(0, BIG_LIGHT[kind][0], 1.9)
+			_glow.omni_range = BIG_LIGHT[kind][1]
+			key.omni_range = BIG_LIGHT[kind][1] + 1.0
+			key.light_energy = 1.6
+			key.position = Vector3(1.4, BIG_LIGHT[kind][0] + 1.0, 2.6)
 		_set_veins(0.62)
+
+
+const ROOTED: Array[String] = ["hive_node", "egg_sac", "spore_nest", "source_root", "the_source", "bore_engine", "coolant_valve"]
+## The sculpted bosses that fill a room light it from their own middle: [light height, range].
+const BIG_LIGHT := {"the_source": [3.8, 6.0], "bore_engine": [2.6, 5.0]}
 
 
 ## Whether an enemy carries the Bloom. Looters, contractors and their bosses don't: no teal on them.
@@ -254,7 +257,9 @@ static func carries_bloom(k: String) -> bool:
 
 
 func _enemy_glow() -> float:
-	return 1.1 if kind in ["spitter", "bloater", "drifter", "the_source"] else 0.7
+	if BIG_LIGHT.has(kind):
+		return 2.0
+	return 1.1 if kind in ["spitter", "bloater", "drifter"] else 0.7
 
 
 ## A boss whose phase changed shows more of the Bloom: stronger veins and a brighter glow.
@@ -390,6 +395,8 @@ func set_cell(c: Vector2i) -> void:
 
 ## Turns the body to face `world`: smoothly in `tick`, or at once with `instant`.
 func face_towards(world: Vector3, instant := false) -> void:
+	if rooted:
+		return
 	var d := world - position
 	if Vector2(d.x, d.z).length() > 0.01:
 		_yaw_target = atan2(d.x, d.z)
@@ -488,7 +495,7 @@ func _refresh_mark() -> void:
 	_mark_ring.visible = on
 	_mark_pip.visible = on
 	if on:
-		_mark_pip.position.y = maxf(_aim_local.y * 2.0, 1.2) + 0.55
+		_mark_pip.position.y = maxf(head_world().y - position.y, 1.2) + 0.55
 
 
 ## Drops tags that ended by phase `now`.
@@ -628,20 +635,15 @@ func muzzle_world() -> Vector3:
 	if _skin != null:
 		var sock := "muzzle" if _skin.skel.find_bone("muzzle") >= 0 else "Head"
 		return _to_world(_skin.skel, _skin.bone_pose(sock).origin)
-	if _muzzle != null:
-		return _to_world(_muzzle, Vector3.ZERO)
 	return position + Vector3(0, 1.0, 0)
 
 
 ## Where shots aim and land (and the shot camera looks): the animated upper chest of a
-## skinned body (or a crawler's thorax), else the middle of the model itself, so a low egg
-## sac or spore nest is shot down at and the floating Drifter up at. Never a fixed height.
+## body (or a crawler's thorax), so a low egg sac or spore nest is shot down at and the floating
+## Drifter up at. Never a fixed height.
 func aim_point() -> Vector3:
 	var p: Variant = _bone_world([ModelKit.AIM_BONE.get(kind, "spine_03"), "spine_03", "Thorax"])
-	if p != null:
-		return p
-	var bob := _prop.position.y - _prop_y if _prop != null else 0.0
-	return _to_world(_rig, _aim_local + Vector3(0, bob, 0))
+	return p if p != null else position + Vector3(0, 0.95, 0)
 
 
 func head_world() -> Vector3:
@@ -709,9 +711,6 @@ func tick(delta: float) -> void:
 		_apply_sink()
 	if _skin != null:
 		_animate_skinned(delta)
-	elif _prop != null:
-		var b := 1.0 + sin(_time * 1.6 + unit_id) * 0.035 + _aim * 0.08 - _recoil * 0.12 + _hit * 0.1
-		_prop.scale = Vector3(b, 2.0 - b, b)
 
 
 ## Skinned characters: pick the looping clip from the animation state; knockback and

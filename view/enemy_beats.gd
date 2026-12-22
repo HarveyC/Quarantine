@@ -5,15 +5,13 @@ extends RefCounted
 
 const Palette := preload("res://view/palette.gd")
 const Board := preload("res://view/board.gd")
+const BossBeats := preload("res://view/boss_beats.gd")
 const FactionBeats := preload("res://view/faction_beats.gd")
 
-## Placeholder body scale per kind: [width, height], for kinds still without their own
-## model (ModelKit.CHARACTERS sizes the rest). Bosses and elites read bigger.
-const SCALE := {
-	"hive_node": [1.3, 0.7], "egg_sac": [0.9, 0.55], "spore_nest": [1.1, 0.6],
-	"source_root": [1.2, 0.9], "the_source": [2.6, 2.2], "bore_engine": [0.7, 0.8], "coolant_valve": [1.0, 1.0],
-}
 const ELITE_SCALE := 1.2
+## Seconds from the start of a big boss's blow to the hit: its lash or bite, and its rams (BoreEngine_Cast).
+const LASH_LEAD := 0.45
+const RAMS_LEAD := 0.34
 ## Meshes of its own model a boss drops at a phase change (UnitView.shed_part): kind -> {phase: [names]}.
 const SHED := {"breaker": {2: ["plate_front"], 3: ["skirts"]}}
 
@@ -32,13 +30,39 @@ static func handles(ev: Dictionary) -> bool:
 
 ## Called by MissionView right after a UnitView is built.
 static func dress(uv: Node3D, u: Unit) -> void:
-	var sc: Array = SCALE.get(u.kind, [1.0, 1.0])
-	var k := ELITE_SCALE if u.status.get("elite", false) else 1.0
-	uv.scale = Vector3(sc[0] * k, sc[1] * k, sc[0] * k)
+	if u.status.get("elite", false):
+		uv.scale = Vector3.ONE * ELITE_SCALE
+	if _laid_open(u):
+		uv.aim_now(1.0)
 	if u.status.get("hidden", false):
 		uv.visible = false
 	if u.status.get("flying", false) and uv.get_child_count() > 0:
 		(uv.get_child(0) as Node3D).position.y += 1.1   # placeholder: hover above the tile
+
+
+## Whether a boss that hides its core has it showing now (its _Brace clip).
+static func _laid_open(u: Unit) -> bool:
+	return (u.kind == "the_source" and int(u.status.get("boss_phase", 1)) == 2) or (u.kind == "bore_engine" and int(u.status.get("window", 0)) > 0)
+
+
+## The boss's own blow for a strike it marked a turn ago; returns the seconds until it lands.
+static func _swing(view: Node, uv: Node3D, kind: String) -> float:
+	match kind:
+		"lash":   # every root on the map goes with it
+			for r in view.unit_views.values():
+				if r.kind == "source_root" and not r.dead and not r.dying:
+					r.strike(LASH_LEAD)
+			uv.strike(LASH_LEAD)
+			return LASH_LEAD
+		"bite":
+			uv.strike(LASH_LEAD)
+			return LASH_LEAD
+		"piston":
+			uv.cast()
+			return RAMS_LEAD
+		"core_slam":
+			return uv.stomp()
+	return 0.0
 
 
 ## A beat for an enemy-module event, or {} if the event isn't one of ours.
@@ -100,15 +124,16 @@ static func beat(ep: Node, ev: Dictionary) -> Dictionary:
 						var to := Board.cell_to_world(c, 0.5)
 						fx.burst(from.lerp(to, 0.35), (to - from).normalized(), FactionBeats.FLAME, 8, 9.0, true, 0.07)
 						fx.puff(to, FactionBeats.FLAME, 0.8, 0.5, 0.45)
-			for c in ev.get("cells", []):
-				var w := Board.cell_to_world(c)
-				fx.burst(w + Vector3(0, 0.2, 0), Vector3.UP, Palette.AMBER if ev.get("kind") in ["airstrike", "stomp", "hurl", "rockfall", "danger_close", "satchel", "firebomb", "crossfire", "frag", "sterilize", "piston", "bite", "retrieval"] else Palette.TEAL, 6, 4.0, true, 0.05)
-			if not (ev.get("cells", []) as Array).is_empty():
-				var mid := Board.cell_to_world(ev.cells[ev.cells.size() / 2])
-				fx.flash_light(mid + Vector3(0, 1.0, 0), Palette.AMBER, 8.0, 0.35, 6.0)
-			view.camera_rig.shake(1.0)
-			ep._sfx("breach")
-			return {"dur": 0.8}
+			var lead := _swing(view, uv, str(ev.get("kind", ""))) if uv != null else 0.0
+			return BossBeats.timed(lead, 0.8, func() -> void:
+				for c in ev.get("cells", []):
+					var w := Board.cell_to_world(c)
+					fx.burst(w + Vector3(0, 0.2, 0), Vector3.UP, Palette.AMBER if ev.get("kind") in ["airstrike", "stomp", "hurl", "rockfall", "danger_close", "satchel", "firebomb", "crossfire", "frag", "sterilize", "piston", "bite", "retrieval"] else Palette.TEAL, 6, 4.0, true, 0.05)
+				if not (ev.get("cells", []) as Array).is_empty():
+					var mid := Board.cell_to_world(ev.cells[ev.cells.size() / 2])
+					fx.flash_light(mid + Vector3(0, 1.0, 0), Palette.AMBER, 8.0, 0.35, 6.0)
+				view.camera_rig.shake(1.0)
+				ep._sfx("breach"))
 		"cover_destroyed":
 			view.board.rebuild_tiles()
 			var heavy := false
@@ -317,8 +342,11 @@ static func beat(ep: Node, ev: Dictionary) -> Dictionary:
 				ep._focus(uv)
 				var machine: bool = SHED.has(str(ev.get("boss", "")))   # a rig sheds plating, it does not mutate
 				var human: bool = not machine and not EnemyRoster.infects(view.state.get_unit(int(ev.get("unit", -1))))   # looters are not Infected
+				if str(ev.get("boss", "")) == "the_source":
+					uv.set_aim(1.0 if int(ev.get("phase", 2)) == 2 else 0.0)
 				if not machine:
-					uv.scale *= 1.15
+					if not uv.rooted:
+						uv.scale *= 1.15
 					if uv.has_method("set_bloom") and not human:
 						uv.set_bloom(0.5 * int(ev.get("phase", 2)))
 				if ev.has("max_hp"):
@@ -378,14 +406,16 @@ static func beat(ep: Node, ev: Dictionary) -> Dictionary:
 			if uv != null:
 				var left := int(ev.get("left", 0))
 				ep._focus(uv)
+				uv.set_aim(1.0)
 				fx.floating_text(head.call(uv), "CORE OPEN  %d" % left, Palette.DANGER, 56)
 				fx.pulse(uv.position, Palette.DANGER, 1.4)
-				fx.flash_light(uv.position + Vector3(0, 2.0, 0), Palette.TEAL, 7.0, 0.5, 8.0)
+				fx.flash_light(uv.position + Vector3(0, 2.6, 1.5), Palette.AMBER, 7.0, 0.5, 8.0)
 			ep._sfx("alert", -2.0)
 			return {"dur": 0.8}
 		"core_sealed":
 			if uv != null:
 				ep._focus(uv)
+				uv.set_aim(0.0)
 				fx.floating_text(head.call(uv), "CORE SEALED", Palette.AMBER, 52)
 				fx.puff(uv.position + Vector3(0, 1.5, 0), Color(0.7, 0.72, 0.74), 1.6, 1.4, 0.8)
 				uv.set_hp(int(ev.get("hp", 0)))

@@ -445,10 +445,6 @@ func test_characters_are_rigged() -> void:
 			assert_true(body.skel.find_bone("muzzle") >= 0, "%s has a muzzle" % kind)
 			assert_eq(ModelKit.growths(m).size() >= 3, true, "%s has infection growths" % kind)
 		m.free()
-	for kind in ModelKit.MODELS:
-		var p := ModelKit.instantiate(kind, false)
-		assert_true(ModelKit.find(p, "body") != null, "%s prop has a body" % kind)
-		p.free()
 
 
 func test_hands_stay_on_the_rifle() -> void:

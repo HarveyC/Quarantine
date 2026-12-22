@@ -18,7 +18,8 @@ const ModelKit := preload("res://view/model_kit.gd")
 const ENEMIES: Array[String] = ["runner", "spitter", "leaper", "shrieker", "broodling", "brute", "bloater",
 	"brood_mother", "fallen", "sharpshooter", "colonel_hale", "lurker", "burrower",
 	"hooker", "sapper", "carapace", "stalker", "weaver", "cutter", "torchman", "fence", "broker", "shieldman", "overwatcher", "emplacement",
-	"netter", "handler", "sterilizer", "collector", "acolyte", "cantor", "hush", "hound", "loader", "relay", "packrat", "rigger", "lookout", "sergeant", "grenadier", "field_medic", "tender", "carrier", "arc_welder", "breaker", "director", "choir_prophet", "lantern_echoes"]
+	"netter", "handler", "sterilizer", "collector", "acolyte", "cantor", "hush", "hound", "loader", "relay", "packrat", "rigger", "lookout", "sergeant", "grenadier", "field_medic", "tender", "carrier", "arc_welder", "breaker", "director", "choir_prophet", "lantern_echoes",
+	"bore_engine", "coolant_valve", "the_source", "source_root", "hive_node", "egg_sac", "spore_nest"]
 
 var mode := "classes"
 var shot_path := ""

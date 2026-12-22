@@ -362,6 +362,7 @@ def field(parts, vx=0.012):
     if any(p.mirror for p in parts):
         m = max(abs(lo[0]), abs(hi[0]))
         lo[0], hi[0] = -m, m
+    vx *= max(1.0, float(np.prod((hi - lo) / vx) / 9e6) ** (1 / 3))     # something as big as a room gets a coarser grid
     n = np.ceil((hi - lo) / vx).astype(int) + 1
     P = (lo + np.stack(np.meshgrid(*[np.arange(k) for k in n], indexing="ij"), -1).reshape(-1, 3) * vx).astype(F)
     out = np.full(len(P), 0.3, F)

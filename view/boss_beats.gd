@@ -47,7 +47,7 @@ static func beat(ep: Node, ev: Dictionary) -> Dictionary:
 			return {"dur": 0.6}
 		"stomp":
 			fx.floating_text(head, "STOMP", Palette.DANGER, 52)
-			return _at(uv.stomp(), 0.7, func() -> void:
+			return timed(uv.stomp(), 0.7, func() -> void:
 				for c in cells:
 					fx.burst(Board.cell_to_world(c, 0.1), Vector3.UP, DUST, 5, 3.0, false, 0.07)
 					fx.pulse(Board.cell_to_world(c), Palette.DANGER, 0.8)
@@ -58,7 +58,7 @@ static func beat(ep: Node, ev: Dictionary) -> Dictionary:
 			if ev.get("cell") is Vector2i:
 				uv.face_towards(Board.cell_to_world(ev.cell))
 			fx.crumble(uv.position, 0.8, Color("4a4d50"))
-			return _at(uv.throw(), 0.7, func() -> void:
+			return timed(uv.throw(), 0.7, func() -> void:
 				if ev.get("cell") is Vector2i:
 					var at := Board.cell_to_world(ev.cell)
 					fx.spark_arc(uv.position + Vector3(0, 2.0, 0), at + Vector3(0, 0.3, 0), Color("6a6d70"), 0.5)
@@ -138,7 +138,7 @@ static func beat(ep: Node, ev: Dictionary) -> Dictionary:
 			fx.floating_text(head, "PULL", Palette.TEAL, 48)
 			var tv: Node3D = ep._uv(ev, "target")
 			if tv != null:
-				fx.tracer(uv.position + Vector3(0, 1.0, 0), tv.aim_point(), Palette.TEAL, 0.6)
+				fx.tracer(uv.head_world(), tv.aim_point(), Palette.TEAL, 0.6)
 				fx.pulse(tv.position, Palette.TEAL)
 			ep._sfx("infect", -4.0)
 			return {"dur": 0.6}
@@ -172,7 +172,7 @@ static func beat(ep: Node, ev: Dictionary) -> Dictionary:
 
 
 ## A beat whose blow lands `lead` seconds in and is watched for `after` more.
-static func _at(lead: float, after: float, land: Callable) -> Dictionary:
+static func timed(lead: float, after: float, land: Callable) -> Dictionary:
 	if lead <= 0.0:
 		land.call()
 		return {"dur": after}
