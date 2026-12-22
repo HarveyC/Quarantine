@@ -22,7 +22,6 @@ const ModelKit := preload("res://view/model_kit.gd")
 const GunModels := preload("res://view/gun_models.gd")
 const SkinnedBody := preload("res://view/skinned_body.gd")
 const MeleeKit := preload("res://view/melee_kit.gd")
-const EnemyKit := preload("res://view/enemy_kit.gd")
 const GraftKit := preload("res://view/graft_kit.gd")
 const GearKit := preload("res://view/gear_kit.gd")
 const MutationKit := preload("res://view/mutation_kit.gd")
@@ -188,14 +187,12 @@ func _build_model() -> void:
 	_rig.add_child(_model)
 	_mats = ModelKit.apply_materials(_model, owner_player, soldier_body)
 	MeleeKit.tint(kind, _mats)
-	EnemyKit.tint(kind, _mats)
 	_growths = ModelKit.growths(_model)
 	_mut_nodes = MutationKit.nodes(_model)
 	_sac = ModelKit.find(_model, "sac")
 	if ModelKit.is_skinned(_model):
 		_skin = SkinnedBody.new()
 		_skin.setup(_model, not soldier_body)
-		_skin.speed = {"brood_mother": 0.7}.get(kind, 1.0)
 	else:
 		_prop = ModelKit.find(_model, "body")
 		_prop_y = _prop.position.y if _prop != null else 0.0
@@ -245,7 +242,15 @@ func _build_lights() -> void:
 			if _skin != null:
 				_glow.position = _skin.bone_pose("Head").origin * MODEL_SCALE + Vector3(0, 0.1, 0.5)
 			key.light_color = Color("ffe6c4")
+		elif not carries_bloom(kind):   # people with nothing growing on them
+			_glow.light_color = Color("ffb45a")
+			key.light_color = Color("ffe6c4")
 		_set_veins(0.62)
+
+
+## Whether an enemy carries the Bloom. Looters, contractors and their bosses don't: no teal on them.
+static func carries_bloom(k: String) -> bool:
+	return not (k in ["broker", "director"] or k in EnemyRoster.FACTIONS.scavengers or k in EnemyRoster.FACTIONS.recovery)
 
 
 func _enemy_glow() -> float:
@@ -593,6 +598,17 @@ func strike(lead: float) -> void:
 func cast() -> void:
 	if _skin != null and _skin.sculpted:
 		_skin.play_once("call")
+
+
+## Brings a foot down hard; returns the seconds until it lands.
+func stomp() -> float:
+	return _skin.stomp() if _skin != null else 0.0
+
+
+## Leaves the ground, for a jump that lands `air` seconds from now.
+func leap(air: float) -> void:
+	if _skin != null and _skin.sculpted:
+		_skin.leap(air)
 
 
 ## Throws whatever is in hand; returns the seconds until it leaves it.

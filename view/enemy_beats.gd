@@ -5,7 +5,6 @@ extends RefCounted
 
 const Palette := preload("res://view/palette.gd")
 const Board := preload("res://view/board.gd")
-const EnemyKit := preload("res://view/enemy_kit.gd")
 const FactionBeats := preload("res://view/faction_beats.gd")
 
 ## Placeholder body scale per kind: [width, height], for kinds still without their own
@@ -15,6 +14,8 @@ const SCALE := {
 	"source_root": [1.2, 0.9], "the_source": [2.6, 2.2], "bore_engine": [0.7, 0.8], "coolant_valve": [1.0, 1.0],
 }
 const ELITE_SCALE := 1.2
+## Meshes of its own model a boss drops at a phase change (UnitView.shed_part): kind -> {phase: [names]}.
+const SHED := {"breaker": {2: ["plate_front"], 3: ["skirts"]}}
 
 
 const EVENTS: Array[String] = ["spawned", "telegraph", "strike", "cover_destroyed", "spores",
@@ -314,7 +315,7 @@ static func beat(ep: Node, ev: Dictionary) -> Dictionary:
 		"boss_phase":
 			if uv != null:
 				ep._focus(uv)
-				var machine: bool = EnemyKit.SHED.has(str(ev.get("boss", "")))   # a rig sheds plating, it does not mutate
+				var machine: bool = SHED.has(str(ev.get("boss", "")))   # a rig sheds plating, it does not mutate
 				var human: bool = not machine and not EnemyRoster.infects(view.state.get_unit(int(ev.get("unit", -1))))   # looters are not Infected
 				if not machine:
 					uv.scale *= 1.15
@@ -324,7 +325,7 @@ static func beat(ep: Node, ev: Dictionary) -> Dictionary:
 					uv.max_hp = int(ev.max_hp)
 					uv.set_hp(int(ev.get("hp", 0)))
 				if machine:
-					for part in EnemyKit.SHED[str(ev.boss)].get(int(ev.get("phase", 2)), []):
+					for part in SHED[str(ev.boss)].get(int(ev.get("phase", 2)), []):
 						uv.shed_part(part)
 					fx.crumble(uv.position, 1.6, Color("6a6f6b"))
 					fx.burst(uv.position + Vector3(0, 1.2, 0), Vector3.UP, Palette.AMBER, 30, 5.0, true, 0.06)

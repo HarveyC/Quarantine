@@ -58,9 +58,11 @@ static var TURN := _hand_turns()
 ## Clips in which a hand leaves the gun.
 const HAND_OFF := {"Soldier_Throw": "r", "Soldier_Call": "l", "Soldier_Reload": "l"}
 ## When the blow of a melee clip lands, seconds in (the caller plays it so that meets the hit).
-const STRIKE_AT := {"Soldier_Butt": 0.35, "Runner_Attack": 0.36, "Leaper_Attack": 0.36, "Brute_Attack": 0.42, "Bloater_Attack": 0.32, "Lurker_Attack": 0.36, "Burrower_Attack": 0.42, "Broodling_Attack": 0.26, "Hooker_Attack": 0.38, "Stalker_Attack": 0.35, "Sapper_Attack": 0.34,
+const STRIKE_AT := {"Soldier_Butt": 0.35, "Runner_Attack": 0.36, "Leaper_Attack": 0.36, "Brute_Attack": 0.42, "Bloater_Attack": 0.32, "Lurker_Attack": 0.36, "Burrower_Attack": 0.42, "Broodling_Attack": 0.26, "BroodMother_Attack": 0.48, "Broker_Attack": 0.44, "ColonelHale_Attack": 0.46, "Hooker_Attack": 0.38, "Stalker_Attack": 0.35, "Sapper_Attack": 0.34,
 	"Carapace_Attack": 0.42, "Drifter_Attack": 0.34, "Cutter_Attack": 0.34, "Fence_Attack": 0.34, "Packrat_Attack": 0.44, "Shieldman_Attack": 0.36, "Emplacement_Attack": 0.06, "Netter_Attack": 0.38, "Collector_Attack": 0.36, "Sterilizer_Attack": 0.06, "Hound_Attack": 0.34, "Loader_Attack": 0.46, "Tender_Attack": 0.36, "ArcWelder_Attack": 0.34, "Breaker_Attack": 0.5, "Reaper_Cleave": 0.34, "Punch_Cross": 0.3, "Shield_OneShot": 0.3, "Zombie_Scratch": 0.5}
-const RELEASE_AT := {"Soldier_Throw": 0.55, "Reaper_Throw": 0.55, "Breaker_Debris": 0.75, "Sapper_Throw": 0.5, "Torchman_Throw": 0.55, "Grenadier_Throw": 0.5}
+const RELEASE_AT := {"Soldier_Throw": 0.55, "Reaper_Throw": 0.55, "Breaker_Debris": 0.75, "Sapper_Throw": 0.5, "Torchman_Throw": 0.55, "Grenadier_Throw": 0.5, "BroodMother_Throw": 0.34, "Broker_Throw": 0.62, "ColonelHale_Throw": 0.78}
+## Seconds into each jump or stomp when the foot is back on the ground.
+const DOWN_AT := {"Leaper_Jump": 0.6, "BroodMother_Jump": 0.6, "ColonelHale_Stomp": 0.5}
 
 static var _library: AnimationLibrary
 
@@ -153,7 +155,7 @@ static func creature_clips(ap: AnimationPlayer) -> Dictionary:
 	var out := {}
 	# the part of the clip name after the rig prefix ("SpiderArmature|Spider_Walk" -> "walk")
 	var by := {"idle": ["idle", "aim", "crouch"], "walk": ["walk"], "run": ["walk"], "gallop": ["walk"],
-		"debris": ["throw"], "throw": ["throw"], "attack": ["melee", "shoot"], "death": ["death"], "jump": ["leap"], "cast": ["call"],
+		"debris": ["throw"], "throw": ["throw"], "attack": ["melee", "shoot"], "death": ["death"], "jump": ["leap"], "stomp": ["stomp"], "cast": ["call"],
 		"idle_hitreact_left": ["hit"], "hitreact": ["hit"],
 		"walk_f": ["walk"], "run_f": ["walk"], "atk_01": ["melee", "shoot"], "defence": ["hit"], "rise1": ["leap"]}
 	for nm in ap.get_animation_list():
@@ -168,6 +170,8 @@ static func creature_clips(ap: AnimationPlayer) -> Dictionary:
 			if key.ends_with("_brace"):   # wound up for a run
 				out["aim"] = nm
 				ap.get_animation(nm).loop_mode = Animation.LOOP_LINEAR
+			if key.ends_with("_shoot"):   # a body that both clubs and fires
+				out["shoot"] = nm
 	# one-clip rigs: that clip is every loop, the unit view adds the bob, lunge and topple
 	if not out.has("idle") and out.has("walk"):
 		for pose in ["idle", "aim", "crouch"]:
@@ -243,6 +247,20 @@ func strike(lead: float) -> void:
 		play_once("melee", clampf(at / maxf(lead, 0.05), 0.55, 2.2))
 
 
+## Plays the jump so that it lands `air` seconds from now.
+func leap(air: float) -> void:
+	if has_clip("leap"):
+		play_once("leap", float(DOWN_AT.get(clips.leap, 0.6)) / air)
+
+
+## Plays the stomp; returns the seconds until the foot comes down (0 with no such clip).
+func stomp() -> float:
+	if not has_clip("stomp"):
+		return 0.0
+	play_once("stomp")
+	return float(DOWN_AT.get(clips.stomp, 0.5))
+
+
 ## Plays the throw; returns the seconds until the hand lets go (0 with no such clip).
 func throw() -> float:
 	if not has_clip("throw") or not RELEASE_AT.has(clips.throw):
@@ -255,7 +273,7 @@ func throw() -> float:
 const LAND_AT := {"Death01": 0.95, "Hit_Knockback": 0.3, "SpiderArmature|Spider_Death": 0.5,
 	"Soldier_Death": 0.8, "Soldier_Blown": 0.42, "Runner_Death": 0.72, "Breaker_Death": 1.75,
 	"Spitter_Death": 0.72, "Leaper_Death": 0.52, "Shrieker_Death": 0.72, "Brute_Death": 0.92, "Bloater_Death": 0.62,
-	"Lurker_Death": 0.48, "Burrower_Death": 0.8, "Broodling_Death": 0.36, "Hooker_Death": 0.72, "Stalker_Death": 0.74, "Weaver_Death": 0.72,
+	"Lurker_Death": 0.48, "Burrower_Death": 0.8, "Broodling_Death": 0.36, "BroodMother_Death": 0.88, "Broker_Death": 0.8, "ColonelHale_Death": 1.42, "ChoirProphet_Death": 1.0, "Hooker_Death": 0.72, "Stalker_Death": 0.74, "Weaver_Death": 0.72,
 	"Sapper_Death": 0.72, "Carapace_Death": 0.84, "Hush_Death": 0.72, "Drifter_Death": 0.6,
 	"Cutter_Death": 0.8, "Torchman_Death": 0.8, "Fence_Death": 0.76, "Packrat_Death": 0.8, "Rigger_Death": 0.8,
 	"Shieldman_Death": 0.76, "Grenadier_Death": 0.76, "Emplacement_Death": 0.7,

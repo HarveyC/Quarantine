@@ -11,7 +11,6 @@ const SCULPT := preload("res://view/sculpt.gdshader")
 const SCULPT_DIR := "res://assets/characters/sculpt/"
 const GunModels := preload("res://view/gun_models.gd")
 const MeleeKit := preload("res://view/melee_kit.gd")
-const EnemyKit := preload("res://view/enemy_kit.gd")
 
 const MODELS := {
 	"hive_node": preload("res://assets/models/hive_node.glb"),
@@ -27,7 +26,6 @@ const MODELS := {
 ## them; the rest still use the jointed models above.
 const CHARACTERS := {
 	"trooper": preload("res://assets/characters/sculpt/trooper.glb"),
-	"grunt": preload("res://assets/characters/trooper.glb"),   # the old Trooper body, for kinds that borrow it
 	"medic": preload("res://assets/characters/sculpt/medic.glb"),
 	"breacher": preload("res://assets/characters/sculpt/breacher.glb"),
 	"hazmat": preload("res://assets/characters/sculpt/hazmat.glb"),
@@ -36,16 +34,13 @@ const CHARACTERS := {
 	"civilian": preload("res://assets/characters/sculpt/civilian.glb"),
 	"runner": preload("res://assets/characters/sculpt/runner.glb"),
 	"breaker": preload("res://assets/characters/sculpt/breaker.glb"),
-	"husk": preload("res://assets/characters/runner.glb"),   # the old Runner body, for variants dressed over it
 	"spitter": preload("res://assets/characters/sculpt/spitter.glb"),
 	"leaper": preload("res://assets/characters/sculpt/leaper.glb"),
 	"shrieker": preload("res://assets/characters/sculpt/shrieker.glb"),
-	"wailer": preload("res://assets/characters/shrieker.glb"),   # the old Shrieker body, for variants dressed over it
 	"broodling": preload("res://assets/characters/sculpt/broodling.glb"),
 	"brute": preload("res://assets/characters/sculpt/brute.glb"),
-	"hulk": preload("res://assets/characters/hulk.glb"),   # the old infected Brute body, worn by the heavy variants
 	"bloater": preload("res://assets/characters/sculpt/bloater.glb"),
-	"brood_mother": preload("res://assets/characters/brood_mother.glb"),
+	"brood_mother": preload("res://assets/characters/sculpt/brood_mother.glb"),
 	"fallen": preload("res://assets/characters/sculpt/fallen.glb"),
 	"shieldman": preload("res://assets/characters/sculpt/shieldman.glb"),
 	"overwatcher": preload("res://assets/characters/sculpt/overwatcher.glb"),
@@ -53,9 +48,11 @@ const CHARACTERS := {
 	"sergeant": preload("res://assets/characters/sculpt/sergeant.glb"),
 	"grenadier": preload("res://assets/characters/sculpt/grenadier.glb"),
 	"field_medic": preload("res://assets/characters/sculpt/field_medic.glb"),
-	"deserter": preload("res://assets/characters/deserter.glb"),   # the old Fallen body, for human enemies not sculpted yet
 	"sharpshooter": preload("res://assets/characters/sculpt/sharpshooter.glb"),
-	"colonel_hale": preload("res://assets/characters/colonel_hale.glb"),
+	"colonel_hale": preload("res://assets/characters/sculpt/colonel_hale.glb"),
+	"broker": preload("res://assets/characters/sculpt/broker.glb"),
+	"director": preload("res://assets/characters/sculpt/director.glb"),
+	"choir_prophet": preload("res://assets/characters/sculpt/choir_prophet.glb"),
 	"lurker": preload("res://assets/characters/sculpt/lurker.glb"),
 	"burrower": preload("res://assets/characters/sculpt/burrower.glb"),
 	"hound": preload("res://assets/characters/sculpt/hound.glb"),
@@ -83,12 +80,11 @@ const CHARACTERS := {
 	"collector": preload("res://assets/characters/sculpt/collector.glb"),
 	"acolyte": preload("res://assets/characters/sculpt/acolyte.glb"),
 	"cantor": preload("res://assets/characters/sculpt/cantor.glb"),
-	"lantern_echoes": preload("res://assets/characters/trooper.glb"),   # the Last Echo wears a soldier's body
+	"lantern_echoes": preload("res://assets/characters/sculpt/lantern_echoes.glb"),
 }
 ## Body size per kind (the characters share one skeleton; bosses and brutes read bigger).
 const SIZE := {
-	"hulk": 1.32, "wailer": 1.1, "brood_mother": 1.85,
-	"colonel_hale": 1.05, "lantern_echoes": 1.2,
+	"broker": 1.2, "colonel_hale": 1.15, "director": 1.05, "lantern_echoes": 1.15,
 }
 ## Bone shots aim at when it isn't "spine_03" or "Thorax" (the Relay's is out of reach at the top of its mast).
 const AIM_BONE := {"relay": "spine_02"}
@@ -106,7 +102,7 @@ const GLOWING := ["glow", "sac", "visor", "lens", "lamp", "mark_team"]
 const VEINABLE := ["body", "chitin", "cloth_team", "armor_team", "cloak_team", "skin", "strap", "leather", "plate", "flesh", "flesh_raw", "rags", "white"]
 
 
-## Model for `kind`; kinds without one borrow the old Trooper's body (squad) or the husk's.
+## Model for `kind`; kinds without one borrow the Trooper's body (squad) or the Runner's.
 static func instantiate(kind: String, is_soldier: bool) -> Node3D:
 	if MODELS.has(kind):
 		return MODELS[kind].instantiate()
@@ -117,18 +113,13 @@ static func instantiate(kind: String, is_soldier: bool) -> Node3D:
 	var m: Node3D
 	if CHARACTERS.has(kind):
 		m = CHARACTERS[kind].instantiate()
-	elif EnemyKit.has(kind):   # an infected rig in a scripted variant
-		m = CHARACTERS[EnemyKit.body_of(kind)].instantiate()
-		EnemyKit.dress(m, kind)
 	else:
-		m = (CHARACTERS.grunt if is_soldier else CHARACTERS.husk).instantiate()
+		m = (CHARACTERS.trooper if is_soldier else CHARACTERS.runner).instantiate()
 	GunModels.swap(m, kind)   # everyone with hands for one carries a sculpted gun
 	return m
 
 
 static func size_of(kind: String) -> float:
-	if EnemyKit.has(kind):
-		return EnemyKit.size_of(kind)
 	if MeleeKit.is_melee(kind):
 		return MeleeKit.size_of(kind)
 	return SIZE.get(kind, 1.0) if CHARACTERS.has(kind) else 1.0

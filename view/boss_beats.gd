@@ -47,21 +47,23 @@ static func beat(ep: Node, ev: Dictionary) -> Dictionary:
 			return {"dur": 0.6}
 		"stomp":
 			fx.floating_text(head, "STOMP", Palette.DANGER, 52)
-			for c in cells:
-				fx.burst(Board.cell_to_world(c, 0.1), Vector3.UP, DUST, 5, 3.0, false, 0.07)
-				fx.pulse(Board.cell_to_world(c), Palette.DANGER, 0.8)
-			view.camera_rig.shake(0.9)
-			ep._sfx("collapse", -4.0)
-			return {"dur": 0.7}
+			return _at(uv.stomp(), 0.7, func() -> void:
+				for c in cells:
+					fx.burst(Board.cell_to_world(c, 0.1), Vector3.UP, DUST, 5, 3.0, false, 0.07)
+					fx.pulse(Board.cell_to_world(c), Palette.DANGER, 0.8)
+				view.camera_rig.shake(0.9)
+				ep._sfx("collapse", -4.0))
 		"hurl":
 			fx.floating_text(head, "HURLS WRECKAGE", Palette.DANGER, 44)
 			if ev.get("cell") is Vector2i:
-				var at := Board.cell_to_world(ev.cell)
-				fx.spark_arc(uv.position + Vector3(0, 2.0, 0), at + Vector3(0, 0.3, 0), Color("6a6d70"), 0.5)
-				fx.crumble(uv.position, 0.8, Color("4a4d50"))
-				fx.pulse(at, Palette.DANGER, 0.9)
-			ep._sfx("collapse", -6.0)
-			return {"dur": 0.7}
+				uv.face_towards(Board.cell_to_world(ev.cell))
+			fx.crumble(uv.position, 0.8, Color("4a4d50"))
+			return _at(uv.throw(), 0.7, func() -> void:
+				if ev.get("cell") is Vector2i:
+					var at := Board.cell_to_world(ev.cell)
+					fx.spark_arc(uv.position + Vector3(0, 2.0, 0), at + Vector3(0, 0.3, 0), Color("6a6d70"), 0.5)
+					fx.pulse(at, Palette.DANGER, 0.9)
+				ep._sfx("collapse", -6.0))
 		"rockfall":   # she heaves the ground up: rocks arc high and come down on the marked tiles
 			fx.floating_text(head, "ROCKS!", Palette.DANGER, 52)
 			for c in cells:
@@ -167,3 +169,17 @@ static func beat(ep: Node, ev: Dictionary) -> Dictionary:
 			ep._sfx("alert", -4.0)
 			return {"dur": 0.7}
 	return {}
+
+
+## A beat whose blow lands `lead` seconds in and is watched for `after` more.
+static func _at(lead: float, after: float, land: Callable) -> Dictionary:
+	if lead <= 0.0:
+		land.call()
+		return {"dur": after}
+	var dur := lead + after
+	var st := {"done": false}
+	var update := func(t: float) -> void:
+		if not st.done and t * dur >= lead:
+			st.done = true
+			land.call()
+	return {"dur": dur, "update": update}

@@ -13,7 +13,7 @@ extends RefCounted
 const GunModels := preload("res://view/gun_models.gd")
 
 ## kind -> the class whose character it borrows.
-const BODY := {"reaper": "reaper", "warden": "grunt"}
+const BODY := {"reaper": "reaper", "warden": "trooper"}
 ## Body size (the Warden reads heavier).
 const SIZE := {"reaper": 0.98, "warden": 1.06}
 ## Where the drawn sidearm's muzzle is, in the weapon hand's (hand_r) space.
@@ -28,7 +28,7 @@ static func is_melee(kind: String) -> bool:
 
 
 static func body_of(kind: String) -> String:
-	return BODY.get(kind, "grunt")
+	return BODY.get(kind, "trooper")
 
 
 static func size_of(kind: String) -> float:
