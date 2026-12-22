@@ -25,17 +25,20 @@ func _training_pending() -> bool:
 
 
 func _build(into: VBoxContainer) -> void:
+	set_scene("hospital", NodeUi.HEALTH, Vector2(0.75, 0.45), 0.16)
 	if _training_pending():
 		into.add_child(header("Field hospital · Act %d" % run.act, "Training: pick a perk", NodeUi.AMBER, wallet(), "train"))
 		var ctl: Control = RunHooks.call_static("Progression", "pick_screen").new()
 		ctl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ctl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		ctl.custom_minimum_size = Vector2(0, 560)
 		into.add_child(ctl)
 		ctl.setup(run, session)
 		if is_inside_tree():
 			Feel.sound("open")
 		return
-	into.add_child(header("Field hospital · Act %d" % run.act, "One treatment each", NodeUi.HEALTH, wallet(), "hospital"))
+	into.add_child(header("Field hospital · Act %d" % run.act, "The Ward", NodeUi.HEALTH, wallet(), "hospital"))
+	var each := NodeUi.label("One treatment per soldier", 16, NodeUi.TEXT)
 	var rule := NodeUi.hbox(10)
 	var paid: bool = ns().outbreak_paid
 	rule.add_child(NodeUi.chip("outbreak", "+1", NodeUi.TEAL, 14))
@@ -43,25 +46,37 @@ func _build(into: VBoxContainer) -> void:
 	rule.tooltip_text = "Healing or purging anyone raises Outbreak by 1, once per visit. Training doesn't."
 	Tips.term(rule, "outbreak", {"value": run.outbreak})
 	var top := NodeUi.hbox(10)
+	top.add_theme_constant_override("separation", 26)
+	top.add_child(each)
 	top.add_child(rule)
 	top.add_child(Styles.spacer())
 	top.add_child(loadout_button())
 	into.add_child(top)
+	var squad: Array = RunAccess.active_soldiers(run)
 	var grid := GridContainer.new()
-	grid.columns = 4
+	grid.columns = maxi(1, mini(4, squad.size()))
 	grid.add_theme_constant_override("h_separation", 18)
 	grid.add_theme_constant_override("v_separation", 18)
-	for rec in RunAccess.active_soldiers(run):
+	for rec in squad:
 		grid.add_child(_card(rec))
-	into.add_child(grid)
+	# The cards take the height; the ward shows beside them until the squad fills the row.
+	var row := NodeUi.hbox(18)
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.add_child(grid)
+	if squad.size() < 4:
+		row.add_child(art_window())
+	else:
+		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	into.add_child(row)
 	into.add_child(footer("", true, "Leave hospital"))
 
 
 func _card(rec: Dictionary) -> Control:
 	var pcol := NodeUi.player_color(rec.owner)
 	var card := NodeUi.panel(pcol)
-	card.custom_minimum_size = Vector2(340, 0)
+	card.custom_minimum_size = Vector2(350, 0)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var v := NodeUi.vbox(12)
 	card.add_child(v)
 	var sc := SoldierCard.new()
@@ -101,6 +116,7 @@ func _card(rec: Dictionary) -> Control:
 	tiles.columns = 2
 	tiles.add_theme_constant_override("h_separation", 8)
 	tiles.add_theme_constant_override("v_separation", 8)
+	tiles.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	for t in FieldHospital.options(ns(), rec):
 		tiles.add_child(_tile(rec, t, sc))
 	v.add_child(tiles)
@@ -112,9 +128,10 @@ func _tile(rec: Dictionary, t: String, sc: SoldierCard) -> Control:
 	var action := {"type": "node_treat", "player": rec.owner, "soldier": rec.id, "treatment": t}
 	var why := NodeRules.validate(run, action)
 	var tip: String = "\n".join([_tip(rec, t), why].filter(func(s: String) -> bool: return s != ""))
-	var b := NodeUi.tile_button(t, info.name, ICON_COLORS[t], NodeUi.cost_chip(FieldHospital.cost_text(rec, t)), why == "", tip)
+	var b := NodeUi.tile_button(t, info.name, ICON_COLORS[t], NodeUi.cost_chip(FieldHospital.cost_text(rec, t)), why == "", tip, 44.0, 17)
 	Tips.term(b, TERMS[t])
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	b.pressed.connect(submit.bind(action))
 	_hook(b, sc, FieldHospital.preview_in(ns(), rec, t))
 	return b

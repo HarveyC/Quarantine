@@ -100,7 +100,7 @@ func _draw() -> void:
 	# The player's colour round the rim.
 	draw_arc(center, r_out + 12.0, 0, TAU, 96, Color(color, 0.85), 3.0, true)
 	# Hub: what you'd send, or cancel.
-	draw_circle(center, r_in - 6.0, Color(Styles.GROUND, 0.96))
+	draw_circle(center, r_in - 6.0, Color(Styles.GROUND, 0.96), true, -1.0, true)
 	draw_arc(center, r_in - 6.0, 0, TAU, 48, Styles.BORDER, 1.5, true)
 	var label := str(Marks.kind_info(picked()).label) if sel >= 0 else "Cancel"
 	var col := Styles.AMBER if sel >= 0 else Styles.MUTED

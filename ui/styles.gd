@@ -169,12 +169,12 @@ static func _add_extras(t: Theme) -> void:
 	t.set_icon("grabber", "HSlider", _orb_tex(18, AMBER))
 	t.set_icon("grabber_highlight", "HSlider", _orb_tex(20, AMBER_LIGHT))
 	t.set_icon("tick", "HSlider", _square_tex(2, BORDER_STRONG))
-	# Check boxes: an outlined circle that fills with a lantern dot.
+	# Check boxes: a switch.
 	for kind in ["CheckBox", "CheckButton"]:
-		t.set_icon("unchecked", kind, _ring_tex(20, BORDER_STRONG, false))
-		t.set_icon("checked", kind, _ring_tex(20, AMBER, true))
-		t.set_icon("unchecked_disabled", kind, _ring_tex(20, BORDER, false))
-		t.set_icon("checked_disabled", kind, _ring_tex(20, BORDER_STRONG, true))
+		t.set_icon("unchecked", kind, _switch_tex(false))
+		t.set_icon("checked", kind, _switch_tex(true))
+		t.set_icon("unchecked_disabled", kind, _switch_tex(false, false))
+		t.set_icon("checked_disabled", kind, _switch_tex(true, false))
 		t.set_stylebox("normal", kind, _flat_margin(6))
 		t.set_stylebox("hover", kind, _flat_margin(6))
 		t.set_stylebox("pressed", kind, _flat_margin(6))
@@ -190,6 +190,7 @@ static func _add_extras(t: Theme) -> void:
 	t.set_stylebox("hover", "OptionButton", glow_box(Color(AMBER, 0.08), AMBER, Color(AMBER, 0.2), 8, PILL))
 	t.set_stylebox("pressed", "OptionButton", glow_box(Color(AMBER, 0.12), AMBER, Color(AMBER, 0.2), 8, PILL))
 	t.set_stylebox("focus", "OptionButton", StyleBoxEmpty.new())
+	t.set_constant("arrow_margin", "OptionButton", 16)
 	t.set_font("font", "OptionButton", FONT_BODY)
 	t.set_color("font_color", "OptionButton", TEXT)
 	t.set_color("font_hover_color", "OptionButton", TEXT)
@@ -228,34 +229,50 @@ static func _square_tex(px: int, col: Color) -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
+## Widget textures drawn once, at three times their size so they stay sharp on any screen.
+static var _tex_cache := {}
+const TEX_UP := 3
+
+
+static func _shape_tex(key: String, px: Vector2i, dot: Callable) -> ImageTexture:
+	if _tex_cache.has(key):
+		return _tex_cache[key]
+	var img := Image.create(px.x * TEX_UP, px.y * TEX_UP, false, Image.FORMAT_RGBA8)
+	for x in img.get_width():
+		for y in img.get_height():
+			img.set_pixel(x, y, dot.call((Vector2(x, y) + Vector2(0.5, 0.5)) / TEX_UP))
+	var t := ImageTexture.create_from_image(img)
+	t.set_size_override(px)
+	_tex_cache[key] = t
+	return t
+
+
 ## A soft glowing round grabber.
 static func _orb_tex(px: int, col: Color) -> ImageTexture:
-	var img := Image.create(px, px, false, Image.FORMAT_RGBA8)
 	var c := Vector2(px, px) * 0.5
-	for x in px:
-		for y in px:
-			var d := Vector2(x + 0.5, y + 0.5).distance_to(c)
-			var core := clampf(px * 0.36 - d + 0.5, 0.0, 1.0)
-			var halo := clampf(1.0 - d / (px * 0.5), 0.0, 1.0) * 0.45
-			var out := col.lightened(0.25 * clampf(1.0 - d / (px * 0.36), 0.0, 1.0))
-			out.a = maxf(core, halo)
-			img.set_pixel(x, y, out)
-	return ImageTexture.create_from_image(img)
+	return _shape_tex("orb%d%s" % [px, col.to_html()], Vector2i(px, px), func(p: Vector2) -> Color:
+		var d := p.distance_to(c)
+		var core := clampf((px * 0.36 - d) * TEX_UP + 0.5, 0.0, 1.0)
+		var halo := clampf(1.0 - d / (px * 0.5), 0.0, 1.0) * 0.45
+		var out := col.lightened(0.25 * clampf(1.0 - d / (px * 0.36), 0.0, 1.0))
+		out.a = maxf(core, halo)
+		return out)
 
 
-## A ring, optionally with a filled dot inside (check boxes).
-static func _ring_tex(px: int, col: Color, filled: bool) -> ImageTexture:
-	var img := Image.create(px, px, false, Image.FORMAT_RGBA8)
-	var c := Vector2(px, px) * 0.5
-	var r := px * 0.5 - 1.5
-	for x in px:
-		for y in px:
-			var d := Vector2(x + 0.5, y + 0.5).distance_to(c)
-			var a := clampf(1.2 - absf(d - r) / 0.9, 0.0, 1.0)
-			if filled:
-				a = maxf(a, clampf(r - 4.0 - d + 0.5, 0.0, 1.0))
-			img.set_pixel(x, y, Color(col, a * col.a))
-	return ImageTexture.create_from_image(img)
+## An on/off switch: a rounded track with a knob at one end, amber when on.
+static func _switch_tex(on: bool, enabled := true) -> ImageTexture:
+	var box := Vector2(42, 24)
+	var r := 10.5
+	var line := (AMBER if on else Color(DIM, 0.75)) if enabled else BORDER_STRONG
+	var knob := Vector2(box.x - 1.5 - r if on else 1.5 + r, box.y * 0.5)
+	return _shape_tex("switch%s%s" % [on, enabled], Vector2i(box), func(p: Vector2) -> Color:
+		var near := Vector2(clampf(p.x, 1.5 + r, box.x - 1.5 - r), box.y * 0.5)
+		var d := p.distance_to(near) - r
+		var inside := clampf(-d * TEX_UP + 0.5, 0.0, 1.0)
+		var edge := clampf((0.7 - absf(d)) * TEX_UP + 0.5, 0.0, 1.0)
+		var k := clampf((r - 4.0 - p.distance_to(knob)) * TEX_UP + 0.5, 0.0, 1.0)
+		var a := maxf(inside * (0.22 if on else 0.06), maxf(edge * line.a, k * line.a))
+		return Color(line, a))
 
 
 ## Body text label.

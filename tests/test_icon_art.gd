@@ -35,3 +35,13 @@ func test_menu_art() -> void:
 
 func test_missing_art_falls_back() -> void:
 	assert_eq(IconArt.vocab("no_such_icon_id"), null, "a missing id has no texture")
+
+
+## Every icon is on the small-size sheets too (run tools/gen_icon_sizes.py after adding one), or
+## it breaks up into dots in a list row.
+func test_every_icon_is_on_the_atlas() -> void:
+	for folder in ["", "items/"]:
+		for f in DirAccess.get_files_at("res://assets/icons/" + folder):
+			if f.ends_with(".png"):
+				var key: String = folder + f.trim_suffix(".png")
+				assert_true(IconArt.in_atlas(key), "%s is on the atlas" % key)

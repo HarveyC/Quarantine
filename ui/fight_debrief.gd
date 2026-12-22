@@ -13,7 +13,7 @@ extends Control
 signal finished
 
 const NodeUi := preload("res://ui/nodes/node_ui.gd")
-const CornerPanel := preload("res://ui/nodes/corner_panel.gd")
+const W := preload("res://ui/widgets.gd")
 const Styles := preload("res://ui/styles.gd")
 
 ## Seconds the camera stays on the final beat before the banner comes in.
@@ -21,9 +21,7 @@ const HOLD := 0.9
 ## The same after a loss: long enough to see the overrun beacon or the last soldier fall.
 const LOSS_HOLD := 2.0
 const AUTO_CONTINUE := 8.0
-const DIM := 0.62
-## Column widths: soldier, kills, wounds, Infection, status.
-const COLS := [200, 70, 90, 120, 110]
+const DIM := 0.72
 
 var shown := false
 var done := false
@@ -32,8 +30,8 @@ var _t := 0.0
 var _left := 0.0
 var _autoplay := false
 var _dim: ColorRect
-var _banner: PanelContainer
-var _card: PanelContainer
+var _banner: Control
+var _card: Control
 var _hint: Label
 var _continue: Button
 
@@ -178,55 +176,63 @@ func _build(session) -> void:
 	_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_dim)
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(center)
-	var col := NodeUi.vbox(14)
-	col.custom_minimum_size.x = 680
-	center.add_child(col)
+	# Straight on the dimmed battlefield: the headline, a card per soldier, then the totals.
+	var fit := W.FitBox.new()
+	fit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(fit)
+	var margin := MarginContainer.new()
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 48)
+	fit.add_child(margin)
+	var col := NodeUi.vbox(40)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	margin.add_child(col)
 
-	_banner = NodeUi.panel(NodeUi.HEALTH if win else NodeUi.BAD, 18)
-	var head := NodeUi.vbox(2)
-	_banner.add_child(head)
-	var title := Styles.caps(headline(summary), 54, NodeUi.TEXT if win else NodeUi.BAD)
+	var head := NodeUi.vbox(4)
+	_banner = head
+	var title := Styles.caps(headline(summary), 84, NodeUi.TEXT if win else NodeUi.BAD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	head.add_child(title)
-	var sub := NodeUi.caption(_subtitle(win), NodeUi.DIM, 16)
+	var sub := NodeUi.caption(_subtitle(win), NodeUi.HEALTH if win else NodeUi.DIM, 19)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	head.add_child(sub)
 	if not win and Objectives.LOSS.has(summary.cause):
 		head.add_child(_cause_row(Objectives.LOSS[summary.cause]))
-	col.add_child(_banner)
+	col.add_child(head)
 
-	_card = NodeUi.panel(Color(0, 0, 0, 0), 16)
-	var body := NodeUi.vbox(8)
-	_card.add_child(body)
-	body.add_child(_header_row())
+	var body := NodeUi.vbox(34)
+	_card = body
 	var local: Array = session.local_players() if session != null and session.has_method("local_players") else []
 	var rows: Array = summary.soldiers.duplicate()
 	rows.sort_custom(func(a, b) -> bool:
 		var am := local.has(a.player)
 		var bm := local.has(b.player)
 		return am and not bm if am != bm else a.unit < b.unit)
+	var cards := NodeUi.hbox(20)
+	cards.alignment = BoxContainer.ALIGNMENT_CENTER
 	for r in rows:
-		body.add_child(_soldier_row(r, session))
-	var foot := NodeUi.hbox(12)
-	foot.add_child(NodeUi.caption(_totals(), NodeUi.DIM, 14))
+		cards.add_child(_soldier_card(r, session))
+	body.add_child(cards)
+	var totals := NodeUi.hbox(36)
+	totals.alignment = BoxContainer.ALIGNMENT_CENTER
+	for t in _totals():
+		totals.add_child(NodeUi.chip(t[0], t[1].to_upper(), t[2], 18))
 	var ob := _outbreak_chip()
 	if ob != null:
-		foot.add_child(ob)
-	foot.add_child(Styles.spacer())
-	_hint = NodeUi.caption("", NodeUi.FAINT, 12)
-	_hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	foot.add_child(_hint)
-	_continue = NodeUi.button("Continue", true, true)
-	_continue.custom_minimum_size.x = 140
+		totals.add_child(ob)
+	body.add_child(totals)
+	var foot := NodeUi.vbox(10)
+	_continue = Styles.icon_button("Continue", "arrow_right", "primary", 20, 56)
+	_continue.custom_minimum_size.x = 260
+	_continue.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_continue.pressed.connect(finish)
 	foot.add_child(_continue)
-	body.add_child(HSeparator.new())
+	_hint = NodeUi.caption(" ", NodeUi.DIM, 13)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	foot.add_child(_hint)
 	body.add_child(foot)
-	col.add_child(_card)
+	col.add_child(body)
 	_banner.modulate.a = 0.0
 	_card.modulate.a = 0.0
 
@@ -247,29 +253,30 @@ func _subtitle(win: bool) -> String:
 	return "%s  ·  %s" % [obj, turns]
 
 
-## The cause of a loss: icon and headline in a red pill, the detail line under it.
+## The cause of a loss: icon and headline in red, the detail line under it.
 func _cause_row(loss: Dictionary) -> Control:
 	var col := NodeUi.vbox(4)
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	var pill := NodeUi.chip(str(loss.icon), str(loss.title).to_upper(), NodeUi.BAD, 18)
+	var pill := NodeUi.chip(str(loss.icon), str(loss.title).to_upper(), NodeUi.BAD, 24)
 	pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 6
 	col.add_child(gap)
 	col.add_child(pill)
-	var line := NodeUi.caption(str(loss.line), NodeUi.DIM, 14)
+	var line := NodeUi.caption(str(loss.line), NodeUi.DIM, 16)
 	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(line)
 	return col
 
 
-func _totals() -> String:
-	var parts := ["%d kill%s" % [summary.kills, "" if summary.kills == 1 else "s"]]
+## The squad's totals: [icon, words, colour] each.
+func _totals() -> Array:
+	var parts := [["skull", "%d kill%s" % [summary.kills, "" if summary.kills == 1 else "s"], NodeUi.TEXT]]
 	if summary.infection > 0:
-		parts.append("+%d Infection" % summary.infection)
+		parts.append(["infection", "+%d Infection" % summary.infection, NodeUi.TEAL])
 	if summary.bonus:
-		parts.append("Bonus objective met")
-	return "  ·  ".join(parts)
+		parts.append(["trophy", "Bonus objective met", NodeUi.AMBER])
+	return parts
 
 
 ## The fight's net Outbreak change as one chip; the causes are in its tooltip.
@@ -283,46 +290,50 @@ func _outbreak_chip() -> Control:
 		net += int(c[0])
 		var reason := str(c[1])
 		why.append("%s%s %+d" % [reason.left(1).to_upper(), reason.substr(1), int(c[0])])
-	var chip := NodeUi.chip("outbreak", "OUTBREAK %+d" % net, NodeUi.TEAL if net <= 0 else NodeUi.BAD, 14, "\n".join(why))
+	var chip := NodeUi.chip("outbreak", "OUTBREAK %+d" % net, NodeUi.TEAL if net <= 0 else NodeUi.BAD, 18, "\n".join(why))
 	chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return chip
 
 
-func _header_row() -> Control:
-	var m := MarginContainer.new()
-	m.add_theme_constant_override("margin_left", 9)   # lines up with the rows' border + padding
-	var h := NodeUi.hbox(12)
-	m.add_child(h)
-	for i in 5:
-		var l := NodeUi.caption(["Soldier", "Kills", "Wounds", "Infection", "Status"][i], NodeUi.FAINT, 12)
-		l.custom_minimum_size.x = COLS[i]
-		h.add_child(l)
-	return m
-
-
-func _soldier_row(r: Dictionary, session) -> Control:
-	var p = NodeUi.panel(NodeUi.player_color(r.player), 8)
-	p.marks = false
-	var h := NodeUi.hbox(12)
-	p.add_child(h)
-	var who := NodeUi.vbox(0)
-	who.custom_minimum_size.x = COLS[0]
-	who.add_child(NodeUi.label(str(r.name), 15))
+## One soldier's fight: who, how they came out of it, then kills, wounds and Infection.
+func _soldier_card(r: Dictionary, session) -> Control:
+	var pcol := NodeUi.player_color(r.player)
+	var lost: bool = r.fate in ["kia", "turned", "left_behind"]
+	var f := W.Frame.new(Vector4(24, 20, 24, 20))
+	f.set_look(Color(NodeUi.PANEL, 0.94), Color(Styles.DANGER, 0.45) if lost else NodeUi.BORDER)
+	f.stripe = pcol
+	f.custom_minimum_size.x = 288
+	var v := NodeUi.vbox(16)
+	f.add_child(v)
+	var top := NodeUi.hbox(14)
+	var face := W.Portrait.new(60.0)
+	face.setup(r.kind, pcol, r.infection, false, lost)
+	face.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(face)
+	var who := NodeUi.vbox(2)
+	who.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	who.add_child(NodeUi.label(str(r.name), 18))
 	if _multiplayer():
-		who.add_child(NodeUi.caption(NodeUi.player_name(session, r.player), NodeUi.player_color(r.player), 11))
-	h.add_child(who)
-	var cells := [
-		[str(r.kills), NodeUi.TEXT],
-		["0" if r.wounds == 0 else "-%d HP" % r.wounds, NodeUi.DIM if r.wounds == 0 else NodeUi.BAD],
-		[_infection(r), NodeUi.TEAL if r.infection_gained != 0 else NodeUi.DIM],
-		[_fate(r.fate), NodeUi.BAD if r.fate in ["kia", "turned", "left_behind"] else NodeUi.DIM],
-	]
-	for i in cells.size():
-		var l := NodeUi.label(cells[i][0], 15, cells[i][1])
-		l.custom_minimum_size.x = COLS[i + 1]
-		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		h.add_child(l)
-	return p
+		who.add_child(NodeUi.caption(NodeUi.player_name(session, r.player), pcol, 12))
+	var fcol := NodeUi.BAD if lost else (NodeUi.SUPPLY if r.fate == "wounded" else NodeUi.HEALTH)
+	var icon := "turned" if r.fate == "turned" else ("skull" if lost else ("wound" if r.fate == "wounded" else "check"))
+	var fate := NodeUi.hbox(6)
+	fate.add_child(W.Icon.new(icon, fcol, 16, 1.7))
+	fate.add_child(NodeUi.caption(_fate(r.fate), fcol, 13))
+	who.add_child(fate)
+	top.add_child(who)
+	v.add_child(top)
+	var stats := NodeUi.hbox(10)
+	for c in [["Kills", str(r.kills), NodeUi.TEXT if r.kills > 0 else NodeUi.DIM],
+			["Wounds", "0" if r.wounds == 0 else "-%d HP" % r.wounds, NodeUi.DIM if r.wounds == 0 else NodeUi.BAD],
+			["Infection", _infection(r), NodeUi.TEAL if r.infection_gained != 0 else NodeUi.DIM]]:
+		var cell := NodeUi.vbox(0)
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.add_child(Styles.mono(c[1], 22, c[2]))
+		cell.add_child(NodeUi.caption(c[0], NodeUi.FAINT, 11))
+		stats.add_child(cell)
+	v.add_child(stats)
+	return f
 
 
 func _multiplayer() -> bool:
@@ -333,7 +344,7 @@ func _infection(r: Dictionary) -> String:
 	var g: int = r.infection_gained
 	if g == 0:
 		return "%d" % r.infection
-	return "%s%d  (%d)" % ["+" if g > 0 else "", g, r.infection]
+	return "%s%d" % ["+" if g > 0 else "", g]
 
 
 func _fate(f: String) -> String:

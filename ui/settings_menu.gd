@@ -7,17 +7,26 @@ extends Control
 signal closed
 
 const Styles := preload("res://ui/styles.gd")
+const W := preload("res://ui/widgets.gd")
 const TABS := [["graphics", "Graphics"], ["audio", "Audio"], ["gameplay", "Gameplay"],
 	["accessibility", "Accessibility"], ["controls", "Controls"], ["credits", "Credits"]]
 const VOLUME_LABELS := {"Master": "Master", "Music": "Music", "Ambience": "Ambience", "SFX": "Effects", "UI": "Interface"}
+const CONTROL_W := 290.0
+const CONTROL_BLOCKS := 3
 const MODIFIER_KEYS := [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META]
 
 var tab := "graphics"
 var _tab_buttons := {}
 var _content: VBoxContainer
-var _scroll: ScrollContainer
+## The columns the sections sit in, side by side, and the section rows go to now.
+var _cols: HBoxContainer
+var _sec: VBoxContainer
+var _fit: W.FitBox
+var _reset: Button
 var _capture: Array = []        # [action, slot, Button] while waiting for a key
 var _tick_at := 0
+## How many actions the Controls tab lists.
+var key_rows := 0
 
 
 ## The game theme plus a visible amber focus frame, so gamepad focus is always clear.
@@ -48,60 +57,54 @@ func _build() -> void:
 	_tab_buttons.clear()
 	theme = make_theme()
 	var shade := ColorRect.new()
-	shade.color = Color(0, 0, 0, 0.6)
+	shade.color = Color(Styles.GROUND, 0.985)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(shade)
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(center)
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(780, 0)
-	panel.add_theme_stylebox_override("panel", Styles.panel_box(Styles.BG_RAISED, Styles.AMBER.darkened(0.45)))
-	center.add_child(panel)
-	var box := Styles.vbox(10)
-	box.mouse_filter = Control.MOUSE_FILTER_PASS
-	panel.add_child(box)
-	var head := Styles.hbox(10)
-	head.add_child(Styles.caps("Settings", 26, Styles.AMBER))
+	# Menus never scroll: the rows run in columns, and at big text sizes the page zooms to fit.
+	_fit = W.FitBox.new()
+	_fit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_fit)
+	var margin := MarginContainer.new()
+	for side in ["left", "right"]:
+		margin.add_theme_constant_override("margin_" + side, 64)
+	margin.add_theme_constant_override("margin_top", 36)
+	margin.add_theme_constant_override("margin_bottom", 32)
+	_fit.add_child(margin)
+	var box := Styles.vbox(22)
+	margin.add_child(box)
+	var head := Styles.hbox(14)
+	head.add_child(Styles.caps("Settings", 44, Styles.TEXT))
 	head.add_child(Styles.spacer())
 	if GameSettings.is_steam_deck():
-		head.add_child(Styles.label("Steam Deck detected: defaults tuned for it", 13, Styles.MUTED))
+		head.add_child(Styles.label("Steam Deck detected: defaults tuned for it", 14, Styles.MUTED))
 	box.add_child(head)
-	var tabs := Styles.hbox(6)
-	tabs.mouse_filter = Control.MOUSE_FILTER_PASS
+	var tabs := Styles.hbox(8)
 	box.add_child(tabs)
 	for t in TABS:
 		var b := Button.new()
 		b.text = t[1]
 		b.toggle_mode = true
-		b.custom_minimum_size = Vector2(128, 36)
+		b.custom_minimum_size = Vector2(150, 42)
 		var id: String = t[0]
 		b.pressed.connect(func() -> void: show_tab(id))
 		tabs.add_child(b)
 		_tab_buttons[id] = b
-	_scroll = ScrollContainer.new()
-	_scroll.custom_minimum_size = Vector2(0, 430)
-	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_scroll.follow_focus = true
-	box.add_child(_scroll)
-	_content = Styles.vbox(8)
-	_content.mouse_filter = Control.MOUSE_FILTER_PASS
-	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_scroll.add_child(_content)
-	var foot := Styles.hbox(8)
-	foot.mouse_filter = Control.MOUSE_FILTER_PASS
+	_content = Styles.vbox(20)
+	_content.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(_content)
+	var foot := Styles.hbox(12)
 	box.add_child(foot)
-	foot.add_child(Styles.label("F10 / gamepad Back opens this anywhere · LB/RB switch tabs", 13, Styles.MUTED))
+	for k in [["F10", "Open anywhere"], ["LB", ""], ["RB", "Switch tabs"]]:
+		foot.add_child(W.keycap(k[0]))
+		if k[1] != "":
+			foot.add_child(Styles.label(k[1], 14, Styles.MUTED))
 	foot.add_child(Styles.spacer())
-	var reset := Button.new()
-	reset.text = "Restore defaults"
-	reset.custom_minimum_size = Vector2(150, 38)
-	reset.pressed.connect(_reset_tab)
-	foot.add_child(reset)
-	var done := Button.new()
-	done.text = "Done"
-	done.custom_minimum_size = Vector2(110, 38)
+	_reset = Styles.icon_button("Restore defaults", "reroll", "secondary", 16, 46)
+	_reset.focus_mode = Control.FOCUS_ALL
+	_reset.pressed.connect(_reset_tab)
+	foot.add_child(_reset)
+	var done := Styles.icon_button("Done", "check", "primary", 17, 46)
+	done.focus_mode = Control.FOCUS_ALL
 	done.pressed.connect(func() -> void: closed.emit())
 	foot.add_child(done)
 	show_tab(tab)
@@ -115,6 +118,10 @@ func show_tab(id: String) -> void:
 	for c in _content.get_children():
 		_content.remove_child(c)
 		c.queue_free()
+	_cols = Styles.hbox(72)
+	_content.add_child(_cols)
+	_sec = null
+	_reset.visible = id != "credits"
 	match id:
 		"graphics": _graphics()
 		"audio": _audio()
@@ -122,6 +129,7 @@ func show_tab(id: String) -> void:
 		"accessibility": _accessibility()
 		"controls": _controls()
 		"credits": _credits()
+	_fit.refit()
 	if _tab_buttons.has(id) and is_inside_tree():
 		_tab_buttons[id].grab_focus.call_deferred()
 
@@ -156,7 +164,7 @@ func _graphics() -> void:
 		caps.append([f, "Unlimited" if f == 0 else "%d FPS" % f])
 	_option("Frame rate cap", "graphics", "fps_cap", caps, "30 or 60 saves battery on a Steam Deck or laptop.")
 	_toggle("Show FPS", "graphics", "show_fps")
-	_section("Quality")
+	_section("Quality", true)
 	_option("Preset", "graphics", "quality", [["low", "Low"], ["medium", "Medium"], ["high", "High"], ["ultra", "Ultra"]],
 		"Low: no ambient occlusion, volumetric fog or floodlight shadows, coarser models in the distance. Steam Deck: Medium.")
 	_slider("3D resolution", "graphics", "render_scale", 0.5, 1.0, 0.05, "%d%%", 100.0,
@@ -167,7 +175,7 @@ func _audio() -> void:
 	var ss := _soundscape()
 	_section("Volume")
 	if ss == null:
-		_content.add_child(Styles.label("Sound is not available.", 15, Styles.MUTED))
+		_sec.add_child(Styles.label("Sound is not available.", 15, Styles.MUTED))
 		return
 	for bus in VOLUME_LABELS:
 		var s := _slider_row(VOLUME_LABELS[bus], 0.0, 1.0, 0.05, float(ss.volumes.get(bus, 1.0)), "%d%%", 100.0)
@@ -177,10 +185,10 @@ func _audio() -> void:
 				_tick_at = Time.get_ticks_msec()
 				ss.ui("tick"))
 	var mute := CheckBox.new()
-	mute.text = "Mute all (M in a fight)"
 	mute.button_pressed = ss.is_muted()
 	mute.toggled.connect(func(on: bool) -> void: ss.set_muted(on))
-	_row("", mute)
+	_section("Output", true)
+	_row("Mute all", mute, "M in a fight.")
 
 
 func _gameplay() -> void:
@@ -189,7 +197,7 @@ func _gameplay() -> void:
 		"How fast moves, shots and enemy turns play out. Shot cameras still play, a little faster.")
 	_toggle("Shot cameras", "gameplay", "shot_cams", "Over-the-shoulder camera for epic shots: kills, crits, boss hits, long shots (C in a fight).")
 	_toggle("Confirm moves", "gameplay", "confirm_move", "The first click on a tile shows the path and what the move risks, a second click on the same tile moves. Right click or Esc cancels.")
-	_section("Camera")
+	_section("Turns and camera", true)
 	_toggle("Auto ready", "gameplay", "auto_ready", "Marks you Ready as soon as every one of your soldiers is out of actions. Press Ready again to take it back while the others plan.")
 	_toggle("Edge scrolling", "gameplay", "edge_pan", "Pan when the mouse touches the screen edge.")
 	_toggle("Lock mouse to window", "gameplay", "confine_mouse", "Keeps the pointer inside the game window so edge scrolling never loses it to another monitor. Released while this menu is open or the window is not in focus.")
@@ -202,7 +210,7 @@ func _accessibility() -> void:
 		["deuteranopia", "Deuteranopia (green-weak)"], ["tritanopia", "Tritanopia (blue-weak)"]],
 		"Shifts colours the game relies on (amber orders, teal Infection, red danger, player colours) into ones you can tell apart.")
 	_slider("Colour filter strength", "accessibility", "colorblind_strength", 0.0, 1.0, 0.1, "%d%%", 100.0)
-	_section("Size")
+	_section("Size", true)
 	_option("Interface scale", "accessibility", "ui_scale", [[0.75, "75%"], [0.9, "90%"], [1.0, "100%"], [1.1, "110%"], [1.25, "125%"]])
 	_option("Text size", "accessibility", "text_scale", [[0.85, "Small"], [1.0, "Normal"], [1.15, "Large"], [1.3, "Larger"], [1.5, "Largest"]],
 		"Applies to each screen as it opens.", true)
@@ -223,74 +231,106 @@ const CREDITS := [
 
 
 func _credits() -> void:
-	_section("Art")
-	for c in CREDITS:
-		var head := Styles.label(c[0], 15, Styles.TEXT)
-		_content.add_child(head)
-		var l := Styles.label(c[1], 13, Styles.MUTED)
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD
-		l.custom_minimum_size.x = 700
-		_content.add_child(l)
+	_section("Models and animation")
+	for i in CREDITS.size():
+		if i == ceili(CREDITS.size() / 2.0):
+			_section("", true)
+		var who := Styles.vbox(2)
+		who.add_child(_wrapped(CREDITS[i][0], 18, Styles.TEXT))
+		who.add_child(_wrapped(CREDITS[i][1], 15, Styles.DIM))
+		_sec.add_child(who)
 
 
+## The actions run down side-by-side blocks, so the whole list shows at once.
 func _controls() -> void:
-	_section("Keyboard (click a key, then press the new one · Delete clears · Esc keeps)")
-	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 4)
-	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_content.add_child(grid)
-	for h in ["Action", "Key", "Alternate", "Gamepad"]:
-		grid.add_child(Styles.caps(h, 13, Styles.MUTED))
-	for a in GameSettings.ACTIONS:
-		var name_l := Styles.label(a[1], 15, Styles.TEXT)
-		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grid.add_child(name_l)
-		for slot in 2:
-			var b := Button.new()
-			b.custom_minimum_size = Vector2(130, 32)
-			_set_key_text(b, a[0], slot)
-			var action: String = a[0]
-			var s: int = slot
-			b.pressed.connect(func() -> void: _start_capture(action, s, b))
-			grid.add_child(b)
-		grid.add_child(Styles.label(GameSettings.pad_label(a[0]), 14, Styles.DIM))
-	_section("Gamepad")
+	key_rows = 0
+	var per := ceili(GameSettings.ACTIONS.size() / float(CONTROL_BLOCKS))
+	for g in CONTROL_BLOCKS:
+		_section("Keyboard" if g == 0 else "", true)
+		var grid := GridContainer.new()
+		grid.columns = 4
+		grid.add_theme_constant_override("h_separation", 8)
+		grid.add_theme_constant_override("v_separation", 5)
+		_sec.add_child(grid)
+		for h in ["Action", "Key", "Second key", "Gamepad"]:
+			grid.add_child(Styles.caps(h, 12, Styles.MUTED))
+		for a in GameSettings.ACTIONS.slice(g * per, (g + 1) * per):
+			_key_row(grid, a)
+	_cols.add_theme_constant_override("separation", 40)
+	var pad := Styles.vbox(8)
+	pad.add_child(Styles.caps("Gamepad", 17, Styles.AMBER))
+	var lines := GridContainer.new()
+	lines.columns = 2
+	lines.add_theme_constant_override("h_separation", 40)
+	lines.add_theme_constant_override("v_separation", 4)
+	pad.add_child(lines)
 	for line in ["Left stick moves the pointer · D-pad steps it one cell · A clicks / moves / fires · B cancels",
 			"X shoots · Y quick action menu · LB/RB cycle soldiers or targets · Start = Ready",
 			"Right stick pans · LT/RT rotate · tap R3 to zoom · Back opens Settings",
 			"L3 pings what the pointer is on (hold for the ping wheel) · hold R3 and move the pointer to draw"]:
-		var l := Styles.label(line, 14, Styles.DIM)
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD
-		_content.add_child(l)
+		lines.add_child(_wrapped(line, 14, Styles.DIM))
+	_content.add_child(pad)
+	_content.add_child(Styles.label("Click a key, then press the new one. Delete clears it, Esc keeps it.", 14, Styles.MUTED))
+
+
+func _key_row(grid: GridContainer, a: Array) -> void:
+	key_rows += 1
+	var name_l := _wrapped(a[1], 15, Styles.TEXT, 130.0)
+	name_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	grid.add_child(name_l)
+	for slot in 2:
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(92, 32)
+		_set_key_text(b, a[0], slot)
+		var action: String = a[0]
+		var s: int = slot
+		b.pressed.connect(func() -> void: _start_capture(action, s, b))
+		grid.add_child(b)
+	var on_pad := _wrapped(GameSettings.pad_label(a[0]), 13, Styles.MUTED, 64.0)
+	on_pad.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	on_pad.size_flags_horizontal = Control.SIZE_FILL
+	grid.add_child(on_pad)
 
 
 # --- row builders ---------------------------------------------------------------------------
 
-func _section(text: String) -> void:
-	var l := Styles.caps(text, 15, Styles.AMBER.darkened(0.1))
-	if _content.get_child_count() > 0:
+## Starts a section; `column` puts it in the next column instead of under the last one.
+func _section(text: String, column := false) -> void:
+	if _sec == null or column:
+		var col := Styles.vbox(18)
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.size_flags_stretch_ratio = 1.0
+		_cols.add_child(col)
+		_sec = col
+	elif _sec.get_child_count() > 0:
 		var gap := Control.new()
-		gap.custom_minimum_size.y = 4
-		_content.add_child(gap)
-	_content.add_child(l)
+		gap.custom_minimum_size.y = 6
+		_sec.add_child(gap)
+	_sec.add_child(Styles.caps(text if text != "" else " ", 17, Styles.AMBER))
 
 
+func _wrapped(text: String, size: int, col: Color, min_w := 200.0) -> Label:
+	var l := Styles.label(text, size, col)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = min_w
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return l
+
+
+## A setting: its name with the hint under it on the left, the control on the right.
 func _row(label: String, control: Control, hint := "") -> void:
-	var row := Styles.hbox(12)
-	row.mouse_filter = Control.MOUSE_FILTER_PASS
-	var l := Styles.label(label, 15, Styles.TEXT)
-	l.custom_minimum_size.x = 220
-	row.add_child(l)
-	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(control)
-	_content.add_child(row)
+	var row := Styles.hbox(24)
+	var words := Styles.vbox(2)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	words.add_child(_wrapped(label, 17, Styles.TEXT))
 	if hint != "":
-		var h := Styles.label(hint, 13, Styles.MUTED)
-		h.autowrap_mode = TextServer.AUTOWRAP_WORD
-		h.custom_minimum_size.x = 700
-		_content.add_child(h)
+		words.add_child(_wrapped(hint, 14, Styles.DIM))
+	row.add_child(words)
+	control.custom_minimum_size.x = CONTROL_W
+	control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(control)
+	_sec.add_child(row)
 
 
 func _option(label: String, section: String, key: String, choices: Array, hint := "", rebuild := false) -> OptionButton:
@@ -300,7 +340,7 @@ func _option(label: String, section: String, key: String, choices: Array, hint :
 		ob.add_item(str(choices[i][1]), i)
 		if _same(choices[i][0], cur):
 			ob.select(i)
-	ob.custom_minimum_size = Vector2(0, 36)
+	ob.custom_minimum_size = Vector2(0, 40)
 	ob.item_selected.connect(func(i: int) -> void:
 		GameSettings.set_value(section, key, choices[i][0])
 		if rebuild:
@@ -311,7 +351,6 @@ func _option(label: String, section: String, key: String, choices: Array, hint :
 
 func _toggle(label: String, section: String, key: String, hint := "") -> CheckBox:
 	var cb := CheckBox.new()
-	cb.text = "On"
 	cb.button_pressed = bool(GameSettings.get_value(section, key))
 	cb.toggled.connect(func(on: bool) -> void:
 		GameSettings.set_value(section, key, on))
@@ -327,13 +366,12 @@ func _slider(label: String, section: String, key: String, lo: float, hi: float, 
 
 func _slider_row(label: String, lo: float, hi: float, step: float, value: float, fmt: String, mul: float, hint := "") -> HSlider:
 	var wrap := Styles.hbox(10)
-	wrap.mouse_filter = Control.MOUSE_FILTER_PASS
 	var s := HSlider.new()
 	s.min_value = lo
 	s.max_value = hi
 	s.step = step
 	s.value = value
-	s.custom_minimum_size = Vector2(260, 28)
+	s.custom_minimum_size = Vector2(120, 28)
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var pct := Styles.mono(fmt % roundi(value * mul), 14, Styles.DIM)

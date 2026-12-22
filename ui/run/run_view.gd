@@ -13,6 +13,8 @@ const Styles := preload("res://ui/styles.gd")
 const Palette := preload("res://view/palette.gd")
 const Tips := preload("res://ui/tips/tips.gd")
 const W := preload("res://ui/widgets.gd")
+const Backdrop := preload("res://ui/backdrop.gd")
+const SceneArt := preload("res://ui/scene_art.gd")
 const MapBoard := preload("res://ui/run/map_board.gd")
 const NodeInfo := preload("res://ui/run/node_info.gd")
 const Feel := preload("res://ui/ui_feel.gd")
@@ -36,6 +38,7 @@ var _outbreak_tier: Label
 var _outbreak_bar: OutbreakBar
 var _supplies: Label
 var _serum: Label
+var _serum_more: Array[Label] = []
 var _map: MapBoard
 ## Co-op pings and drawing on the route map.
 var marks: MarkLayer
@@ -77,17 +80,14 @@ class OutbreakBar extends Control:
 		for i in SEGS:
 			if BREAKS.has(i):
 				x += 6
-			draw_rect(Rect2(x, 0, 16, size.y), Styles.TEAL if i < value else Color("192436"))
+			W.Draw.capsule(self, Rect2(x, 1, 16, size.y - 2), Styles.TEAL if i < value else Color("22304a"))
 			x += 19
 
 
 func _init() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = Styles.make_theme()
-	var bg := ColorRect.new()
-	bg.color = Color("0a0f18")
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
+	add_child(Backdrop.make(Styles.TEAL, Vector2(0.0, 0.5), 0.28))
 	_build()
 
 
@@ -315,7 +315,7 @@ func refresh() -> void:
 	_outbreak_bar.queue_redraw()
 	Tips.term(_outbreak_bar.get_parent(), "outbreak", {"value": run.outbreak})
 	_supplies.text = str(run.supplies)
-	_serum.text = _serum_text()
+	_show_serum()
 	var on_map := run.phase == RunState.Phase.MAP
 	_loadout_btn.visible = on_map and RunHooks.has("GearRun", "loadout_screen")
 	if _loadout != null and not on_map:
@@ -329,13 +329,19 @@ func refresh() -> void:
 	_refresh_screen()
 
 
-func _serum_text() -> String:
-	if run.is_solo():
-		return "%.1f" % (run.serum.get(run.players[0], 0) / 2.0)
-	var parts := PackedStringArray()
-	for p in run.players:
-		parts.append("P%d %.1f" % [p + 1, run.serum.get(p, 0) / 2.0])
-	return "  ".join(parts)
+## Serum samples, the same count the depot and hospital show: one number per player, in their
+## colour in co-op.
+func _show_serum() -> void:
+	for l in _serum_more:
+		l.queue_free()
+	_serum_more.clear()
+	_serum.text = str(run.serum.get(run.players[0], 0))
+	_serum.add_theme_color_override("font_color", Styles.TEXT if run.is_solo() else Styles.player_color(run.players[0]))
+	for i in range(1, run.players.size()):
+		var l := Styles.mono(str(run.serum.get(run.players[i], 0)), 17, Styles.player_color(run.players[i]))
+		_serum.get_parent().add_child(l)
+		_serum.get_parent().move_child(l, _serum.get_index() + i)
+		_serum_more.append(l)
 
 
 # --- squad strip -----------------------------------------------------------------------
@@ -406,18 +412,18 @@ func _soldier_card(r: Dictionary) -> Control:
 func _reserve_card() -> Control:
 	var card := W.Frame.new(Vector4(16, 12, 16, 12))
 	card.set_look(Color(0.037, 0.055, 0.088, 0.86), Styles.BORDER_SOFT, Styles.AMBER, false)
-	card.custom_minimum_size.x = 230
+	card.radius = 22
 	var box := Styles.vbox(4)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	card.add_child(box)
-	var head := Styles.hbox(6)
-	head.add_child(Styles.caps("Revive", 13, Styles.DIM))
-	for i in maxi(run.revives, 0):
-		var pip := ColorRect.new()
-		pip.color = Styles.AMBER
-		pip.custom_minimum_size = Vector2(10, 10)
-		pip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		head.add_child(pip)
+	var head := Styles.hbox(8)
+	var left := maxi(run.revives, 0)
+	head.add_child(W.Icon.new("health", Styles.DIM if left > 0 else Styles.MUTED, 24, 1.8))
+	head.add_child(Styles.mono(str(left), 22, Styles.TEXT if left > 0 else Styles.MUTED))
+	var word := Styles.caps("Revive left" if left == 1 else "Revives left", 13, Styles.DIM)
+	word.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(word)
+	head.mouse_filter = Control.MOUSE_FILTER_PASS
 	box.add_child(head)
 	Tips.term(head, "revive")
 	var can_act: bool = run.phase == RunState.Phase.MAP and session != null and not session.local_players().is_empty()
@@ -722,10 +728,10 @@ func _summary() -> Control:
 	end_cards.clear()
 	var root := MarginContainer.new()
 	for side in ["left", "right"]:
-		root.add_theme_constant_override("margin_" + side, 120)
-	root.add_theme_constant_override("margin_top", 80)
-	root.add_theme_constant_override("margin_bottom", 70)
-	var v := Styles.vbox(30)
+		root.add_theme_constant_override("margin_" + side, 100)
+	root.add_theme_constant_override("margin_top", 48)
+	root.add_theme_constant_override("margin_bottom", 48)
+	var v := Styles.vbox(26)
 	root.add_child(v)
 	var head: Array = _summary_title()
 	var win := run.result == Types.Result.VICTORY
@@ -740,10 +746,13 @@ func _summary() -> Control:
 	Styles.fit_width(headline, get_viewport_rect().size.x - 240.0)
 	top.add_child(headline)
 	v.add_child(top)
+	# The scene takes the room between the headline and the numbers.
+	var scene_at := Control.new()
+	scene_at.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scene_at.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(scene_at)
 	v.add_child(_progress_track())
-	var tiles := HFlowContainer.new()
-	tiles.add_theme_constant_override("h_separation", 16)
-	tiles.add_theme_constant_override("v_separation", 16)
+	var tiles := Styles.hbox(16)
 	var lost := run.soldiers.filter(func(r: Dictionary) -> bool: return r.status in [RunSoldier.DEAD, RunSoldier.TURNED]).size()
 	var stage := RunRules.outbreak_stage(run.outbreak)
 	tiles.add_child(_stat_tile("skirmish", str(run.fights_won), "Fights won", Styles.AMBER))
@@ -769,27 +778,31 @@ func _summary() -> Control:
 		for id in lore:
 			chips.add_child(_story_chip("intel", StoryData.lore_entry(id).get("title", id)))
 		v.add_child(chips)
-	v.add_child(Styles.caps("Lantern Company", 15, Styles.DIM))
 	var fates := HFlowContainer.new()
+	fates.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fates.add_theme_constant_override("h_separation", 12)
 	fates.add_theme_constant_override("v_separation", 12)
 	for r in run.soldiers:
 		fates.add_child(_fate_card(r))
-	v.add_child(fates)
-	var grow := Control.new()
-	grow.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	grow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(grow)
-	var bar := Styles.hbox(12)
-	bar.add_child(Styles.spacer())
+	var bar := Styles.hbox(24)
+	bar.add_child(fates)
 	var b := Styles.icon_button("Main menu", "arrow_right", "primary", 20, 56)
-	b.custom_minimum_size.x = 300
+	b.custom_minimum_size.x = 260
+	b.size_flags_vertical = Control.SIZE_SHRINK_END
 	b.pressed.connect(func() -> void: leave_requested.emit())
 	bar.add_child(b)
 	v.add_child(bar)
 	var fit := W.FitBox.new()
+	fit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	fit.add_child(root)
-	return fit
+	var page := Control.new()
+	var tint := Styles.AMBER if win else Styles.DANGER
+	page.add_child(Backdrop.make(tint, Vector2(0.5, 0.35), 0.24))
+	var art := SceneArt.new("run_won" if win else "run_lost", Styles.AMBER)
+	art.window = scene_at
+	page.add_child(art)
+	page.add_child(fit)
+	return page
 
 
 ## A teal icon and line for story finds on the run board: Echoes laid to rest and intel
@@ -803,11 +816,11 @@ func _story_chip(icon: String, text: String) -> Control:
 
 ## Three acts as pips, one per row, lit up to where the run ended.
 func _progress_track() -> Control:
-	var row := Styles.hbox(18)
+	var row := Styles.hbox(28)
 	for a in 3:
 		var col := Styles.vbox(8)
-		col.add_child(Styles.caps("Act %s · %s" % [ROMAN[a], BIOME_NAMES[a]], 13, Styles.TEXT if a + 1 <= run.act else Styles.MUTED))
-		var pips := W.Pips.new(Vector2(44, 8))
+		col.add_child(Styles.caps("Act %s · %s" % [ROMAN[a], BIOME_NAMES[a]], 14, Styles.TEXT if a + 1 <= run.act else Styles.MUTED))
+		var pips := W.Pips.new(Vector2(50, 8))
 		var rows := RunState.rows_for(a + 1)
 		var reached := 0
 		if a + 1 < run.act:
@@ -824,7 +837,8 @@ func _stat_tile(icon: String, value: String, caption: String, col: Color, sub :=
 	var f := W.Frame.new(Vector4(20, 16, 20, 16))
 	end_cards.append(f)
 	f.set_look(Color(0.043, 0.065, 0.103, 0.92), Styles.BORDER, Styles.AMBER, false)
-	f.custom_minimum_size = Vector2(230, 0)
+	f.custom_minimum_size = Vector2(200, 0)
+	f.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var h := Styles.hbox(14)
 	f.add_child(h)
 	var ic := W.Icon.new(icon, col, 36, 2.0)

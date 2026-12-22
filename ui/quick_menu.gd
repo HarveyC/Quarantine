@@ -5,6 +5,7 @@ extends Control
 signal picked(key: String)
 
 const Styles := preload("res://ui/styles.gd")
+const W := preload("res://ui/widgets.gd")
 const SettingsMenu := preload("res://ui/settings_menu.gd")
 
 var _title := ""
@@ -33,19 +34,18 @@ func _ready() -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(340, 0)
-	panel.add_theme_stylebox_override("panel", Styles.panel_box(Styles.BG_RAISED, Styles.AMBER.darkened(0.45)))
+	panel.custom_minimum_size = Vector2(380, 0)
+	panel.add_theme_stylebox_override("panel", _box())
 	center.add_child(panel)
-	var box := Styles.vbox(6)
+	var box := Styles.vbox(8)
 	panel.add_child(box)
 	box.add_child(Styles.caps(_title if _title != "" else "Actions", 20, Styles.AMBER))
 	for a in _actions:
 		var b := Button.new()
-		var hot := " [%s]" % a.hotkey if str(a.get("hotkey", "")) != "" else ""
-		b.text = str(a.label) + hot
+		b.text = str(a.label)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.disabled = not a.enabled
-		b.custom_minimum_size = Vector2(0, 38)
+		b.custom_minimum_size = Vector2(0, 42)
 		if a.has("desc"):
 			b.tooltip_text = str(a.desc)
 		var key: String = a.key
@@ -53,11 +53,27 @@ func _ready() -> void:
 			close()
 			picked.emit(key))
 		box.add_child(b)
+		if str(a.get("hotkey", "")) != "":
+			var cap := W.keycap(str(a.hotkey), 12, Styles.TEXT if a.enabled else Styles.MUTED)
+			b.add_child(cap)
+			cap.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT, Control.PRESET_MODE_MINSIZE, 14)
+			cap.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+			cap.grow_vertical = Control.GROW_DIRECTION_BOTH
 		if _first == null and not b.disabled:
 			_first = b
-	box.add_child(Styles.label("A use · B close", 13, Styles.MUTED))
+	var foot := Styles.hbox(8)
+	for k in [["A", "Use"], ["B", "Close"]]:
+		foot.add_child(W.keycap(k[0]))
+		foot.add_child(Styles.label(k[1], 13, Styles.DIM))
+	box.add_child(foot)
 	if _first != null and is_inside_tree():
 		_first.grab_focus.call_deferred()
+
+
+static func _box() -> StyleBoxFlat:
+	var sb := Styles.panel_box(Styles.BG_RAISED, Styles.BORDER_STRONG)
+	sb.set_content_margin_all(20)
+	return sb
 
 
 func close() -> void:
