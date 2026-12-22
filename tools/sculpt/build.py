@@ -439,6 +439,9 @@ def build(name, parts, skel, out_glb, out_tex, size=2048, clips=(), empties=(), 
     meshes = [None] * len(parts)
     for i, r in zip(order, res):
         meshes[i] = r
+    seen = [i for i, m in enumerate(meshes) if len(m[1])]       # a part wholly buried in others is left out
+    parts, meshes = [parts[i] for i in seen], [meshes[i] for i in seen]
+    _PARTS = parts
     un = unwrap(meshes, parts, size)
     tid = np.full((size, size), -1, np.int32)
     bary = np.zeros((size, size, 3), F)

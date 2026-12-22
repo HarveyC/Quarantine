@@ -29,12 +29,12 @@ const MODELS := {
 const CHARACTERS := {
 	"trooper": preload("res://assets/characters/sculpt/trooper.glb"),
 	"grunt": preload("res://assets/characters/trooper.glb"),   # the old Trooper body, for kinds that borrow it
-	"marksman": preload("res://assets/characters/marksman.glb"),
-	"medic": preload("res://assets/characters/medic.glb"),
-	"breacher": preload("res://assets/characters/breacher.glb"),
-	"hazmat": preload("res://assets/characters/hazmat.glb"),
-	"vector": preload("res://assets/characters/vector.glb"),
-	"civilian": preload("res://assets/characters/civilian.glb"),
+	"medic": preload("res://assets/characters/sculpt/medic.glb"),
+	"breacher": preload("res://assets/characters/sculpt/breacher.glb"),
+	"hazmat": preload("res://assets/characters/sculpt/hazmat.glb"),
+	"vector": preload("res://assets/characters/sculpt/vector.glb"),
+	"reaper": preload("res://assets/characters/sculpt/reaper.glb"),
+	"civilian": preload("res://assets/characters/sculpt/civilian.glb"),
 	"runner": preload("res://assets/characters/sculpt/runner.glb"),
 	"breaker": preload("res://assets/characters/sculpt/breaker.glb"),
 	"husk": preload("res://assets/characters/runner.glb"),   # the old Runner body, for variants dressed over it
