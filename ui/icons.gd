@@ -48,12 +48,7 @@ const ART_SCALE := 1.25
 
 static func draw(ci: CanvasItem, id: String, rect: Rect2, color: Color, width := 2.0) -> void:
 	if minf(rect.size.x, rect.size.y) >= ART_MIN:
-		var art := IconArt.vocab(id)
-		if art != null:
-			var box := rect.size * ART_SCALE
-			var k := minf(box.x / art.get_width(), box.y / art.get_height())
-			var sz := Vector2(art.get_size()) * k
-			ci.draw_texture_rect(art, Rect2(rect.get_center() - sz * 0.5, sz), false, color)
+		if IconArt.draw(ci, id, Rect2(rect.get_center() - rect.size * ART_SCALE * 0.5, rect.size * ART_SCALE), color):
 			return
 	var s := minf(rect.size.x, rect.size.y) / 24.0
 	var o := rect.position + (rect.size - Vector2(24, 24) * s) * 0.5
@@ -68,7 +63,7 @@ static func draw(ci: CanvasItem, id: String, rect: Rect2, color: Color, width :=
 	var circle := func(cx: float, cy: float, r: float) -> void:
 		ci.draw_arc(o + Vector2(cx, cy) * s, r * s, 0, TAU, 32, color, w, true)
 	var dot := func(cx: float, cy: float, r: float) -> void:
-		ci.draw_circle(o + Vector2(cx, cy) * s, r * s, color)
+		ci.draw_circle(o + Vector2(cx, cy) * s, r * s, color, true, -1.0, true)
 	var arc := func(cx: float, cy: float, r: float, a0: float, a1: float) -> void:
 		ci.draw_arc(o + Vector2(cx, cy) * s, r * s, a0, a1, 24, color, w, true)
 	match id:

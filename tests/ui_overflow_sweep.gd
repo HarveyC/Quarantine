@@ -6,7 +6,13 @@ extends SceneTree
 
 const UiScreens := preload("res://tools/ui_screens.gd")
 const UiOverflow := preload("res://tools/ui_overflow.gd")
+const W := preload("res://ui/widgets.gd")
 const Tips := preload("res://ui/tips/tips.gd")
+
+## Menus never scroll, so a crowded one zooms out (W.FitBox). At the normal text size it must not
+## zoom out past this, or it is too small to read: lay it out again instead.
+const MIN_ZOOM := 0.75
+const ZOOM_CONFIGS := ["720p"]
 
 ## name -> [window size, Interface scale, Text size]. 1920x1080 lays out the same as 1280x720
 ## (the UI stretches with the window), so 16:9 and the Steam Deck's 16:10 cover the shapes.
@@ -43,6 +49,9 @@ func _init() -> void:
 			for i in 12:
 				await process_frame
 			var found := UiOverflow.scan(root)
+			found.append_array(_scrolls(root))
+			if cfg in ZOOM_CONFIGS:
+				found.append_array(_zoomed_out(root))
 			checked += 1
 			if not found.is_empty():
 				failed += 1
@@ -88,4 +97,22 @@ func _sweep_cards() -> PackedStringArray:
 	tips.set_expanded(false)
 	tips.close_all()
 	host.queue_free()
+	return out
+
+
+## Every scroll box on screen: menus never scroll.
+func _scrolls(from: Node) -> PackedStringArray:
+	var out := PackedStringArray()
+	for n in from.find_children("*", "ScrollContainer", true, false):
+		if (n as Control).is_visible_in_tree():
+			out.append("%s: a scroll box on a menu" % n.get_path())
+	return out
+
+
+## Every FitBox on screen that has zoomed its content out below MIN_ZOOM.
+func _zoomed_out(from: Node) -> PackedStringArray:
+	var out := PackedStringArray()
+	for n in from.find_children("*", "Container", true, false):
+		if n is W.FitBox and (n as Control).is_visible_in_tree() and (n as W.FitBox).zoom() < MIN_ZOOM:
+			out.append("%s: zoomed out to %d%%" % [n.get_path(), roundi((n as W.FitBox).zoom() * 100.0)])
 	return out

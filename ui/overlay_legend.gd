@@ -22,17 +22,19 @@ func _init() -> void:
 func build(v: Node) -> void:
 	view = v
 	name = "OverlayLegend"
-	custom_minimum_size = Vector2(300, 0)
 	size_flags_horizontal = Control.SIZE_SHRINK_END
 	set_haze(0.45)
-	var box := Styles.vbox(6)
+	var box := Styles.vbox(5)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(box)
 	var head := Styles.hbox(6)
 	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	head.add_child(Styles.caps("Map key", 11, Styles.MUTED))
+	head.alignment = BoxContainer.ALIGNMENT_END
+	head.add_child(Styles.caps("Map key", 11, Styles.DIM))
 	box.add_child(head)
 	_flow = HFlowContainer.new()
+	_flow.custom_minimum_size.x = 330
+	_flow.alignment = FlowContainer.ALIGNMENT_END
 	_flow.add_theme_constant_override("h_separation", 12)
 	_flow.add_theme_constant_override("v_separation", 6)
 	_flow.mouse_filter = Control.MOUSE_FILTER_IGNORE

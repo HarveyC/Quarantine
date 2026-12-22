@@ -4,6 +4,7 @@ extends PanelContainer
 ## optional owner `stripe` is a short pill on the left edge. Children get `pad` of margin.
 
 const Styles := preload("res://ui/styles.gd")
+const Draw := preload("res://ui/bloom_draw.gd")
 
 var fill := Styles.BG
 var line := Styles.BORDER
@@ -77,7 +78,4 @@ func _draw() -> void:
 func _draw_stripe() -> void:
 	if stripe.a > 0.0:
 		var h := minf(size.y - radius, 34.0)
-		var r := Rect2(-1, (size.y - h) * 0.5, 4, h)
-		draw_rect(Rect2(r.position.x, r.position.y + 2, 4, r.size.y - 4), stripe)
-		draw_circle(Vector2(1, r.position.y + 2), 2, stripe)
-		draw_circle(Vector2(1, r.end.y - 2), 2, stripe)
+		Draw.capsule(self, Rect2(-1.5, (size.y - h) * 0.5, 4, h), stripe)

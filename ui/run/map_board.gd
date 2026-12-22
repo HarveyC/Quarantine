@@ -22,7 +22,7 @@ static func row_hint(act: int, row: int) -> String:
 		return "Skirmish"
 	if row == rows:
 		return "Boss"
-	return "Field hospital" if row == rows - 1 else "Rolled"
+	return "Field hospital" if row == rows - 1 else ""
 const LINE := Color(0.66, 0.78, 0.8, 0.32)
 const TRAVELLED := Color("c98a3a")
 const NIGHT := Color("111a28")
@@ -120,7 +120,7 @@ class NodeDot extends Control:
 			_blob(c, r, fill, 1 + id % 5)
 			_blob_line(c, r, border, width, 1 + id % 5)
 		else:
-			draw_circle(c, r, fill)
+			draw_circle(c, r, fill, true, -1.0, true)
 			if type == RunMap.UNKNOWN:
 				for k in 16:
 					var a0 := k * TAU / 16.0
@@ -368,16 +368,7 @@ func _draw() -> void:
 	var font: Font = Styles.FONT_COND_BOLD
 	var body: Font = Styles.FONT_BODY
 	var a := _area()
-	# Faint survey grid over the whole screen, and the Infection creeping in behind the squad.
 	var full := Rect2(-position, (get_parent() as Control).size if get_parent() is Control else size)
-	# Soft survey contours.
-	for i in 7:
-		var pts := PackedVector2Array()
-		var y0 := full.position.y + full.size.y * (0.1 + i * 0.13)
-		for xi in 41:
-			var x := full.position.x + full.size.x * xi / 40.0
-			pts.append(Vector2(x, y0 + sin(xi * 0.38 + i * 1.3) * 12.0))
-		draw_polyline(pts, Color(Styles.DIM, 0.045), 1.0, true)
 	# The Bloom creeping in from the left behind the squad: a teal haze that reaches past the
 	# rows already left behind, deeper as the Outbreak grows. Tendrils (bloom_veins) grow with it.
 	var haze_r := bloom_edge()
@@ -430,7 +421,7 @@ func _draw() -> void:
 	var dcol := Styles.AMBER if run.node < 0 else TRAVELLED
 	if run.node < 0:
 		W.Draw.glow(self, dp, 40, Styles.AMBER, 0.8)
-	draw_circle(dp, 15, NIGHT)
+	draw_circle(dp, 15, NIGHT, true, -1.0, true)
 	draw_arc(dp, 15, 0, TAU, 40, dcol, 2.0, true)
 	Icons.draw(self, "arrow_right", Rect2(dp - Vector2(9, 9), Vector2(18, 18)), dcol, 2.0)
 	if run.node < 0:
@@ -456,7 +447,7 @@ func _draw() -> void:
 	for i in mini(reach.size(), 4):
 		var n := run.get_node(reach[i])
 		var kp := node_pos(n) + Vector2(-_r(n.id) - 8, -_r(n.id) + 2)
-		draw_circle(kp, 12, Color("141c2a"))
+		draw_circle(kp, 12, Color("141c2a"), true, -1.0, true)
 		draw_arc(kp, 12, 0, TAU, 32, Color(Styles.AMBER, 0.7), 1.5, true)
 		_text_c(Styles.FONT_MONO, str(i + 1), kp + Vector2(0, 5), 12, Styles.AMBER_LIGHT)
 
@@ -476,8 +467,8 @@ func _draw() -> void:
 		for i in voters.size():
 			var ang := -PI * 0.25 + i * 0.3
 			var at := node_pos(n) + Vector2(cos(ang), sin(ang)) * r
-			draw_circle(at, 9.0, Color(Styles.GROUND, 0.9))
-			draw_circle(at, 7.0, Styles.player_color(voters[i]))
+			draw_circle(at, 9.0, Color(Styles.GROUND, 0.9), true, -1.0, true)
+			draw_circle(at, 7.0, Styles.player_color(voters[i]), true, -1.0, true)
 
 	# Legend.
 	var lx := 0.0
@@ -532,7 +523,7 @@ func _link(a: Vector2, b: Vector2, ra: float, rb: float, col: Color, width: floa
 		var dist := from.distance_to(to)
 		var t := 0.0
 		while t < dist:
-			draw_circle(from + dir * t, width * 0.6, col)
+			draw_circle(from + dir * t, width * 0.5, col, true, -1.0, true)
 			t += step
 	else:
 		draw_line(from, to, col, width, true)
@@ -544,6 +535,11 @@ func _text_c(font: Font, text: String, at: Vector2, size_px: int, col: Color, sp
 	if spacing <= 0.0:
 		draw_string(font, Vector2(x, at.y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, col)
 		return
+	# A dark rim, so a route's dots never run through the letters.
+	var x0 := x
+	for ch in text:
+		draw_string_outline(font, Vector2(x0, at.y), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, 8, Color(Styles.GROUND, 0.8))
+		x0 += font.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x + spacing
 	for ch in text:
 		draw_string(font, Vector2(x, at.y), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, col)
 		x += font.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x + spacing

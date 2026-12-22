@@ -155,10 +155,9 @@ func test_settings_screen_builds_every_tab() -> void:
 	menu._build()
 	for t in SettingsMenu.TABS:
 		menu.show_tab(t[0])
-		assert_true(menu._content.get_child_count() > 1, "tab %s has rows" % t[0])
+		assert_true(menu._sec.get_child_count() > 1, "tab %s has rows" % t[0])
 	menu.show_tab("controls")
-	var grid: GridContainer = menu._content.get_child(1)
-	assert_eq(grid.get_child_count(), (GameSettings.ACTIONS.size() + 1) * 4, "a row per rebindable action")
+	assert_eq(menu.key_rows, GameSettings.ACTIONS.size(), "a row per rebindable action")
 	menu.free()
 	_restore()
 

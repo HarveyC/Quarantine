@@ -55,7 +55,7 @@ func setup(c: Dictionary, rec: Dictionary, index: int) -> void:
 	else:
 		art = Art.new()
 		art.kind = _art_kind()
-		art.texture = IconArt.item(str(c.get("id", "")))
+		art.art_id = str(c.get("id", ""))
 		art.color = _art_color()
 	art.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	art.custom_minimum_size = Vector2(0, 70)
@@ -378,7 +378,7 @@ class Art:
 
 	var kind := "weapon"
 	var color := Color.WHITE
-	var texture: Texture2D  # generated art for this item; null keeps the line glyph
+	var art_id := ""   # the item's generated art; without any, the line glyph is drawn
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -388,11 +388,9 @@ class Art:
 		var c := size / 2
 		var s := minf(size.y * 0.36, 60.0)
 		var w := 2.0
-		if texture != null:
+		if IconArt.item(art_id) != null:
 			var box := Vector2(minf(size.x - 24.0, 280.0), minf(size.y, 150.0))
-			var k := minf(box.x / texture.get_width(), box.y / texture.get_height())
-			var sz := Vector2(texture.get_size()) * k
-			draw_texture_rect(texture, Rect2(c - sz * 0.5, sz), false, color)
+			IconArt.draw(self, "items/" + art_id, Rect2(c - box * 0.5, box), color)
 			return
 		match kind:
 			"weapon":

@@ -5,6 +5,7 @@ extends Control
 
 const Styles := preload("res://ui/styles.gd")
 const W := preload("res://ui/widgets.gd")
+const Backdrop := preload("res://ui/backdrop.gd")
 
 var run: RunState
 var session: Node
@@ -19,6 +20,10 @@ func _init() -> void:
 func setup(r: RunState, s: Node) -> void:
 	run = r
 	session = s
+	# The Source itself, broken open behind the choice.
+	var back := Backdrop.heart()
+	back.light = Vector2(0.5, 0.24)
+	add_child(back)
 	var fit := W.FitBox.new()
 	fit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(fit)
@@ -26,23 +31,22 @@ func setup(r: RunState, s: Node) -> void:
 	for side in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + side, 40)
 	fit.add_child(margin)
-	var center := CenterContainer.new()
-	margin.add_child(center)
-	var box := Styles.vbox(18)
-	center.add_child(box)
+	var box := Styles.vbox(16)
+	box.alignment = BoxContainer.ALIGNMENT_END
+	margin.add_child(box)
 	var head := Styles.caps("The bottom of the Bore", 16, Styles.DIM)
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(head)
-	var title := Styles.caps("The Source is broken open", 46)
+	var title := Styles.caps("The Source is broken open", 58)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
-	var sub := Styles.label("It is still alive. Decide what Lantern Company does with it.", 18, Styles.DIM)
+	var sub := Styles.label("It is still alive. Decide what Lantern Company does with it.", 20, Styles.TEXT)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(sub)
-	_cards = Styles.hbox(18)
+	_cards = Styles.hbox(24)
 	_cards.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_child(_cards)
-	_note = Styles.label("", 14, Styles.MUTED)
+	_note = Styles.label("", 16, Styles.DIM)
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_note)
 	run.event.connect(_on_event)
@@ -79,32 +83,32 @@ func _card(o: Dictionary, i: int) -> Control:
 	for p in session.local_players():
 		if run.story.votes.get(p, "") == o.id:
 			mine = true
-	var f := W.Frame.new(Vector4(22, 18, 22, 18))
+	var f := W.Frame.new(Vector4(28, 24, 28, 24))
 	var teal: bool = o.id == "carry"
 	var line := Styles.AMBER if mine else (Styles.BORDER_STRONG if o.ok else Styles.BORDER_SOFT)
 	f.set_look(Color(0.12, 0.11, 0.07, 0.94) if mine else Color(0.043, 0.065, 0.103, 0.94), line, Styles.AMBER, o.ok)
-	f.custom_minimum_size = Vector2(330, 300)
+	f.custom_minimum_size = Vector2(430, 270)
 	var box := Styles.vbox(10)
 	f.add_child(box)
 	var top := Styles.hbox(10)
 	if o.ok:
 		top.add_child(W.keycap(str(i + 1)))
-	top.add_child(Styles.caps(e.sub, 13, Styles.TEAL_DIM if teal else Styles.DIM))
+	top.add_child(Styles.caps(e.sub, 14, Styles.TEAL_DIM if teal else Styles.DIM))
 	box.add_child(top)
-	box.add_child(Styles.caps(e.title, 32, (Styles.TEAL if teal else Styles.TEXT) if o.ok else Styles.MUTED))
+	box.add_child(Styles.caps(e.title, 36, (Styles.TEAL if teal else Styles.TEXT) if o.ok else Styles.MUTED))
 	var carrier := Story.carrier(run)
 	var who := "%s %s" % [UnitData.SOLDIERS[carrier.kind].name, carrier.name] if not carrier.is_empty() else "A Critical soldier"
-	var desc := Styles.label(StoryData.fill(e.desc, {"name": who}), 16, Styles.TEXT if o.ok else Styles.MUTED)
+	var desc := Styles.label(StoryData.fill(e.desc, {"name": who}), 19, Styles.TEXT if o.ok else Styles.MUTED)
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc.custom_minimum_size.x = 286
+	desc.custom_minimum_size.x = 370
 	box.add_child(desc)
 	var grow := Control.new()
 	grow.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(grow)
 	if not o.ok:
-		var why := Styles.label("Locked. " + o.reason, 14, Styles.DANGER_TEXT)
+		var why := Styles.label("Locked. " + o.reason, 16, Styles.DANGER_TEXT)
 		why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		why.custom_minimum_size.x = 286
+		why.custom_minimum_size.x = 370
 		box.add_child(why)
 	elif not run.is_solo():
 		var chips := Styles.hbox(6)
