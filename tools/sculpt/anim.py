@@ -102,10 +102,14 @@ class Pose:
     def i(self, b):
         return self.sk.names.index(b)
 
-    def turn(self, bone, x=0.0, y=0.0, z=0.0):
-        """Adds a turn in degrees to a joint."""
+    def turn(self, bone, x=0.0, y=0.0, z=0.0, own=False):
+        """Adds a turn in degrees to a joint: about the body's axes, or with `own` the bone's own at rest."""
         i = self.i(bone)
-        self.D[i] = self.D[i] @ euler(x, y, z)
+        R = euler(x, y, z)
+        if own:
+            A = self.sk.rest[i][:3, :3]
+            R = A @ R @ A.T
+        self.D[i] = self.D[i] @ R
         self.fk()
 
     def spread(self, bones, x=0.0, y=0.0, z=0.0):

@@ -15,6 +15,11 @@ const GROUND := Color("171f30")
 const TEAL := Color("3fe0c5")
 const SODIUM := Color("ffc27a")
 const FIRE := Color("ff7a2e")
+## The light on an Infected boss's face: teal all round it, but its own colours show.
+const PALE := Color("c9e6dc")
+const GROWTHS: Array[String] = ["spore_nest", "egg_sac", "hive_node"]
+## How a boss much bigger than a soldier is framed: [height, height of what it is looked in the eye by].
+const FRAME := {"the_source": [6.4, 3.75], "bore_engine": [4.4, 2.6], "brood_mother": [3.0, 2.35], "choir_prophet": [3.0, 2.35], "breaker": [3.2, 2.5]}
 
 var set_kind := "wall"
 var cast: Array = []
@@ -142,19 +147,17 @@ func _ground(col := GROUND, size := 120.0) -> void:
 
 
 ## A cluster of glowing Bloom growths around `at`.
+## A patch of Bloom: nests and sacs from the game, `n` its thickness.
 func _growth(at: Vector3, n := 5, scale := 1.0, col := TEAL) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(at)
-	for i in n * 2:
-		var mesh := SphereMesh.new()
-		var r := rng.randf_range(0.1, 0.32) * scale
-		mesh.radius = r
-		mesh.height = r * rng.randf_range(1.2, 2.2)
-		var mi := MeshInstance3D.new()
-		mi.mesh = mesh
-		mi.material_override = _mat(col.darkened(rng.randf_range(0.2, 0.6)), rng.randf_range(0.6, 2.0), 0.5)
-		mi.position = at + Vector3(rng.randf_range(-0.9, 0.9), r * 0.5, rng.randf_range(-0.6, 0.6)) * scale
-		add_child(mi)
+	for i in maxi(1, n / 3):
+		var off := Vector3(rng.randf_range(-0.9, 0.9), 0, rng.randf_range(-0.6, 0.6)) * scale * (0.0 if i == 0 else 1.4)
+		var uv := _unit(GROWTHS[(i + n) % GROWTHS.size()], -1, 0, at + off, Vector3(0, 0, 10))
+		uv.scale = Vector3.ONE * scale * rng.randf_range(0.8, 1.1)
+		uv.set_yaw(rng.randf_range(0.0, TAU))
+	if col != TEAL:
+		_omni(at + Vector3(0, 0.8 * scale, 0), col, 2.5, 3.0 * scale, true)
 
 
 func _omni(pos: Vector3, col: Color, energy: float, rng_m: float, pulse := false) -> OmniLight3D:
@@ -500,10 +503,10 @@ func _set_boss() -> void:
 			# The circle: the Choir kneels in a ring round the dais, the ring itself burning teal on the floor.
 			for i in 8:
 				var a := TAU * i / 8.0 + 0.2
-				_unit("shrieker", -1, 0, Vector3(cos(a) * 4.2, 0, sin(a) * 3.0 - 1.0), Vector3(-cos(a), 0, -sin(a)))
+				_unit("acolyte", -1, 0, Vector3(cos(a) * 4.2, 0, sin(a) * 3.0 - 1.0), Vector3(-cos(a), 0, -sin(a)))
 			_omni(Vector3(0, 0.3, -1.0), TEAL, 6.0, 7.0, true)
 			_spores(Vector3(0, 2, -1), Vector3(5, 3, 4), TEAL, 90)
-			_spot(Vector3(0, 9, 4), Vector3(0, 0, 0), TEAL, 6.0, 16.0, 22.0)
+			_spot(Vector3(0, 9, 4), Vector3(0, 0, 0), PALE, 6.0, 16.0, 22.0)
 		"director":   # three posts on the roofs behind her, red laser lines laid across the shot
 			col = Color("e8f0ff")
 			for x in [-6.5, 6.5]:
@@ -518,7 +521,7 @@ func _set_boss() -> void:
 		"bore_engine":
 			col = Color("ffc470")
 			for i in 3:
-				var a := TAU * i / 3.0 + 1.5708
+				var a := TAU * i / 3.0 - 1.5708
 				_unit("coolant_valve", -1, 0, Vector3(cos(a) * 4.5, 0, sin(a) * 4.5 - 1.0), Vector3(0, 0, -1))
 			_omni(Vector3(0, 3, 0), Color("ff7a33"), 7.0, 16.0, true)
 			_spot(Vector3(0, 9, 4), Vector3(0, 0, 0), col, 6.0, 16.0, 22.0)
@@ -534,9 +537,10 @@ func _set_boss() -> void:
 			_omni(Vector3(4, 1.2, -3), Color("ff9a3d"), 2.5, 8.0, true)
 		"the_source":
 			for i in 6:
-				var a := TAU * i / 6.0
-				_unit("source_root", -1, 0, Vector3(cos(a) * 4.5, 0, sin(a) * 4.5 - 1.0), Vector3(0, 0, -1))
-			_omni(Vector3(0, 3, 0), TEAL, 9.0, 18.0, true)
+				var a := PI + PI * i / 5.0
+				_unit("source_root", -1, 0, Vector3(cos(a) * 7.0, 0, sin(a) * 5.0 + 1.0), Vector3(0, 0, -1))
+			_omni(Vector3(0, 3, -4.5), TEAL, 6.0, 14.0, true)
+			_spot(Vector3(3, 9, 9), Vector3(0, 3, 0), PALE, 7.0, 22.0, 30.0)
 			_spores(Vector3(0, 3, 0), Vector3(8, 4, 8), TEAL, 140)
 		_:
 			for i in 4:
@@ -545,9 +549,13 @@ func _set_boss() -> void:
 			_growth(Vector3(-3, 0, -3), 7, 1.6)
 			_growth(Vector3(3.5, 0, -2.5), 6, 1.4)
 			_spores(Vector3(0, 2, -1), Vector3(6, 3, 5))
+			_spot(Vector3(0, 9, 4), Vector3(0, 0, 0), PALE, 6.0, 16.0, 26.0)
 	_unit(kind, -1, 100 if echoed else 0, Vector3.ZERO, Vector3(0, 0, 10), echoed)
-	_omni(Vector3(0, 0.4, 2.5), col, 3.0, 8.0, true)
+	_omni(Vector3(0, 0.4, 2.5), PALE if col == TEAL else col, 2.0 if col == TEAL else 3.0, 8.0, true)
 	_omni(Vector3(0, 4.0, -4.0), col, 4.0, 12.0)
-	var h := 1.7 * size
-	_from = _look(Vector3(1.4, h * 0.45, 3.0 + size * 2.6), Vector3(0, h * 0.6, 0))
-	_to = _look(Vector3(0.3, h * 0.4, 1.4 + size * 1.6), Vector3(0, h * 0.7, 0))
+	# all of it, from low down; then in on its face
+	var frame: Array = FRAME.get(kind, [1.95 * size, 1.6 * size])
+	var h: float = frame[0]
+	var eyes: float = frame[1]
+	_from = _look(Vector3(1.4, h * 0.30, 1.4 + h * 1.75), Vector3(0, h * 0.52, 0))
+	_to = _look(Vector3(0.3, eyes * 0.86, 0.9 + h * 0.95), Vector3(0, eyes * 0.97, 0))

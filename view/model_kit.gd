@@ -1,8 +1,8 @@
 extends RefCounted
 ## Loads unit models and swaps their role materials for the character shader, tinted
-## per player: skinned characters (assets/characters, tools/build_characters.py) and the
-## static props (assets/models, tools/gen_models.py). See those scripts' docstrings for
-## the naming contract (material roles, "grow<N>_*" infection growths, "sac", "muzzle").
+## per player. Every kind is a skinned model sculpted by tools/sculpt (see its README); worn
+## gear and growths are still props built from code. See tools/build_characters.py for the
+## props' naming contract (material roles, "grow<N>_*" infection growths, "sac", "muzzle").
 
 const Palette := preload("res://view/palette.gd")
 const SHADER := preload("res://view/character.gdshader")
@@ -12,18 +12,7 @@ const SCULPT_DIR := "res://assets/characters/sculpt/"
 const GunModels := preload("res://view/gun_models.gd")
 const MeleeKit := preload("res://view/melee_kit.gd")
 
-const MODELS := {
-	"hive_node": preload("res://assets/models/hive_node.glb"),
-	"egg_sac": preload("res://assets/models/egg_sac.glb"),
-	"spore_nest": preload("res://assets/models/spore_nest.glb"),
-	"source_root": preload("res://assets/models/source_root.glb"),
-	"the_source": preload("res://assets/models/the_source.glb"),
-	"bore_engine": preload("res://assets/models/bore_engine.glb"),
-	"coolant_valve": preload("res://assets/models/coolant_valve.glb"),
-}
-## Skinned characters (assets/characters, built by tools/build_characters.py from CC0
-## Quaternius bodies and animations, see view/skinned_body.gd). Kinds listed here use
-## them; the rest still use the jointed models above.
+## Every kind's model (view/skinned_body.gd plays its clips).
 const CHARACTERS := {
 	"trooper": preload("res://assets/characters/sculpt/trooper.glb"),
 	"medic": preload("res://assets/characters/sculpt/medic.glb"),
@@ -81,6 +70,13 @@ const CHARACTERS := {
 	"acolyte": preload("res://assets/characters/sculpt/acolyte.glb"),
 	"cantor": preload("res://assets/characters/sculpt/cantor.glb"),
 	"lantern_echoes": preload("res://assets/characters/sculpt/lantern_echoes.glb"),
+	"bore_engine": preload("res://assets/characters/sculpt/bore_engine.glb"),
+	"the_source": preload("res://assets/characters/sculpt/the_source.glb"),
+	"hive_node": preload("res://assets/characters/sculpt/hive_node.glb"),
+	"egg_sac": preload("res://assets/characters/sculpt/egg_sac.glb"),
+	"spore_nest": preload("res://assets/characters/sculpt/spore_nest.glb"),
+	"source_root": preload("res://assets/characters/sculpt/source_root.glb"),
+	"coolant_valve": preload("res://assets/characters/sculpt/coolant_valve.glb"),
 }
 ## Body size per kind (the characters share one skeleton; bosses and brutes read bigger).
 const SIZE := {
@@ -104,8 +100,6 @@ const VEINABLE := ["body", "chitin", "cloth_team", "armor_team", "cloak_team", "
 
 ## Model for `kind`; kinds without one borrow the Trooper's body (squad) or the Runner's.
 static func instantiate(kind: String, is_soldier: bool) -> Node3D:
-	if MODELS.has(kind):
-		return MODELS[kind].instantiate()
 	if MeleeKit.is_melee(kind):   # borrowed body, melee props and a sidearm
 		var b: Node3D = CHARACTERS[MeleeKit.body_of(kind)].instantiate()
 		MeleeKit.dress(b, kind)
@@ -248,28 +242,6 @@ static func _skinned(m: ShaderMaterial, role: String, mesh_name: String, is_sold
 static func _emit(m: ShaderMaterial, color: Color, energy: float) -> void:
 	m.set_shader_parameter("emission_color", color)
 	m.set_shader_parameter("emission_energy", energy)
-
-
-## Bounds of the visible meshes under `root`, in `space`'s coordinates (an ancestor of
-## `root`, or `root` itself). Works out of the tree. Skinned meshes report their bind
-## pose, so use bones for those.
-static func bounds(root: Node3D, space: Node3D) -> AABB:
-	var out := AABB()
-	var first := true
-	var stack: Array[Node] = [root]
-	while not stack.is_empty():
-		var n: Node = stack.pop_back()
-		stack.append_array(n.get_children())
-		if n is MeshInstance3D and (n as MeshInstance3D).visible and (n as MeshInstance3D).mesh != null:
-			var t := Transform3D.IDENTITY
-			var at: Node = n
-			while at != null and at != space:
-				t = (at as Node3D).transform * t
-				at = at.get_parent()
-			var b: AABB = t * (n as MeshInstance3D).get_aabb()
-			out = b if first else out.merge(b)
-			first = false
-	return out
 
 
 static func find(root: Node, joint: String) -> Node3D:

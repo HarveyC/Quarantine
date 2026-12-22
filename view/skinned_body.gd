@@ -58,11 +58,11 @@ static var TURN := _hand_turns()
 ## Clips in which a hand leaves the gun.
 const HAND_OFF := {"Soldier_Throw": "r", "Soldier_Call": "l", "Soldier_Reload": "l"}
 ## When the blow of a melee clip lands, seconds in (the caller plays it so that meets the hit).
-const STRIKE_AT := {"Soldier_Butt": 0.35, "Runner_Attack": 0.36, "Leaper_Attack": 0.36, "Brute_Attack": 0.42, "Bloater_Attack": 0.32, "Lurker_Attack": 0.36, "Burrower_Attack": 0.42, "Broodling_Attack": 0.26, "BroodMother_Attack": 0.48, "Broker_Attack": 0.44, "ColonelHale_Attack": 0.46, "Hooker_Attack": 0.38, "Stalker_Attack": 0.35, "Sapper_Attack": 0.34,
+const STRIKE_AT := {"Soldier_Butt": 0.35, "Runner_Attack": 0.36, "TheSource_Attack": 0.46, "BoreEngine_Attack": 0.42, "SourceRoot_Attack": 0.42, "Leaper_Attack": 0.36, "Brute_Attack": 0.42, "Bloater_Attack": 0.32, "Lurker_Attack": 0.36, "Burrower_Attack": 0.42, "Broodling_Attack": 0.26, "BroodMother_Attack": 0.48, "Broker_Attack": 0.44, "ColonelHale_Attack": 0.46, "Hooker_Attack": 0.38, "Stalker_Attack": 0.35, "Sapper_Attack": 0.34,
 	"Carapace_Attack": 0.42, "Drifter_Attack": 0.34, "Cutter_Attack": 0.34, "Fence_Attack": 0.34, "Packrat_Attack": 0.44, "Shieldman_Attack": 0.36, "Emplacement_Attack": 0.06, "Netter_Attack": 0.38, "Collector_Attack": 0.36, "Sterilizer_Attack": 0.06, "Hound_Attack": 0.34, "Loader_Attack": 0.46, "Tender_Attack": 0.36, "ArcWelder_Attack": 0.34, "Breaker_Attack": 0.5, "Reaper_Cleave": 0.34, "Punch_Cross": 0.3, "Shield_OneShot": 0.3, "Zombie_Scratch": 0.5}
 const RELEASE_AT := {"Soldier_Throw": 0.55, "Reaper_Throw": 0.55, "Breaker_Debris": 0.75, "Sapper_Throw": 0.5, "Torchman_Throw": 0.55, "Grenadier_Throw": 0.5, "BroodMother_Throw": 0.34, "Broker_Throw": 0.62, "ColonelHale_Throw": 0.78}
 ## Seconds into each jump or stomp when the foot is back on the ground.
-const DOWN_AT := {"Leaper_Jump": 0.6, "BroodMother_Jump": 0.6, "ColonelHale_Stomp": 0.5}
+const DOWN_AT := {"Leaper_Jump": 0.6, "BroodMother_Jump": 0.6, "ColonelHale_Stomp": 0.5, "TheSource_Stomp": 0.55}
 
 static var _library: AnimationLibrary
 
@@ -278,7 +278,8 @@ const LAND_AT := {"Death01": 0.95, "Hit_Knockback": 0.3, "SpiderArmature|Spider_
 	"Cutter_Death": 0.8, "Torchman_Death": 0.8, "Fence_Death": 0.76, "Packrat_Death": 0.8, "Rigger_Death": 0.8,
 	"Shieldman_Death": 0.76, "Grenadier_Death": 0.76, "Emplacement_Death": 0.7,
 	"Netter_Death": 0.76, "Handler_Death": 0.8, "Sterilizer_Death": 0.8, "Collector_Death": 0.8, "Acolyte_Death": 0.72, "Cantor_Death": 0.72,
-	"Hound_Death": 0.56, "Loader_Death": 1.1, "Tender_Death": 0.76, "ArcWelder_Death": 0.84, "Relay_Death": 0.98, "Carrier_Death": 0.72}
+	"Hound_Death": 0.56, "Loader_Death": 1.1, "Tender_Death": 0.76, "ArcWelder_Death": 0.84, "Relay_Death": 0.98, "Carrier_Death": 0.72,
+	"BoreEngine_Death": 1.45, "TheSource_Death": 1.7, "HiveNode_Death": 0.9, "EggSac_Death": 0.65, "SporeNest_Death": 0.6, "SourceRoot_Death": 1.05, "CoolantValve_Death": 0.62}
 ## Clips made for this game play at the speed they were made for, whatever the caller asks.
 const OWN_PACE := {"Soldier_Death": 1.15, "Soldier_Blown": 1.0, "Runner_Death": 1.15}
 
