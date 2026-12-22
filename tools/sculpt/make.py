@@ -44,12 +44,16 @@ detect_3d/compress_to=0
 """
 
 
-def write_import(path, normal):
-    """Godot's defaults have no mipmaps; these settings are committed next to the textures.
-    Normals import at 1024: compressed normals were most of the download and look the same."""
+# Import size per map, to keep the download small. Close-ups look the same as at full size; the
+# full-size files stay in the repo, so raising a limit only takes a re-import.
+SIZE_LIMIT = {"albedo": 1024, "normal": 1024, "orm": 512, "glow": 0}
+
+
+def write_import(path, tex):
+    """Godot's defaults have no mipmaps; these settings are committed next to the textures."""
     if not os.path.exists(path + ".import"):
         with open(path + ".import", "w") as f:
-            f.write(IMPORT % (os.path.basename(path), 1 if normal else 2, 1024 if normal else 0))
+            f.write(IMPORT % (os.path.basename(path), 1 if tex == "normal" else 2, SIZE_LIMIT[tex]))
 
 
 def main():
@@ -73,7 +77,7 @@ def main():
         for tex in ("albedo", "normal", "orm", "glow"):
             f = os.path.join(to, "%s_%s.webp" % (kind, tex))
             if os.path.exists(f) and not out:
-                write_import(f, tex == "normal")
+                write_import(f, tex)
         print("%s took %.0f s" % (kind, time.time() - t))
 
 
