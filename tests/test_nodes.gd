@@ -2,7 +2,7 @@ extends TestCase
 
 const OPS := ["gun", "supplies", "outbreak", "infection", "heal_pct", "hurt_pct", "mutation",
 	"remove_mutation", "overclock", "serum", "recruit", "item", "modifier", "mark", "fight",
-	"send_home", "revive", "chance", "if_infected", "sit_out", "bloom_graft"]
+	"send_home", "revive", "chance", "if_infected", "sit_out"]
 
 
 ## A 2-player run in the NODE phase: trooper + marksman for player 0, medic + breacher for player 1,
@@ -316,8 +316,8 @@ func test_depot_stock_and_buy() -> void:
 	var run := _run()
 	run.supplies = 300
 	var ns := NodeRules.enter(run, "depot")
-	assert_eq(ns.stock.size(), 8, "8 items")
-	assert_eq(ns.stock.map(func(e): return e.type), ["gear", "gear", "gun", "consumable", "consumable", "consumable", "serum", "service"], "layout")
+	assert_eq(ns.stock.size(), 9, "9 items")
+	assert_eq(ns.stock.map(func(e): return e.type), ["gear", "gear", "gun", "consumable", "consumable", "consumable", "serum", "mutation", "service"], "layout")
 	assert_true(not _act(run, "node_buy", 0, {"index": 0, "soldier": 3}), "only your own soldiers")
 	var price: int = ns.stock[0].price
 	assert_true(_act(run, "node_buy", 0, {"index": 0, "soldier": 1}), "buy gear")
@@ -353,16 +353,16 @@ func test_depot_armorer_reroll_sell_quartermaster() -> void:
 	run.supplies = 200
 	Loadout.equip(run, run.get_soldier(1), "laser_sight")
 	var ns := NodeRules.enter(run, "depot")
-	ns.stock[7].id = "armorer"
-	assert_true(not _act(run, "node_buy", 0, {"index": 7, "soldier": 2}), "nothing to overclock")
-	assert_true(_act(run, "node_buy", 0, {"index": 7, "soldier": 1}), "armorer")
+	ns.stock[8].id = "armorer"
+	assert_true(not _act(run, "node_buy", 0, {"index": 8, "soldier": 2}), "nothing to overclock")
+	assert_true(_act(run, "node_buy", 0, {"index": 8, "soldier": 1}), "armorer")
 	assert_eq(Progression.pending_picks(run.get_soldier(1)), 1, "an overclock waits")
 	assert_eq(run.supplies, 200 - Depot.ARMORER_PRICE, "flat price")
 	run.supplies = 170
 	var before: Array = ns.stock.slice(0, 6)
 	assert_true(_act(run, "node_reroll", 1), "reroll")
 	assert_eq(run.supplies, 150, "first reroll 20")
-	assert_true(ns.stock[7].sold, "service kept")
+	assert_true(ns.stock[8].sold, "service kept")
 	_act(run, "node_reroll", 1)
 	assert_eq(run.supplies, 115, "then 35")
 	assert_true(_act(run, "node_sell", 0, {"soldier": 1, "slot": "weapon"}), "sell")

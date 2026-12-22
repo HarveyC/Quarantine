@@ -250,7 +250,7 @@ static func cover_against(g: Grid, target: Vector2i, from: Vector2i) -> int:
 ## "graze" is the width of the graze band (rolls in hit+1..hit+graze graze); "crit" is the
 ## chance that a hit is critical. `reaction` applies the overwatch penalty.
 static func hit_chance(s: GameState, attacker: Unit, target: Unit, from: Vector2i = attacker.pos, reaction: bool = false) -> Dictionary:
-	var los := can_see(s, from, target.pos) or Kit.shared_sight(s, attacker, target.pos)
+	var los := can_see(s, from, target.pos)
 	var flat_cover := cover_against(s.grid, target.pos, from)
 	var cover := Elevation.adjust_cover(s, attacker, target, from, flat_cover)
 	var flanked := flat_cover == Types.Cover.NONE and cover == Types.Cover.NONE
@@ -509,7 +509,7 @@ static func _use_ability(s: GameState, u: Unit, action: Dictionary) -> void:
 			t.hp += healed
 			s.emit({"type": "ability", "unit": u.id, "ability": id, "target": t.id, "heal": healed, "hp": t.hp})
 			var before := t.infection
-			Infection.add(s, t, -Kit.medic_cure(t, STIM_CURE))
+			Infection.add(s, t, -STIM_CURE)
 			GearFx.on_purge(s, u, t, before - t.infection)
 			Kit.after_stim(s, u, t)
 		"breach":
@@ -688,7 +688,7 @@ static func reactions_to_move(s: GameState, mover: Unit, cell: Vector2i) -> Arra
 	var out: Array[Unit] = []
 	for w in s.units:
 		if w != mover and is_overwatching(s, w) and Ammo.can_fire(w) and w.is_enemy_of(mover) and Kit.can_react(w, mover) \
-				and (Vision.overwatch_sees(s, w, mover, cell) or (not mover.status.get("hidden", false) and Kit.shared_sight(s, w, cell))):
+				and Vision.overwatch_sees(s, w, mover, cell):
 			out.append(w)
 		elif w != mover and GearFx.suppress_shot_ready(s, w, mover, cell):
 			out.append(w)   # Crossfire: the enemy you pinned broke cover

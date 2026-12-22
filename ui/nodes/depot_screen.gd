@@ -3,7 +3,6 @@ extends "res://ui/nodes/node_screen.gd"
 ## your own soldiers, plus reroll and sell-back.
 
 const Icons := preload("res://ui/icons.gd")
-const GraftFigure := preload("res://ui/graft_figure.gd")
 const SLOT_LABELS := GearData.SLOT_NAMES
 const ActionCard := preload("res://ui/tips/action_card.gd")
 
@@ -26,6 +25,7 @@ func _build(into: VBoxContainer) -> void:
 		into.add_child(header("Supply depot · Act %d" % run.act, "Armorer: pick an overclock", NodeUi.AMBER, wallet(), "rank"))
 		var ctl: Control = Progression.pick_screen().new()
 		ctl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ctl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		ctl.custom_minimum_size = Vector2(0, 560)
 		into.add_child(ctl)
 		ctl.setup(run, session)
@@ -238,10 +238,10 @@ func _info(e: Dictionary) -> Dictionary:
 		"serum":
 			return {"slot": "Serum", "name": "Serum dose", "desc": "+2 Serum samples. Once per depot.",
 				"tag": "", "rarity": "", "rarity_color": NodeUi.TEAL, "icon": "serum"}
-		"graft":
-			var d := GraftData.get_def(e.id)
-			return {"slot": "Refit · " + GraftData.SLOT_NAMES[d.slot], "name": d.name, "desc": d.desc + " Beds in: -1 move next fight.",
-				"tag": d.tag, "rarity": "Machine", "rarity_color": GraftFigure.STEEL, "icon": "refit"}
+		"mutation":
+			var d := MutationData.get_def(e.id)
+			return {"slot": "Mutation · " + str(d.slot).capitalize(), "name": d.name, "desc": d.desc,
+				"tag": d.tag, "rarity": "Machine", "rarity_color": Styles.STEEL, "icon": "refit"}
 	var svc := {
 		"recruit": {"name": "Recruit", "desc": "A fresh soldier for your reserve.", "icon": "recruit"},
 		"scar": {"name": "Scar removal", "desc": "Remove one Scar from one of your soldiers.", "icon": "patch"},
@@ -267,8 +267,6 @@ func _buy_actions(i: int) -> Array:
 					var a := base.duplicate()
 					a.soldier = rec.id
 					var text := "For %s" % rec.name
-					if e.type == "graft" and Depot.price_of(run, e, rec) != Depot.price_of(run, e):
-						text += "  %d" % Depot.price_of(run, e, rec)   # Hazmat refits for less
 					out.append(_entry(text, a, Icons.for_class(rec.kind)))
 	return out
 
@@ -293,8 +291,8 @@ func _hook(b: Control, what: String, action: Dictionary) -> void:
 					d = {"gun": 1}
 				"consumable":
 					d = {"pocket": GearData.CONSUMABLES[e.id].name}
-				"graft":
-					d = {"graft": e.id}
+				"mutation":
+					d = {"mutation_id": e.id}
 				"service":
 					d = {"overclock": 1} if e.id == "armorer" else {"scar": -1}
 		return {rec.id: d})
@@ -302,7 +300,7 @@ func _hook(b: Control, what: String, action: Dictionary) -> void:
 
 ## Hovering a "For <soldier>" buy shows the item against what that soldier has on.
 func _compare(b: Control, e: Dictionary, a: Dictionary) -> void:
-	if not a.action.has("soldier") or not e.type in ["gear", "gun", "consumable", "graft"]:
+	if not a.action.has("soldier") or not e.type in ["gear", "gun", "consumable", "mutation"]:
 		return
 	var rec = RunAccess.soldier(run, a.action.soldier)
 	if rec == null:

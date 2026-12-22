@@ -375,8 +375,6 @@ func _click_move(u: Unit, c: Vector2i) -> void:
 func _item_area(c: Vector2i) -> Array:
 	var r := 0
 	match str(pending.get("ability", pending.get("mutation", ""))):
-		"overgrowth": r = 1
-		"spore_burst": r = 2
 		"item:smoke_grenade": r = GearFx.SMOKE_RADIUS
 		"item:flashbang", "gear:flare_launcher": r = 1
 	var out: Array = []
@@ -442,7 +440,7 @@ func tile_terms(c: Vector2i) -> Array:
 
 
 ## Self-centred area abilities that preview before they are used (second press confirms).
-const PINNED_CELL_ABILITIES := ["incinerate", "runner_leap"]   # first click aims, second fires
+const PINNED_CELL_ABILITIES := ["incinerate"]   # first click aims, second fires
 const SELF_AREAS := {"vent": 2, "quarantine_field": 2, "death_sweep": 1}   # radius, as in Signatures
 
 
@@ -617,25 +615,9 @@ func _trigger(u: Unit, a: Dictionary) -> void:
 			submit(_template(u, a))
 
 
-## Cells a Leap, Rampage or mutation cast can pick, so the range shows while aiming.
+## Cells a Rampage can pick, so the range shows while aiming.
 func _legal_cells(u: Unit, a: Dictionary) -> Array:
-	var st: GameState = view.state
-	match str(a.get("id", "")):
-		"runner_leap":
-			return Array(Grafts.leap_cells(st, u))
-		"rampage":
-			return Rules.move_range(st, u).keys()
-	if not a.has("mutation"):
-		return []
-	var out: Array = []
-	var r := int(Mutations.CAST_RANGE)
-	for y in range(u.pos.y - r, u.pos.y + r + 1):
-		for x in range(u.pos.x - r, u.pos.x + r + 1):
-			var c := Vector2i(x, y)
-			if c != u.pos and st.grid.in_bounds(c) and u.pos.distance_to(c) <= Mutations.CAST_RANGE \
-					and Combat.can_see(st, u.pos, c):
-				out.append(c)
-	return out
+	return Rules.move_range(view.state, u).keys() if str(a.get("id", "")) == "rampage" else []
 
 
 func _template(u: Unit, a: Dictionary) -> Dictionary:

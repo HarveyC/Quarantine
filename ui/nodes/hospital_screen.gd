@@ -1,16 +1,13 @@
 extends "res://ui/nodes/node_screen.gd"
 ## Field hospital: one card per soldier with their HP pips, Infection bar, mutations and gear,
-## and the treatments as icon tiles (cost on each tile, details on hover): the four basics,
-## plus Refit and Amputate when grafts are open to that soldier. Hovering a
+## and the treatments as icon tiles (cost on each tile, details on hover). Hovering a
 ## treatment previews it on the card. Each player treats their own soldiers; one treatment each.
 
 const Icons := preload("res://ui/icons.gd")
 const SoldierCard := preload("res://ui/nodes/soldier_card.gd")
-const GraftFigure := preload("res://ui/graft_figure.gd")
 ## The glossary card each treatment tile opens.
-const TERMS := {"patch": "patch_up", "purge": "purge", "train": "train", "cure": "full_cure", "refit": "refit", "amputate": "amputate"}
-const ICON_COLORS := {"patch": NodeUi.HEALTH, "purge": NodeUi.TEAL, "train": NodeUi.AMBER, "cure": NodeUi.TEAL,
-	"refit": GraftFigure.STEEL, "amputate": GraftFigure.STEEL}
+const TERMS := {"patch": "patch_up", "purge": "purge", "train": "train", "cure": "full_cure"}
+const ICON_COLORS := {"patch": NodeUi.HEALTH, "purge": NodeUi.TEAL, "train": NodeUi.AMBER, "cure": NodeUi.TEAL}
 
 
 ## Trained soldiers of ours whose overclock is still waiting: the pick opens at once, here.
@@ -117,7 +114,7 @@ func _card(rec: Dictionary) -> Control:
 	tiles.add_theme_constant_override("h_separation", 8)
 	tiles.add_theme_constant_override("v_separation", 8)
 	tiles.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	for t in FieldHospital.options(ns(), rec):
+	for t in FieldHospital.ORDER:
 		tiles.add_child(_tile(rec, t, sc))
 	v.add_child(tiles)
 	return card
@@ -127,26 +124,13 @@ func _tile(rec: Dictionary, t: String, sc: SoldierCard) -> Control:
 	var info: Dictionary = FieldHospital.TREATMENTS[t]
 	var action := {"type": "node_treat", "player": rec.owner, "soldier": rec.id, "treatment": t}
 	var why := NodeRules.validate(run, action)
-	var tip: String = "\n".join([_tip(rec, t), why].filter(func(s: String) -> bool: return s != ""))
-	var b := NodeUi.tile_button(t, info.name, ICON_COLORS[t], NodeUi.cost_chip(FieldHospital.cost_text(rec, t)), why == "", tip, 44.0, 17)
+	var b := NodeUi.tile_button(t, info.name, ICON_COLORS[t], NodeUi.cost_chip(info.cost), why == "", why, 44.0, 17)
 	Tips.term(b, TERMS[t])
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	b.pressed.connect(submit.bind(action))
-	_hook(b, sc, FieldHospital.preview_in(ns(), rec, t))
+	_hook(b, sc, FieldHospital.preview(rec, t))
 	return b
-
-
-## The line over a tile's treatment card (which explains the treatment itself): Refit and
-## Amputate name the part.
-func _tip(rec: Dictionary, t: String) -> String:
-	var id: String = FieldHospital.preview_in(ns(), rec, t).get("graft", "")
-	if id == "":
-		return ""
-	var lead := "%s: %s" % [GraftData.SLOT_NAMES[GraftData.slot_of(id)], GraftData.name_of(id)]
-	if t == "amputate":
-		lead = "Cuts out the %s for a %s, costs %d HP" % [GraftData.name_of(Grafts.of(rec)[GraftData.slot_of(id)]), GraftData.name_of(id), GraftData.AMPUTATE_HP]
-	return "%s. %s" % [lead, GraftData.get_def(id).desc]
 
 
 ## Hovering or focusing a treatment tile shows `delta` on the soldier's card.

@@ -20,7 +20,7 @@ static var _boost := 0
 const GOOD := Styles.HP
 const BAD := Styles.DANGER_TEXT
 ## Hover-card term for each swap's slot caption.
-const SLOT_TERMS := {"mutation": "mutation", "graft": "graft", "consumable": "pocket",
+const SLOT_TERMS := {"mutation": "mutation", "consumable": "pocket",
 	"cache": "supplies"}
 
 
@@ -51,11 +51,15 @@ static func kit(box: VBoxContainer, rec: Dictionary, inner: float, who_color := 
 	box.add_child(_head("Equipped", {"name": rec.get("name", ""), "kind": rec.get("kind", "")}, who_color))
 	var gun := GearCompare.gun_side(Loadout.gun_id(rec))
 	box.add_child(_kit_row("weapon", "Gun", gun, Loadout.gun(rec) != "", inner))
+	var open: PackedStringArray = []
 	for slot in GearData.SLOTS:
 		if slot == "gun":
 			continue
 		var it = Loadout.item_at(rec, slot)
-		box.add_child(_kit_row(slot, GearData.SLOT_NAMES[slot], GearCompare.gear_side(it.id, int(it.get("oc", 0))) if it != null else {}, true, inner))
+		if it == null:
+			open.append(GearData.SLOT_NAMES[slot])
+			continue
+		box.add_child(_kit_row(UI.SLOT_ICONS[slot], GearData.SLOT_NAMES[slot], GearCompare.gear_side(it.id, int(it.get("oc", 0))), true, inner))
 	var ps := Loadout.pockets(rec)
 	var pock := Styles.hbox(8)
 	pock.add_child(_icon("consumable", Styles.MUTED))
@@ -72,6 +76,8 @@ static func kit(box: VBoxContainer, rec: Dictionary, inner: float, who_color := 
 	pl.custom_minimum_size.x = inner - 140
 	pock.add_child(pl)
 	box.add_child(pock)
+	if not open.is_empty():
+		box.add_child(_line("plus", "Open: %s" % ", ".join(open), Styles.MUTED, "", inner))
 	var counts := GearTags.counts(rec)
 	var ranked := GearTags.ranked(counts)
 	if ranked.is_empty():
@@ -106,6 +112,11 @@ static func _swap(box: VBoxContainer, s: Dictionary, inner: float) -> void:
 	if s.kind == "cache":
 		box.add_child(_side(s.new, "Gains", Styles.AMBER, inner, s, false))
 		return
+	if _boost > 0:
+		# Beside the cards the offered piece is already on show: give the one in use the width.
+		if not s.old.is_empty():
+			box.add_child(_side(s.old, "In use", Styles.MUTED, inner, s, true))
+		return
 	var row := Styles.hbox(10)
 	var col_w := (inner - 30.0) / 2.0
 	row.add_child(_side(s.old, "Now", Styles.MUTED, col_w, s, true))
@@ -124,7 +135,7 @@ static func _side(side: Dictionary, caption: String, cap_col: Color, w: float, s
 	v.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	v.add_child(Styles.caps(caption, _px(10), cap_col))
 	if side.is_empty():
-		var empty := "Open" if s.kind == "graft" else ("None" if s.kind in ["mutation", "consumable"] else "Empty")
+		var empty := "None" if s.kind in ["mutation", "consumable"] else "Empty"
 		v.add_child(Styles.caps(empty, _px(15), Styles.MUTED))
 		return v
 	var rar := str(side.get("rarity", ""))
@@ -350,9 +361,7 @@ static func _px(n: int) -> int:
 static func _side_color(kind: String, rar: String) -> Color:
 	match kind:
 		"mutation":
-			return Styles.TEAL
-		"graft":
-			return Styles.TEAL if rar == "bloom" else Color("#9fb4c8")
+			return Styles.STEEL if rar == MutationData.MACHINE else Styles.TEAL
 		"consumable", "cache":
 			return Styles.TEXT
 	return UI.rarity_color(rar) if rar != "" else Styles.TEXT
@@ -366,8 +375,6 @@ static func _meta_text(kind: String, side: Dictionary) -> String:
 			return GearData.RARITY_NAMES.get(rar, rar.capitalize()) + (" · " + oc if oc != "" else "")
 		"gun":
 			return GearData.RARITY_NAMES.get(rar, "Signature") if rar != "" else "Signature"
-		"graft":
-			return "Bloom" if rar == "bloom" else "Machine"
 		"consumable":
 			return "×%d" % int(side.get("charges", 0)) if int(side.get("charges", 0)) > 0 else ""
 	return rar.capitalize()

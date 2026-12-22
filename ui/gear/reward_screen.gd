@@ -45,6 +45,7 @@ var _cards: Array = []
 var _prog_box: Control
 var _fit: Container
 var _loadout_btn: Button
+var _bar: HBoxContainer
 var _compare: VBoxContainer   # the compare column's content (null when no offer is shown)
 var _compare_for := -2        # card index the column shows (-1 = the soldier's kit)
 var _hovered := -1
@@ -118,22 +119,23 @@ func _build() -> void:
 	_center.add_theme_constant_override("separation", 30)
 	_center.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(_center)
-	var bar := HBoxContainer.new()
+	_bar = HBoxContainer.new()
+	var bar := _bar
 	bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	bar.add_theme_constant_override("separation", 16)
 	_loadout_btn = UI.button("LOADOUT", false, "L")
 	_loadout_btn.pressed.connect(open_loadout)
 	bar.add_child(_loadout_btn)
-	_skip = UI.button("Skip for +%d Supplies" % GearRun.SKIP_SUPPLIES, false, "S")
+	_skip = UI.button("SKIP FOR +%d SUPPLIES" % GearRun.SKIP_SUPPLIES, false, "S")
 	_skip.pressed.connect(_skip_pick)
 	bar.add_child(_skip)
-	_stash = UI.button("Send to stash", false)
+	_stash = UI.button("SEND TO STASH", false)
 	_stash.toggle_mode = true
 	_stash.toggled.connect(func(on: bool) -> void:
 		_to_stash = on
 		_update_take())
 	bar.add_child(_stash)
-	_take = UI.button("Take", true, "Enter")
+	_take = UI.button("TAKE", true, "Enter")
 	_take.custom_minimum_size.x = 300
 	_take.pressed.connect(_take_pick)
 	bar.add_child(_take)
@@ -198,6 +200,7 @@ func _refresh() -> void:
 		c.queue_free()
 	_cards.clear()
 	_prog_box = null
+	_bar.visible = true
 	_compare = null
 	_compare_for = -2
 	_hovered = -1
@@ -241,20 +244,16 @@ func _build_tabs() -> void:
 		col.add_child(name_row)
 		var vitals := UI.vitals(r)
 		col.add_child(vitals)
-		var status := ""
-		var scol := UI.DIM
-		if _pending(r):
-			status = "Choosing" if on else "Pick waiting"
-			scol = UI.player_color(r.owner) if on else UI.AMBER
-		else:
-			status = _took.get(r.id, "Done")
-			scol = UI.GOOD
 		var tags := HBoxContainer.new()
 		tags.add_theme_constant_override("separation", 4)
 		var counts := GearTags.counts(r)
 		for t in GearTags.ranked(counts).slice(0, 2):
 			tags.add_child(UI.tag_chip(t, "%s %d" % [t, counts[t]]))
-		tags.add_child(UI.caps(status, 12, scol))
+		if not _pending(r):
+			for n in tags.get_children():
+				n.queue_free()
+			tags.add_child(W.Icon.new("check", UI.GOOD, 14, 2.0))
+			tags.add_child(UI.caps(_took.get(r.id, "Done"), 13, UI.GOOD))
 		col.add_child(tags)
 		h.add_child(col)
 		tab.add_child(h)
@@ -316,9 +315,14 @@ func _show_offer(r: Dictionary) -> void:
 		_hint.text = "%s gives %s one order for the drop." % [_player_name(run.controller_of(r)), UI.soldier_name(r)]
 	else:
 		_hint.text = "%s picks 1 of %d for %s" % [_player_name(run.controller_of(r)), cards.size(), UI.soldier_name(r)]
+	var row := HBoxContainer.new()   # every card as tall as the tallest
+	row.add_theme_constant_override("separation", 30)
+	row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_center.add_child(row)
 	for i in cards.size():
 		var c: GearCard = GearCard.new()
 		c.setup(cards[i], r, i)
+		c.size_flags_vertical = Control.SIZE_FILL
 		var idx := i
 		c.pressed.connect(func() -> void: _select(idx))
 		c.mouse_entered.connect(func() -> void:
@@ -328,7 +332,7 @@ func _show_offer(r: Dictionary) -> void:
 			if _hovered == idx:
 				_hovered = -1
 				_show_compare())
-		_center.add_child(c)
+		row.add_child(c)
 		_cards.append(c)
 		c.set_selected(i == _card)
 		# Deal the cards in.
@@ -336,30 +340,21 @@ func _show_offer(r: Dictionary) -> void:
 		var tw := c.create_tween()
 		tw.tween_interval(0.06 * i)
 		tw.tween_property(c, "modulate:a", 1.0, 0.22)
-	_center.add_child(_compare_column(r))
+	row.add_child(_compare_column())
 	_show_compare()
 
 
 ## The column beside the cards: one glass panel, the compare drawn straight into it.
-func _compare_column(r: Dictionary) -> Control:
+func _compare_column() -> Control:
 	var p := PanelContainer.new()
 	p.name = "Compare"
 	p.add_theme_stylebox_override("panel", UI.box(UI.PANEL_SOFT, UI.BORDER, 1, 0, 18))
 	p.custom_minimum_size = Vector2(COMPARE_W, GearCard.H)
-	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	p.mouse_filter = Control.MOUSE_FILTER_PASS
-	var stripe_row := HBoxContainer.new()
-	stripe_row.add_theme_constant_override("separation", 14)
-	var stripe := ColorRect.new()
-	stripe.color = UI.player_color(r.owner)
-	stripe.custom_minimum_size = Vector2(3, 0)
-	stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stripe_row.add_child(stripe)
 	_compare = VBoxContainer.new()
 	_compare.add_theme_constant_override("separation", 9)
 	_compare.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stripe_row.add_child(_compare)
-	p.add_child(stripe_row)
+	p.add_child(_compare)
 	return p
 
 
@@ -377,7 +372,7 @@ func _show_compare() -> void:
 		_compare.remove_child(c)
 		c.queue_free()
 	var r := run.get_soldier(_sid)
-	var inner := COMPARE_W - 18 * 2 - 17
+	var inner := COMPARE_W - 18 * 2
 	if idx < 0:
 		CompareView.kit(_compare, r, inner, UI.player_color(r.owner), BOOST)
 	else:
@@ -458,7 +453,7 @@ func _progression_pending() -> bool:
 
 func _show_progression() -> void:
 	_title.text = "RANK UP"
-	_sub.text = "OVERCLOCKS AND MUTATIONS"
+	_sub.text = ""
 	_hint.text = ""
 	var script = RunHooks.call_static("Progression", "pick_screen")
 	if script == null:
@@ -470,6 +465,13 @@ func _show_progression() -> void:
 	_center.add_child(ctl)
 	if ctl.has_method("setup"):
 		ctl.setup(run, session)
+	# The pick has its own row of buttons, so the loadout joins it there.
+	if "bar" in ctl:
+		_bar.visible = false
+		var b := UI.button("LOADOUT", false, "L")
+		b.pressed.connect(open_loadout)
+		ctl.bar.add_child(b)
+		ctl.bar.move_child(b, 0)
 	_prog_box = ctl
 
 
@@ -513,21 +515,16 @@ func _update_take() -> void:
 		return
 	var kit: bool = GearRun.offer_for(run, _sid).get("source", "") == "kit"
 	_skip.visible = not kit
-	_skip.text = "SKIP FOR +%d SUPPLIES   [S]" % GearRun.SKIP_SUPPLIES
 	if _card < 0 or _card >= _cards.size():
-		_take.text = "%s   [1-%d]" % ["PICK AN ORDER" if kit else "PICK A CARD", maxi(1, _cards.size())]
-		_take.disabled = true
+		UI.set_button(_take, "PICK AN ORDER" if kit else "PICK A CARD", "1-%d" % maxi(1, _cards.size()), false)
 		return
 	var c: GearCard = _cards[_card]
 	var is_gear: bool = c.card.get("kind") == "gear"
 	_stash.visible = is_gear and Loadout.preview_equip(c.record, c.card.id).mode != "upgrade"
 	_stash.set_pressed_no_signal(_to_stash)
 	var verb := "Stash" if _to_stash and _stash.visible else ("Deploy with" if kit else "Take")
-	_take.text = "%s %s   [Enter]" % [verb, c.title()]
 	var err := GearRun.validate(run, _action(_card))
-	_take.disabled = err != ""
-	if err != "":
-		_take.text = err.to_upper()
+	UI.set_button(_take, ("%s %s" % [verb, c.title()] if err == "" else err).to_upper(), "Enter", err == "")
 
 
 func _action(card: int) -> Dictionary:

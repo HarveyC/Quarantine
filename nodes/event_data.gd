@@ -24,8 +24,7 @@ extends RefCounted
 ##             requires: {"supplies": n, "waived_by": class} (waived_by drops the cost
 ##                       requirement when that class is in the squad; pair it with unless_class on the effect)
 ##             target "own_soldier": the chooser picks one of their own soldiers ({soldier} in text)
-##             target_requires: {"has_mutation": true, "infection_at_least": n, "infection_below": n,
-##                              "graft_ready": true (Rank 3+ with a free graft slot, from Act 2)}
+##             target_requires: {"has_mutation": true, "infection_at_least": n, "infection_below": n}
 ##             default: picked for players who run out the timer (otherwise the last option)
 ##   next      step after this one ("" or missing = the event ends); an option's next wins
 ##   nobody    volunteer only: {"effects", "outcome", "next"} when every player passes
@@ -38,8 +37,7 @@ extends RefCounted
 ## Effects: {"op": ..., ...}
 ##   supplies / outbreak  {amount, unless_class?}
 ##   infection {amount, who}  heal_pct {pct, who}  hurt_pct {pct, who}
-##   mutation {who}  remove_mutation {who, serum}  overclock {who}
-##   bloom_graft {who}           a Bloom graft in a random free slot, with its Infection (Grafts)
+##   mutation {who, slot (a tier slot, optional)}  remove_mutation {who, serum}  overclock {who}
 ##   serum {samples, to: "player"|"least_serum"}
 ##   revive {count}              adds Revive charges to the shared pool
 ##   recruit {count, infection, to: "player"|"fewest", carrier}   (carrier: one of them is a hidden carrier)
@@ -503,9 +501,8 @@ const EVENTS := {
 					{"id": "graft", "label": "Take a graft", "desc": "A random mutation and +10 Infection", "target": "own_soldier",
 						"effects": [{"op": "mutation", "who": "soldier"}, {"op": "infection", "amount": 10, "who": "soldier"}],
 						"outcome": "She presses a jar against {soldier}'s wrist. Whatever was inside isn't in the jar any more."},
-					{"id": "root", "label": "Let it take root", "desc": "A Bloom graft for a free body slot. It never leaves", "target": "own_soldier",
-						"target_requires": {"graft_ready": true},
-						"effects": [{"op": "bloom_graft", "who": "soldier"}],
+					{"id": "root", "label": "Let it take root", "desc": "A random Critical mutation and +20 Infection", "target": "own_soldier",
+						"effects": [{"op": "mutation", "slot": "critical", "who": "soldier"}, {"op": "infection", "amount": 20, "who": "soldier"}],
 						"outcome": "She hums a note too low to hear and lays her hand flat on {soldier}. Something under the plate carrier answers."},
 					{"id": "sell", "label": "Sell a mutation", "desc": "Remove the newest mutation for 1 Serum sample and 15 Supplies", "target": "own_soldier",
 						"target_requires": {"has_mutation": true},

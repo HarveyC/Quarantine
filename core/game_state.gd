@@ -23,7 +23,6 @@ var condition := {}
 var hazards := {}                   # cell -> {"kind", "turns", "source", "spare"}, owned by Hazards
 ## Fog of war owned by Vision (vision/): explored cells, exposed attackers, last seen, blips, reveals.
 var vision := {}
-var zones: Array = []               # Spore Burst clouds and Overgrowth walls, see progression/zones.gd
 var settling := false                # a phase change is mid-flight: Rules._auto_ready must not start another
 var _next_id := 1
 
@@ -89,7 +88,7 @@ func to_dict() -> Dictionary:
 		"players": players.duplicate(), "ready": ready.duplicate(), "next_id": _next_id,
 		"encounter": encounter.duplicate(true),
 		"hazards": hazards.duplicate(true), "objective": objective.duplicate(true),
-		"zones": zones.duplicate(true), "condition": condition.duplicate(true),
+		"condition": condition.duplicate(true),
 		"vision": vision.duplicate(true),
 	}
 
@@ -111,7 +110,6 @@ static func from_dict(d: Dictionary) -> GameState:
 	s.hazards = d.get("hazards", {}).duplicate(true)
 	s.vision = d.get("vision", {}).duplicate(true)
 	s.objective = d.get("objective", {}).duplicate(true)
-	s.zones = d.get("zones", []).duplicate(true)
 	s.condition = d.get("condition", {}).duplicate(true)
 	return s
 

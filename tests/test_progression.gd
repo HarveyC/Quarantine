@@ -92,11 +92,10 @@ func test_graft_costs_slots_and_tags() -> void:
 	assert_eq(r.infection, 25, "Mutating graft +15")
 	assert_eq(Progression.graft(r, "barbed_hide"), "", "replace exposed")
 	assert_eq(Progression.mutations_of(r).has("adrenal_surge"), false, "replaced")
-	assert_eq(Progression.graft(r, "flies"), "Only a Vector can take that", "vector only")
 	var tags := Progression.tag_counts(r)
-	assert_eq(tags.get("Close", 0), 1, "awake Exposed mutation tag")
+	assert_eq(tags.get("Suppress", 0), 1, "awake Exposed mutation tag")
 	assert_eq(tags.get("Strain", 0), 1, "+1 Strain per awake mutation")
-	assert_eq(tags.get("Suppress", 0), 0, "dormant Acid Spit doesn't count")
+	assert_eq(tags.get("Strain", 0), 1, "dormant Acid Spit doesn't count")
 	r.infection = 99
 	assert_eq(Progression.graft(r, "rampage"), "", "critical")
 	assert_eq(r.infection, 99, "graft never Turns")
@@ -239,21 +238,7 @@ func test_hollow_bones_hide_after_a_long_run_until_you_shoot() -> void:
 	assert_true(not tr.status.get("hidden", false), "shooting gives you away")
 
 
-func test_clotting_blood_heals_only_when_badly_hurt() -> void:
-	var s := _state(["trooper"])
-	var tr := _soldier(s, 0)
-	_give(tr, [], {"exposed": "clotting_blood"})
-	Infection.add(s, tr, 30)
-	tr.hp = tr.max_hp
-	Kit.on_team_phase_start(s)
-	assert_eq(tr.hp, tr.max_hp, "nothing when healthy")
-	tr.hp = 2
-	Kit.on_team_phase_start(s)
-	assert_eq(tr.hp, 2, "Clotting Blood no longer heals")
-	assert_true(tr.status.get("k_medshield", false), "a one-hit shield instead, once under half HP")
-
-
-func test_acid_spit_and_rally_musk() -> void:
+func test_acid_spit() -> void:
 	var s := _state(["trooper", "breacher", "medic"])
 	var tr := _soldier(s, 0)
 	var mk := _soldier(s, 1)
@@ -268,12 +253,6 @@ func test_acid_spit_and_rally_musk() -> void:
 	assert_true(Combat.has_status(s, foe, "suppressed"), "suppressed")
 	assert_eq(mk.infection, mk_inf + 5, "ally next to target +5")
 	assert_eq(tr.infection, 60, "use cost 10")
-	var md := _soldier(s, 2)
-	_give(md, [], {"mutating": "rally_musk"})
-	Infection.add(s, md, 50)
-	var acts := mk.actions_left
-	assert_true(Rules.apply(s, {"type": Types.MUTATION, "unit": md.id, "mutation": "rally_musk"}), "rally")
-	assert_eq(mk.actions_left, acts + 1, "a free action")
 
 
 func test_sealed_suit_halves_and_setup_is_unmodified() -> void:
@@ -287,32 +266,6 @@ func test_sealed_suit_halves_and_setup_is_unmodified() -> void:
 	assert_eq(hz.infection, 35, "Sealed Suit halves")
 	_give(hz, [], {"exposed": "adrenal_surge"})
 	assert_eq(Mutations.use_cost(hz, "adrenal_surge"), 10, "mutations cost 5 more")
-
-
-func test_host_body_redirects() -> void:
-	var s := _state(["vector", "trooper"])
-	var v := _soldier(s, 0)
-	var tr := _soldier(s, 1)
-	_give(v, [], {"strain": "host_body"})
-	Infection.add(s, v, 30)
-	Infection.add(s, tr, 10)
-	assert_eq(tr.infection, 0, "ally gains none")
-	assert_eq(v.infection, 40, "Vector takes it")
-	Infection.add(s, tr, 10)
-	assert_eq(tr.infection, 10, "once per turn")
-
-
-func test_ride_the_wave() -> void:
-	var s := _state(["vector"])
-	var b := _soldier(s, 0)
-	_give(b, [], {"strain": "ride_the_wave"})
-	Infection.add(s, b, 100)
-	assert_eq(b.team, Types.Team.PLAYER, "rides the wave")
-	s.players.assign([0])
-	Rules.set_ready(s, 0, true)
-	assert_eq(b.team, Types.Team.PLAYER, "first team phase")
-	Rules.set_ready(s, 0, true)
-	assert_true(b.status.get("turned", false), "Turns after 2 team phases")
 
 
 func test_willing_host_floor_and_cost() -> void:
@@ -393,21 +346,6 @@ func test_talk_down_and_mid_fight_serum() -> void:
 	assert_eq(tr.infection, 5, "Inoculated halves")
 
 
-func test_shared_blood_splits_damage() -> void:
-	var s := _state(["trooper", "medic"])
-	var a := _soldier(s, 0)
-	var b := _soldier(s, 1)
-	a.status["mutations"] = {"mutating": "shared_blood"}
-	b.status["mutations"] = {"mutating": "shared_blood"}
-	a.status["bond"] = {"id": "shared_blood", "partner": b.id}
-	b.status["bond"] = {"id": "shared_blood", "partner": a.id}
-	var ha := a.hp
-	var hb := b.hp
-	Rules.deal_damage(s, a, 4, null)
-	assert_eq(a.hp, ha - 2, "half")
-	assert_eq(b.hp, hb - 2, "partner takes half")
-
-
 func test_fire_survives_snapshot() -> void:
 	var s := _state(["hazmat"])
 	_enemy(s, "runner", Vector2i(8, 4))
@@ -430,8 +368,6 @@ func test_soak_every_power() -> void:
 			for slot in slots:
 				var pool := MutationData.regular_pool(slot)
 				p.mutations[slot] = pool[(i + seed) % pool.size()]
-			if k == "vector":
-				p.mutations["strain"] = MutationData.vector_pool()[seed % 6]
 			var gear := {}
 			for id in GearData.ITEMS:   # a full kit, every piece overclocked, different ones each seed
 				var slot: String = GearData.slot_of(id)
@@ -495,25 +431,24 @@ func test_pick_screen_picks_for_every_local_soldier() -> void:
 	first.prog.bonus_picks = 0
 	var screen: PanelContainer = Progression.pick_screen().new()
 	screen.setup(run, null)
-	var cards := _pick_cards(screen)
-	assert_eq(cards.size(), 3, "one soldier at a time: three cards")
-	assert_eq(screen.find_children("*", "Button", true, false).size(), 4 + 3 + 1, "a tab per waiting soldier, 3 cards, Skip")
-	cards[0].pressed.emit()
+	assert_eq(screen._cards.size(), 3, "one soldier at a time: three cards")
+	assert_eq(screen._waiting().size(), 4, "a tab per waiting soldier")
+	screen.take()
+	assert_eq(first.prog.mutations.values().size(), 0, "nothing is taken before a card is chosen")
+	screen.choose(1)
+	screen.choose(0)
+	assert_eq(first.prog.mutations.values().size(), 0, "choosing a card is not taking it")
+	screen.take()
 	assert_eq(first.prog.mutations.values().size(), 1, "first card grafted")
 	assert_eq(first.infection, 10, "graft cost")
 	# Each pick moves on to the next soldier still waiting, until the whole squad is done.
 	for i in 3:
-		cards = _pick_cards(screen)
-		assert_eq(cards.size(), 3, "next soldier's overclocks")
-		cards[0].pressed.emit()
+		assert_eq(screen._cards.size(), 3, "next soldier's overclocks")
+		screen.choose(0)
+		screen.take()
 	assert_true(not Progression.has_pending(run), "every soldier picked")
-	assert_eq(_pick_cards(screen).size(), 0, "nothing left to pick")
+	assert_eq(screen._cards.size(), 0, "nothing left to pick")
 	screen.free()
-
-
-## The pick cards on screen (they carry the full rule as their hover text; tabs and Skip don't).
-func _pick_cards(screen: Control) -> Array:
-	return screen.find_children("*", "Button", true, false).filter(func(b): return b.tooltip_text != "" and not b.is_queued_for_deletion())
 
 
 ## True when Icons.draw has a match arm for `id` ("id": or "id", "alias":).

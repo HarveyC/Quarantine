@@ -94,11 +94,11 @@ func test_locked_content_never_drops() -> void:
 	for i in 300:
 		var id := GearDraw.draw_item(rng, {}, ["common", "uncommon", "rare"][i % 3])
 		assert_true(not locked.has(id), "drew locked %s" % id)
-	assert_true(not MutationData.bonded_pool().has("shared_blood"), "bonded mutations locked")
+	assert_true(not MutationData.machine_pool().has("servo_arm"), "implants locked")
 	assert_true(not MutationData.regular_pool("critical").has("rampage"), "deep strains locked")
 	RunRules.new_run(1, 77, {"packs": ["gear_1", "gear_2", "mutation_1"]})
 	assert_true(not MetaUnlocks.is_locked("phosphor_rounds"), "owned pack unlocks its gear")
-	assert_true(MutationData.bonded_pool().has("shared_blood"), "owned mutation pack")
+	assert_true(MutationData.machine_pool().has("servo_arm"), "owned mutation pack")
 	assert_true(MetaUnlocks.is_locked("rampage"), "unowned pack stays locked")
 	RunRules.new_run(1, 77)
 	assert_true(not MetaUnlocks.is_locked("rampage"), "no profile: nothing locked")

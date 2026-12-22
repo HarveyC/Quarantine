@@ -1,14 +1,13 @@
 extends VBoxContainer
 ## One soldier's state at a glance, for the node screens: portrait with the Infection ring,
 ## name, class and rank, HP pips, the Infection bar and tier, mutations (dormant ones dimmed)
-## and key gear, plus the graft body diagram once grafts are open. `show_delta` overlays what a hovered choice would do (EventRules.preview /
+## and key gear. `show_delta` overlays what a hovered choice would do (EventRules.preview /
 ## FieldHospital.preview shape): ghost pips and arcs, "30 > 45" with the tier it lands in,
 ## incoming or purged mutations and gear. No frame; SquadPanel and the hospital wrap it.
 
 const Styles := preload("res://ui/styles.gd")
 const W := preload("res://ui/widgets.gd")
 const Tips := preload("res://ui/tips/tips.gd")
-const GraftFigure := preload("res://ui/graft_figure.gd")
 
 var run: RunState
 var session
@@ -57,14 +56,6 @@ func _build() -> void:
 		sub += " · " + NodeUi.player_name(session, rec.owner)
 	names.add_child(NodeUi.label(sub, 13, NodeUi.DIM))
 	head.add_child(names)
-	var grafts := Grafts.of(rec)
-	var incoming: String = delta.get("graft", "")
-	if not grafts.is_empty() or incoming != "" or Grafts.eligible(run, rec):
-		var fig := GraftFigure.new(Vector2(30, 46) if compact else Vector2(36, 54))
-		fig.setup(grafts, incoming)
-		Tips.term(fig, "graft")
-		fig.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		head.add_child(fig)
 	var rank := NodeUi.chip("rank", str(rec.get("prog", {}).get("rank", 1)), NodeUi.DIM, 13)
 	rank.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	Tips.term(rank, "rank")
@@ -81,7 +72,7 @@ func _build() -> void:
 	var gear := _gear_row()
 	if compact:
 		# One wrapping line of chips: mutations first, then kit.
-		if RunAccess.mutations_of(rec).is_empty() and delta.get("mutation", 0) == 0:
+		if RunAccess.mutations_of(rec).is_empty() and delta.get("mutation", 0) == 0 and not delta.has("mutation_id"):
 			muts.get_child(0).queue_free()
 			muts.remove_child(muts.get_child(0))
 		for c in gear.get_children():
@@ -184,7 +175,8 @@ func _mutation_row(inf_to: int) -> Control:
 		elif awake and tier_now < need:
 			chip = NodeUi.chip("mutation", mname + " WAKES", NodeUi.TEAL, 12, tip)
 		else:
-			chip = NodeUi.chip("mutation", mname, NodeUi.TEAL if awake else NodeUi.FAINT, 12, tip)
+			var machine := MutationData.is_machine(id)
+			chip = NodeUi.chip("refit" if machine else "mutation", mname, Styles.STEEL if machine else (NodeUi.TEAL if awake else NodeUi.FAINT), 12, tip)
 		Tips.term(chip, "mutation", {"value": inf_to})
 		flow.add_child(chip)
 	var gain: int = delta.get("mutation", 0)
@@ -193,6 +185,11 @@ func _mutation_row(inf_to: int) -> Control:
 		var g := NodeUi.chip("plus", t, Infection.tier_color(Infection.Tier.MUTATING), 12, "Drawn at random from the mutation pool")
 		Tips.term(g, "mutation")
 		flow.add_child(g)
+	var bought: String = delta.get("mutation_id", "")
+	if bought != "":
+		var b := NodeUi.chip("plus", RunAccess.mutation_name(bought).to_upper(), Styles.STEEL, 12, MutationData.get_def(bought).desc)
+		Tips.term(b, "machine_part")
+		flow.add_child(b)
 	if flow.get_child_count() == 0:
 		var none := NodeUi.label("No mutations", 12, NodeUi.FAINT)
 		Tips.term(none, "mutation")

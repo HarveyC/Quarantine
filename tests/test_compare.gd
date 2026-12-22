@@ -93,7 +93,7 @@ func test_gun_sends_the_old_one_to_the_stash() -> void:
 ## The predicted after-stats are what the soldier really has once the pick is applied.
 func test_prediction_matches_the_real_pick() -> void:
 	var n := 0
-	for screen in ["reward", "guns", "reward_grafts", "kit"]:
+	for screen in ["reward", "guns", "reward_mutated", "kit"]:
 		n += _check_predictions(Demo.make_run(screen))
 	assert_true(n >= 30, "checked every card (%d)" % n)
 

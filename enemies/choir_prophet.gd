@@ -294,7 +294,6 @@ static func compel(s: GameState, t: Unit) -> void:
 	t.ai_controlled = true
 	t.overwatch = false
 	s.emit({"type": "lapse", "unit": t.id, "compelled": true})
-	Kit.on_lapse(s, t)
 
 
 # --- his turn ------------------------------------------------------------------------------------

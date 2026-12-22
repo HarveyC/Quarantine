@@ -25,6 +25,9 @@ const PLAYER_COLORS: Array[Color] = Styles.PLAYERS
 const COPY := Color("c9d8d8")
 ## Fill of a held / selected tile.
 const HELD := Color(1.0, 0.7, 0.28, 0.1)
+## The glyph for each gear slot, where there is no item art to show.
+const SLOT_ICONS := {"head": "trooper", "body": "armor", "offhand": "guard", "utility": "gadget", "utility2": "gadget",
+	"gun": "shoot", "weapon": "weapon", "ammo": "ammo", "melee": "lunge", "keystone": "perk"}
 ## Corner radius used when a caller asks for radius 0 (the old square look).
 const RADIUS := 14
 
@@ -171,13 +174,47 @@ static func tag_chip(tag: String, text := "", dim := false) -> PanelContainer:
 ## The glowing amber pill (the one thing to press), or a quiet glass one.
 static func button(text: String, primary := false, key := "") -> Button:
 	var b := Button.new()
-	b.text = text + ("   [%s]" % key if key != "" else "")
+	b.text = text
 	b.add_theme_font_override("font", Styles.FONT_DISPLAY if primary else Styles.FONT_DISPLAY_MEDIUM)
 	b.add_theme_font_size_override("font_size", 15 if primary else 13)
 	b.custom_minimum_size = Vector2(0, 46)
 	b.focus_mode = Control.FOCUS_NONE
 	Styles.style_button(b, "primary" if primary else "secondary", 22)
+	if key != "":
+		_key_hint(b, key, primary)
 	return b
+
+
+## The button's key as a small keycap after its words.
+static func _key_hint(b: Button, key: String, primary: bool) -> void:
+	var cap := Widgets.keycap(key, 12, Styles.AMBER_DARK if primary else DIM,
+		Color(Styles.AMBER_DARK, 0.1) if primary else Color("141c2a"),
+		Color(Styles.AMBER_DARK, 0.45) if primary else BORDER_HI)
+	b.add_child(cap)
+	b.set_meta("keycap", cap)
+	var fit := func() -> void:
+		var sz := cap.get_combined_minimum_size()
+		cap.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+		cap.offset_left = -18.0 - sz.x
+		cap.offset_right = -18.0
+		cap.offset_top = -sz.y * 0.5
+		cap.offset_bottom = sz.y * 0.5
+		for state in ["normal", "hover", "pressed", "disabled", "hover_pressed"]:
+			b.get_theme_stylebox(state).content_margin_right = 18.0 + sz.x + 12.0
+		b.update_minimum_size()
+	fit.call()
+	cap.minimum_size_changed.connect(fit)
+
+
+## Changes the words and key of a primary button made with a key, keeping the keycap's look in step.
+static func set_button(b: Button, text: String, key: String, enabled := true) -> void:
+	b.text = text
+	b.disabled = not enabled
+	var cap: Control = b.get_meta("keycap")
+	var word: Label = cap.get_child(0)
+	word.text = key
+	word.add_theme_color_override("font_color", Styles.AMBER_DARK if enabled else Color(AMBER, 0.6))
+	(cap.get_theme_stylebox("panel") as StyleBoxFlat).border_color = Color(Styles.AMBER_DARK if enabled else AMBER, 0.4)
 
 
 ## Short "+Mark −Guard" diff text between two items' tags.

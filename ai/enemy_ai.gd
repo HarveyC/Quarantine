@@ -102,7 +102,7 @@ static func _update_alert(s: GameState, u: Unit) -> bool:
 		return Concealment.scan(s, u)
 	if not wake:
 		for h in _hostiles(s, u):
-			if Combat.can_see(s, u.pos, h.pos) and Kit.can_be_spotted(s, u, h):
+			if Combat.can_see(s, u.pos, h.pos):
 				wake = true
 				break
 	if not wake:

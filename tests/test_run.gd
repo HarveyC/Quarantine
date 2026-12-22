@@ -332,17 +332,6 @@ func test_squad_picks_never_pass_four() -> void:
 	assert_eq(filled.map(func(e): return e.kind), ["trooper", "breacher", "medic"], "blanks take free classes")
 
 
-func test_solo_bonds_any_two_soldiers() -> void:
-	var run := RunRules.new_run(1, 5, {}, {0: ["trooper", "medic"]})
-	var a: Dictionary = run.squad()[0]
-	assert_eq(Progression.bond_partners(run, a).size(), 1, "the other soldier")
-	var lone := RunRules.new_run(1, 5, {}, {0: ["trooper"]})
-	assert_true(Progression.bond_partners(lone, lone.squad()[0]).is_empty(), "nobody to bond with")
-	var duo := RunRules.new_run(2, 5, {}, {0: ["trooper", "medic"], 1: ["breacher"]})
-	var mine: Dictionary = duo.soldiers_of(0)[0]
-	assert_eq(Progression.bond_partners(duo, mine).map(func(r): return r.owner), [1], "co-op bonds across players")
-
-
 func test_fights_scale_with_squad_size() -> void:
 	for act in [1, 2, 3]:
 		for seed in [3, 11, 29]:
