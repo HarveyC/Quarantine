@@ -1,27 +1,22 @@
 extends PanelContainer
-## Rank-up overclocks and mutation offers, hosted inside the reward screen (Progression.pick_screen()).
-## One soldier at a time: a strip of portraits along the top for every local soldier with
-## something waiting (a solo player picks for all four), the chosen soldier's portrait, rank and
-## stats on the left, and their three big cards to the right. An overclock card shows the item it
-## rewrites, the item's tag and what it adds; a mutation card shows its icon, tag, numbers as stat
-## chips and one short line. The full rule is on hover (TermTips, Shift for more).
+## Rank-up overclocks and mutation offers, hosted inside the reward screen, the depot (Armorer)
+## and the hospital (Train). One soldier at a time: a strip of portraits along the top for every
+## local soldier with something waiting (a solo player picks for all four), the chosen soldier's
+## rank, stats and Infection on the left, and their cards beside it, the same GearCards the reward
+## screen deals. Picking works the same way too: choose a card (1-3), then Take (Enter) or Skip (S).
 ## Sends prog_* run actions through session.submit_run. Amber = something to click,
-## teal = Infection, a player-colour stripe marks whose soldier it is.
+## teal = Infection, a player-colour ring marks whose soldier it is.
 
 const Styles := preload("res://ui/styles.gd")
 const W := preload("res://ui/widgets.gd")
 const Feel := preload("res://ui/ui_feel.gd")
 const Tips := preload("res://ui/tips/tips.gd")
 const Icons := preload("res://ui/icons.gd")
-const Draw := preload("res://ui/bloom_draw.gd")
-const IconArt := preload("res://ui/icon_art.gd")
+const UI := preload("res://ui/gear/gear_ui.gd")
+const GearCard := preload("res://ui/gear/gear_card.gd")
 
-const CARD_W := 250.0
-const CARD_H := 460.0
 const HERO_W := 330.0
 const MAX_W := 1380.0
-## Headroom above the soldier strip for the lit tab's glow (primary button glow is 16 px, 22 on hover).
-const STRIP_GLOW := 24
 
 var run: RunState
 var session
@@ -30,6 +25,16 @@ var _fit: W.FitBox
 ## The soldier whose cards are on screen.
 var _sel := -1
 var _portrait: W.Portrait
+var _inf_bar: W.InfBar
+var _inf_num: Label
+## The cards on screen, what each one submits, and the chosen one (-1 = none yet).
+var _cards: Array = []
+var _acts: Array = []
+var _card := -1
+## The buttons under the cards; a host may add its own (the reward screen puts Loadout there).
+var bar: HBoxContainer
+var _skip: Button
+var _take: Button
 
 
 func setup(p_run: RunState, p_session) -> void:
@@ -40,10 +45,24 @@ func setup(p_run: RunState, p_session) -> void:
 	_fit = W.FitBox.new()   # menus never scroll
 	_fit.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(_fit)
+	var page := Styles.vbox(18)
+	_fit.add_child(page)
 	_list = VBoxContainer.new()
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_list.add_theme_constant_override("separation", 16)
-	_fit.add_child(_list)
+	_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_list.alignment = BoxContainer.ALIGNMENT_CENTER
+	_list.add_theme_constant_override("separation", 22)
+	page.add_child(_list)
+	bar = Styles.hbox(16)
+	bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	_skip = UI.button("SKIP", false, "S")
+	_skip.pressed.connect(skip)
+	bar.add_child(_skip)
+	_take = UI.button("TAKE", true, "Enter")
+	_take.custom_minimum_size.x = 300
+	_take.pressed.connect(take)
+	bar.add_child(_take)
+	page.add_child(bar)
 	if run.has_signal("event"):
 		run.event.connect(func(_ev): rebuild())
 	rebuild()
@@ -74,7 +93,12 @@ func rebuild() -> void:
 		_list.remove_child(c)
 		c.queue_free()
 	_portrait = null
+	_cards.clear()
+	_acts.clear()
+	_card = -1
 	var waiting := _waiting()
+	_skip.visible = not waiting.is_empty()
+	_take.visible = not waiting.is_empty()
 	if waiting.is_empty():
 		_list.add_child(Styles.caps("No rank-ups waiting", 18, Styles.MUTED))
 		return
@@ -84,28 +108,23 @@ func rebuild() -> void:
 			cur = w
 	_sel = cur[1].id
 	if waiting.size() > 1:
-		# The scroll box clips, so leave room above the strip for the lit tab's glow.
-		var pad := MarginContainer.new()
-		pad.add_theme_constant_override("margin_top", STRIP_GLOW)
-		pad.add_child(_strip(waiting))
-		_list.add_child(pad)
+		_list.add_child(_strip(waiting))
 	var intro := Signatures.intro_for(cur[1]) if Progression.pending_picks(cur[1]) > 0 else ""
 	if intro != "":
 		var rcap := CenterBox.new(MAX_W)
 		rcap.add_child(_reveal(intro))
 		_list.add_child(rcap)
-	var main := Styles.hbox(18)
+	var main := Styles.hbox(26)
 	main.alignment = BoxContainer.ALIGNMENT_CENTER
+	main.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	main.add_child(_hero(cur[0], cur[1]))
-	var cards := _cards(cur[0], cur[1])
-	cards.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	main.add_child(cards)
-	# Cards share the width, up to MAX_W in all so they don't stretch thin on wide screens.
-	var cap := CenterBox.new(MAX_W)
-	cap.add_child(main)
-	_list.add_child(cap)
+	_deal(main, cur[0], cur[1])
+	_list.add_child(main)
+	_update_take()
+	# Each soldier's cards are new content: fit them from full size.
+	_fit.refit()
 	if is_inside_tree():
-		Feel.deal(cards.get_children(), 0.06)
+		Feel.deal(_cards, 0.06)
 
 
 # ------------------------------------------------------------------ soldier strip
@@ -121,8 +140,10 @@ func _strip(waiting: Array) -> Control:
 		b.focus_mode = Control.FOCUS_NONE
 		b.toggle_mode = true
 		b.button_pressed = on
-		Styles.style_button(b, "primary" if on else "ghost", 10)
-		Styles.round_button(b, Styles.PILL)
+		Styles.style_button(b, "ghost", 10)
+		if on:   # lit like the reward screen's tabs: the amber fill is kept for the one button to press
+			for state in ["normal", "hover", "pressed", "hover_pressed"]:
+				b.add_theme_stylebox_override(state, UI.box(UI.HELD, UI.AMBER, 2))
 		var row := Styles.hbox(10)
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
@@ -131,10 +152,10 @@ func _strip(waiting: Array) -> Control:
 		row.add_child(por)
 		var names := Styles.vbox(0)
 		names.alignment = BoxContainer.ALIGNMENT_CENTER
-		names.add_child(Styles.caps(str(r.get("name", "")), 18, Styles.GROUND if on else Styles.TEXT))
+		names.add_child(Styles.caps(str(r.get("name", "")), 18, Styles.TEXT))
 		var mut := Progression.pending_picks(r) == 0
 		names.add_child(Styles.caps("Mutation" if mut else "Rank %d" % int(r.prog.get("rank", 1)), 14,
-			Styles.GROUND if on else (Styles.TEAL if mut else Styles.AMBER)))
+			Styles.TEAL if mut else Styles.AMBER))
 		row.add_child(names)
 		b.add_child(row)
 		b.custom_minimum_size = Vector2(0, 64)
@@ -155,12 +176,10 @@ func _strip(waiting: Array) -> Control:
 ## Portrait, name and class, the rank badge and what the promotion gave, stats and Infection.
 func _hero(p: int, r: Dictionary) -> Control:
 	var pcol := Styles.player_color(p)
-	var who := W.Frame.new(Vector4(20, 16, 18, 16))
-	who.stripe = pcol
-	who.set_look(Color(0.043, 0.065, 0.103, 0.92), Styles.BORDER_SOFT, Styles.AMBER, false)
-	who.custom_minimum_size = Vector2(HERO_W, 0)
-	var info := Styles.vbox(16)
-	who.add_child(info)
+	# Straight on the backdrop: the cards are the only boxes on this screen.
+	var info := Styles.vbox(26)
+	info.custom_minimum_size = Vector2(HERO_W, 0)
+	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var head := Styles.hbox(14)
 	var inf := int(r.get("infection", 0))
 	_portrait = W.Portrait.new(116)
@@ -182,17 +201,16 @@ func _hero(p: int, r: Dictionary) -> Control:
 		info.add_child(_rank_row(r, picks))
 	else:
 		var g := Styles.hbox(10)
-		g.add_child(_disc("mutation", Styles.TEAL, 64))
+		g.add_child(W.Icon.new("mutation", Styles.TEAL, 52, 2.0))
 		var gv := Styles.vbox(0)
 		gv.alignment = BoxContainer.ALIGNMENT_CENTER
 		gv.add_child(Styles.caps("Graft a mutation", 22, Styles.TEAL))
-		gv.add_child(Styles.label("Or skip it", 17, Styles.DIM))
 		g.add_child(gv)
 		info.add_child(g)
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
+	grid.add_theme_constant_override("v_separation", 20)
 	var st := _stats(r)
 	for k in ["max_hp", "aim", "mobility", "defense"]:
 		var t := StatTile.new(k, st[k])
@@ -201,15 +219,16 @@ func _hero(p: int, r: Dictionary) -> Control:
 	info.add_child(grid)
 	var ir := Styles.hbox(8)
 	ir.add_child(W.Icon.new("infection", Styles.TEAL, 22, 1.9))
-	var bar := W.InfBar.new(9.0)
-	bar.set_value(inf)
-	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	ir.add_child(bar)
-	ir.add_child(Styles.mono("%d" % inf, 19, Styles.TEAL))
+	_inf_bar = W.InfBar.new(9.0)
+	_inf_bar.set_value(inf)
+	_inf_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_inf_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ir.add_child(_inf_bar)
+	_inf_num = Styles.mono("%d" % inf, 19, Styles.TEAL)
+	ir.add_child(_inf_num)
 	Tips.term(ir, "infection")
 	info.add_child(ir)
-	return who
+	return info
 
 
 ## The rank badge with pips toward max rank, and what this pick is: a promotion (+1 max HP
@@ -228,15 +247,12 @@ func _rank_row(r: Dictionary, picks: int) -> Control:
 	var pips := W.Pips.new(Vector2(22, 8))
 	pips.set_values(Progression.MAX_RANK, rank, 0, Styles.AMBER)
 	v.add_child(pips)
-	var chips := HFlowContainer.new()
-	chips.add_theme_constant_override("h_separation", 6)
-	chips.add_theme_constant_override("v_separation", 4)
+	var chips := Styles.hbox(14)
 	if promoted and rank > 1:
-		chips.add_child(StatChip.new("+1", "max HP", Styles.HP, 24))
+		chips.add_child(Styles.caps("+1 max HP", 15, Styles.HP))
 	if picks > 1:
-		chips.add_child(W.chip("%d picks" % picks, Styles.AMBER, false, 14))
-	if chips.get_child_count() > 0:
-		v.add_child(chips)
+		chips.add_child(Styles.caps("%d picks" % picks, 15, Styles.AMBER))
+	v.add_child(chips)
 	row.add_child(v)
 	return row
 
@@ -248,10 +264,14 @@ func _stats(r: Dictionary) -> Dictionary:
 		"mobility": int(base.get("mobility", 0)), "defense": 0}
 
 
+## Shows where a mutation would leave the soldier's Infection (-1 = back to now).
 func _preview_inf(to: int) -> void:
-	if _portrait != null and is_instance_valid(_portrait):
-		_portrait.preview = to
-		_portrait.queue_redraw()
+	if _portrait == null or not is_instance_valid(_portrait):
+		return
+	_portrait.preview = to
+	_portrait.queue_redraw()
+	_inf_bar.set_value(_portrait.infection, to)
+	_inf_num.text = "%d" % (to if to >= 0 else _portrait.infection)
 
 
 # ------------------------------------------------------------------ new ability
@@ -261,12 +281,8 @@ func _preview_inf(to: int) -> void:
 ## rules and the gear tags it counts as.
 func _reveal(id: String) -> Control:
 	var def: Dictionary = ClassAbilities.ABILITIES[id]
-	var frame := W.Frame.new(Vector4(20, 14, 20, 14))
-	frame.set_look(Color(0.043, 0.065, 0.103, 0.92), Styles.BORDER_SOFT, Styles.AMBER, false)
-	frame.stripe = Styles.AMBER
-	var row := Styles.hbox(18)
-	frame.add_child(row)
-	var disc := _disc(Icons.ABILITY_ICON.get(id, "ability"), Styles.AMBER, 84)
+	var row := Styles.hbox(22)
+	var disc := W.Icon.new(Icons.ABILITY_ICON.get(id, "ability"), Styles.AMBER, 84, 2.4)
 	disc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(disc)
 	var body := Styles.vbox(6)
@@ -291,128 +307,92 @@ func _reveal(id: String) -> Control:
 		tags.add_child(tl)
 	body.add_child(tags)
 	row.add_child(body)
-	return frame
+	return row
 
 
 # ------------------------------------------------------------------ cards
 
-func _cards(p: int, r: Dictionary) -> Control:
-	var row := Styles.hbox(14)
+## Deals the soldier's cards into `row`: overclocks for the gear they carry, or a mutation offer.
+func _deal(row: Container, p: int, r: Dictionary) -> void:
+	var inf := int(r.get("infection", 0))
 	if Progression.pending_picks(r) > 0:
 		for key in Progression.overclock_offer(run, r):
-			var id := Overclock.item_of(key)
-			var oc := Overclock.branch_of(key)
-			var tag := str(GearData.get_item(id).get("tag", ""))
-			var col := GearData.tag_color(tag) if tag != "" else Styles.AMBER
-			var own := Styles.caps(GearData.item_name(id), 17, Styles.DIM)
-			own.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			own.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			own.custom_minimum_size.x = CARD_W - 40.0
-			row.add_child(_card("weapon", col, Overclock.branch_name(id, oc), tag, [],
-				str(Overclock.branch(id, oc).desc) + ".", "", GearData.desc(id, oc), [own],
-				func(): _submit({"type": "prog_overclock", "player": p, "sid": r.id, "key": key}), IconArt.item(id)))
-		var pass_up := Styles.icon_button("Skip", "close", "ghost", 19, 54)
-		pass_up.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		pass_up.pressed.connect(func(): _submit({"type": "prog_skip_pick", "player": p, "sid": r.id}))
-		row.add_child(pass_up)
+			_add_card(row, r, {"kind": "overclock", "item": Overclock.item_of(key), "oc": Overclock.branch_of(key)},
+				{"type": "prog_overclock", "player": p, "sid": r.id, "key": key}, -1)
+		_skip.set_meta("act", {"type": "prog_skip_pick", "player": p, "sid": r.id})
 	else:
-		var offer: Dictionary = r.prog.offers[0]
-		var inf := int(r.get("infection", 0))
-		for id in offer.cards:
+		for id in r.prog.offers[0].cards:
 			var c := Progression.mutation_card_for(id)
-			var b := MutationBrief.mutation(id)
-			var extra: Array = [_cost(c.graft), W.chip("%s" % Infection.tier_name(c.tier), Styles.TEAL_DIM, false, 14)]
-			var card := _card(b.icon, Styles.TEAL, c.name, c.tag, b.chips, b.short, b.drawback, c.desc, extra,
-				func(): _graft(p, r, id))
-			var graft: int = c.graft
-			card.mouse_entered.connect(func(): _preview_inf(mini(100, inf + graft)))
-			card.mouse_exited.connect(func(): _preview_inf(-1))
-			row.add_child(card)
-		var skip := Styles.icon_button("Skip", "close", "ghost", 19, 54)
-		skip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		skip.pressed.connect(func(): _submit({"type": "prog_skip_offer", "player": p, "sid": r.id}))
-		row.add_child(skip)
-	return row
+			_add_card(row, r, c, {"type": "prog_graft", "player": p, "sid": r.id, "mutation": id}, mini(100, inf + int(c.graft)))
+		_skip.set_meta("act", {"type": "prog_skip_offer", "player": p, "sid": r.id})
 
 
-## "+15" next to the Infection icon: what grafting costs.
-func _cost(n: int) -> Control:
-	var h := Styles.hbox(4)
-	h.add_child(W.Icon.new("infection", Styles.TEAL, 20, 1.8))
-	h.add_child(Styles.mono("+%d" % n, 19, Styles.TEAL))
-	Tips.term(h, "infection")
-	return h
+## `inf_to` is the Infection taking the card would leave, shown on the soldier while it's hovered
+## or chosen (-1 = none).
+func _add_card(row: Container, r: Dictionary, card: Dictionary, act: Dictionary, inf_to: int) -> void:
+	var c: GearCard = GearCard.new()
+	var i := _cards.size()
+	c.setup(card, r, i)
+	c.set_meta("inf_to", inf_to)
+	c.pressed.connect(choose.bind(i))
+	c.mouse_entered.connect(_preview_inf.bind(inf_to))
+	c.mouse_exited.connect(func() -> void: _preview_inf(_cards[_card].get_meta("inf_to") if _card >= 0 else -1))
+	_cards.append(c)
+	_acts.append(act)
+	c.size_flags_vertical = Control.SIZE_FILL   # all as tall as the tallest
+	row.add_child(c)
 
 
-## A pick card: a big icon in a glowing disc, the name, the tag with its set pips, the numbers
-## as stat chips, one short line (and a drawback line for mutations). Hover shows `full`.
-func _card(icon: String, col: Color, title: String, tag: String, stats: Array,
-		short: String, drawback: String, full: String, extra: Array, on_pick: Callable, art: Texture2D = null) -> Control:
-	var b := Button.new()
-	b.custom_minimum_size = Vector2(CARD_W, CARD_H)
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.focus_mode = Control.FOCUS_NONE
-	b.tooltip_text = full
-	Styles.style_button(b, "secondary")
-	Styles.round_button(b, 24)
-	var box := Styles.vbox(12)
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(box)
-	b.resized.connect(func() -> void:
-		box.position = Vector2(16, 16)
-		box.size = b.size - Vector2(32, 32))
-	b.set_meta("body", box)
-	var top := CenterContainer.new()
-	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(IconDisc.new(icon, col, 116, art))
-	box.add_child(top)
-	var name := Styles.keep_words(Styles.caps(title, 30))
-	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	name.custom_minimum_size.x = 60
-	box.add_child(name)
-	var tr := HFlowContainer.new()
-	tr.alignment = FlowContainer.ALIGNMENT_CENTER
-	tr.add_theme_constant_override("h_separation", 8)
-	tr.add_theme_constant_override("v_separation", 6)
-	tr.add_child(TagChip.new(tag))
-	for e in extra:
-		tr.add_child(e)
-	box.add_child(tr)
-	if not stats.is_empty():
-		var sr := HFlowContainer.new()
-		sr.alignment = FlowContainer.ALIGNMENT_CENTER
-		sr.add_theme_constant_override("h_separation", 8)
-		sr.add_theme_constant_override("v_separation", 8)
-		for s in stats:
-			sr.add_child(StatChip.new(str(s[0]), str(s[1]), col, 34))
-		box.add_child(sr)
-	var d := Tips.text(short, 22, Styles.TEXT, 0.0, null, true)
-	box.add_child(d)
-	if drawback != "":
-		var dr := Styles.hbox(6)
-		dr.alignment = BoxContainer.ALIGNMENT_CENTER
-		var di := W.Icon.new("danger", Styles.DANGER_TEXT, 20, 1.8)
-		di.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		dr.add_child(di)
-		var dl := Tips.text(drawback, 19, Styles.DANGER_TEXT)
-		dl.custom_minimum_size.x = 60
-		dr.add_child(dl)
-		box.add_child(dr)
-	# The card is a Button (for its hover look), which doesn't size to what it holds: grow it
-	# to fit, so big text sizes push the card taller instead of spilling out.
-	box.minimum_size_changed.connect(func() -> void:
-		b.custom_minimum_size = Vector2(CARD_W, maxf(CARD_H, box.get_combined_minimum_size().y + 32.0)))
-	b.pressed.connect(func():
-		Feel.sound("pick")
-		on_pick.call())
-	return b
+func choose(i: int) -> void:
+	if i < 0 or i >= _cards.size():
+		return
+	_card = i
+	UI.play(self, "ui_click")
+	for j in _cards.size():
+		_cards[j].set_selected(j == i)
+	_preview_inf(_cards[i].get_meta("inf_to"))
+	_update_take()
 
 
-func _disc(icon: String, col: Color, px: float) -> Control:
-	var d := IconDisc.new(icon, col, px)
-	return d
+func take() -> void:
+	if _card < 0 or _take.disabled:
+		return
+	Feel.sound("pick")
+	_submit(_acts[_card])
+
+
+func skip() -> void:
+	if _skip.visible:
+		_submit(_skip.get_meta("act"))
+
+
+func _update_take() -> void:
+	if _card < 0:
+		UI.set_button(_take, "PICK A CARD", "1-%d" % maxi(1, _cards.size()), false)
+	else:
+		UI.set_button(_take, ("Take %s" % _cards[_card].title()).to_upper(), "Enter")
+
+
+func _unhandled_key_input(ev: InputEvent) -> void:
+	if not ev.pressed or ev.echo or _cards.is_empty() or not is_visible_in_tree() \
+			or get_tree().get_first_node_in_group("loadout_overlay") != null:
+		return
+	match ev.keycode:
+		KEY_1, KEY_2, KEY_3, KEY_4:
+			choose(ev.keycode - KEY_1)
+		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+			take()
+		KEY_S:
+			skip()
+		KEY_TAB:
+			var ids := _waiting().map(func(w): return w[1].id)
+			if ids.size() < 2:
+				return
+			_sel = ids[(ids.find(_sel) + 1) % ids.size()]
+			rebuild()
+		_:
+			return
+	get_viewport().set_input_as_handled()
 
 
 ## Lays its one child out centred, as wide as it can be up to `max_w`.
@@ -437,37 +417,6 @@ class CenterBox extends Container:
 				if c is Control:
 					var w := maxf(minf(size.x, max_w), (c as Control).get_combined_minimum_size().x)
 					fit_child_in_rect(c, Rect2((size.x - w) * 0.5, 0, w, size.y))
-
-
-## A big icon in a dark disc with a soft glow in the card's colour.
-class IconDisc extends Control:
-	const Styles := preload("res://ui/styles.gd")
-	const Icons := preload("res://ui/icons.gd")
-	const Draw := preload("res://ui/bloom_draw.gd")
-	var icon := ""
-	var art: Texture2D
-	var color := Styles.AMBER
-
-	func _init(i: String, c: Color, px: float, a: Texture2D = null) -> void:
-		icon = i
-		art = a
-		color = c
-		custom_minimum_size = Vector2(px, px)
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	func _draw() -> void:
-		var c := size * 0.5
-		var R := minf(size.x, size.y) * 0.5
-		Draw.glow(self, c, R * 1.25, color, 0.55)
-		draw_circle(c, R - 1.0, Styles.GROUND)
-		draw_circle(c, R - 3.0, Color(color, 0.12))
-		draw_arc(c, R - 2.0, 0, TAU, 64, Color(color, 0.75), 2.0, true)
-		var ip := R * 1.05
-		var box := Rect2(c - Vector2(ip, ip) * 0.5, Vector2(ip, ip))
-		if art != null:
-			draw_texture_rect(art, box, false, color)
-			return
-		Icons.draw(self, icon, box, color, maxf(2.0, R * 0.07))
 
 
 ## The rank as a big numeral in a glowing amber disc.
@@ -495,87 +444,27 @@ class RankBadge extends PanelContainer:
 		add_child(v)
 
 
-## A number as a chip: the value big in mono, its label in small caps under it.
-class StatChip extends PanelContainer:
-	const Styles := preload("res://ui/styles.gd")
-
-	func _init(value: String, what: String, col: Color, size := 26) -> void:
-		var sb := Styles.panel_box(Color(col, 0.1), Color(col, 0.45), 12)
-		sb.content_margin_left = 10
-		sb.content_margin_right = 10
-		sb.content_margin_top = 3
-		sb.content_margin_bottom = 5
-		add_theme_stylebox_override("panel", sb)
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", -2)
-		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var n := Styles.mono(value, size, col.lerp(Styles.TEXT, 0.25))
-		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(n)
-		var l := Styles.caps(what, maxi(11, roundi(size * 0.45)), Styles.DIM)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(l)
-		add_child(v)
-
-
 ## One soldier stat: icon, big value, label.
-class StatTile extends PanelContainer:
+class StatTile extends HBoxContainer:
 	const Styles := preload("res://ui/styles.gd")
 	const W := preload("res://ui/widgets.gd")
 	const INFO := {"max_hp": ["health", "Max HP", Styles.HP], "aim": ["shoot", "Aim", Styles.TEXT],
 		"mobility": ["move", "Move", Styles.TEXT], "defense": ["armor", "Defense", Styles.TEXT]}
 
 	func _init(key: String, v: int) -> void:
-		var sb := Styles.panel_box(Color(1, 1, 1, 0.03), Styles.BORDER_SOFT, 12)
-		sb.content_margin_left = 10
-		sb.content_margin_right = 8
-		sb.content_margin_top = 6
-		sb.content_margin_bottom = 6
-		add_theme_stylebox_override("panel", sb)
+		add_theme_constant_override("separation", 10)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var info: Array = INFO[key]
-		var h := Styles.hbox(8)
-		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var ic := W.Icon.new(info[0], info[2], 26, 2.0)
+		var ic := W.Icon.new(info[0], info[2], 30, 2.0)
 		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		h.add_child(ic)
+		add_child(ic)
 		var col := Styles.vbox(-3)
 		var top := Styles.hbox(4)
 		top.add_child(Styles.mono(str(v), 28, Styles.TEXT))
 		col.add_child(top)
 		col.add_child(Styles.caps(info[1], 13, Styles.DIM))
-		h.add_child(col)
-		add_child(h)
+		add_child(col)
 
-
-
-## A tag chip in the tag's own colour (Mark, Guard...).
-class TagChip extends PanelContainer:
-	const Styles := preload("res://ui/styles.gd")
-	const W := preload("res://ui/widgets.gd")
-	const Tips := preload("res://ui/tips/tips.gd")
-
-	func _init(tag: String) -> void:
-		var c := GearData.tag_color(tag) if tag != "" else Styles.DIM
-		var sb := Styles.panel_box(Color(c, 0.1), Color(c, 0.7), Styles.PILL)
-		sb.content_margin_left = 10
-		sb.content_margin_right = 10
-		sb.content_margin_top = 3
-		sb.content_margin_bottom = 3
-		add_theme_stylebox_override("panel", sb)
-		mouse_filter = Control.MOUSE_FILTER_PASS
-		var h := Styles.hbox(8)
-		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		h.add_child(Styles.caps(tag if tag != "" else "No tag", 17, c))
-		if tag != "":
-			Tips.term(self, "tag_" + tag.to_lower())
-		add_child(h)
-
-
-func _graft(p: int, r: Dictionary, id: String) -> void:
-	var act := {"type": "prog_graft", "player": p, "sid": r.id, "mutation": id}
-	_submit(act)
 
 
 func _submit(action: Dictionary) -> void:

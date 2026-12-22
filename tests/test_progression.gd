@@ -431,25 +431,24 @@ func test_pick_screen_picks_for_every_local_soldier() -> void:
 	first.prog.bonus_picks = 0
 	var screen: PanelContainer = Progression.pick_screen().new()
 	screen.setup(run, null)
-	var cards := _pick_cards(screen)
-	assert_eq(cards.size(), 3, "one soldier at a time: three cards")
-	assert_eq(screen.find_children("*", "Button", true, false).size(), 4 + 3 + 1, "a tab per waiting soldier, 3 cards, Skip")
-	cards[0].pressed.emit()
+	assert_eq(screen._cards.size(), 3, "one soldier at a time: three cards")
+	assert_eq(screen._waiting().size(), 4, "a tab per waiting soldier")
+	screen.take()
+	assert_eq(first.prog.mutations.values().size(), 0, "nothing is taken before a card is chosen")
+	screen.choose(1)
+	screen.choose(0)
+	assert_eq(first.prog.mutations.values().size(), 0, "choosing a card is not taking it")
+	screen.take()
 	assert_eq(first.prog.mutations.values().size(), 1, "first card grafted")
 	assert_eq(first.infection, 10, "graft cost")
 	# Each pick moves on to the next soldier still waiting, until the whole squad is done.
 	for i in 3:
-		cards = _pick_cards(screen)
-		assert_eq(cards.size(), 3, "next soldier's overclocks")
-		cards[0].pressed.emit()
+		assert_eq(screen._cards.size(), 3, "next soldier's overclocks")
+		screen.choose(0)
+		screen.take()
 	assert_true(not Progression.has_pending(run), "every soldier picked")
-	assert_eq(_pick_cards(screen).size(), 0, "nothing left to pick")
+	assert_eq(screen._cards.size(), 0, "nothing left to pick")
 	screen.free()
-
-
-## The pick cards on screen (they carry the full rule as their hover text; tabs and Skip don't).
-func _pick_cards(screen: Control) -> Array:
-	return screen.find_children("*", "Button", true, false).filter(func(b): return b.tooltip_text != "" and not b.is_queued_for_deletion())
 
 
 ## True when Icons.draw has a match arm for `id` ("id": or "id", "alias":).
