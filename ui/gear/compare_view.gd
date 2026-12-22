@@ -20,7 +20,7 @@ static var _boost := 0
 const GOOD := Styles.HP
 const BAD := Styles.DANGER_TEXT
 ## Hover-card term for each swap's slot caption.
-const SLOT_TERMS := {"mutation": "mutation", "graft": "graft", "consumable": "pocket",
+const SLOT_TERMS := {"mutation": "mutation", "consumable": "pocket",
 	"cache": "supplies"}
 
 
@@ -124,7 +124,7 @@ static func _side(side: Dictionary, caption: String, cap_col: Color, w: float, s
 	v.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	v.add_child(Styles.caps(caption, _px(10), cap_col))
 	if side.is_empty():
-		var empty := "Open" if s.kind == "graft" else ("None" if s.kind in ["mutation", "consumable"] else "Empty")
+		var empty := "None" if s.kind in ["mutation", "consumable"] else "Empty"
 		v.add_child(Styles.caps(empty, _px(15), Styles.MUTED))
 		return v
 	var rar := str(side.get("rarity", ""))
@@ -350,9 +350,7 @@ static func _px(n: int) -> int:
 static func _side_color(kind: String, rar: String) -> Color:
 	match kind:
 		"mutation":
-			return Styles.TEAL
-		"graft":
-			return Styles.TEAL if rar == "bloom" else Color("#9fb4c8")
+			return Styles.STEEL if rar == MutationData.MACHINE else Styles.TEAL
 		"consumable", "cache":
 			return Styles.TEXT
 	return UI.rarity_color(rar) if rar != "" else Styles.TEXT
@@ -366,8 +364,6 @@ static func _meta_text(kind: String, side: Dictionary) -> String:
 			return GearData.RARITY_NAMES.get(rar, rar.capitalize()) + (" · " + oc if oc != "" else "")
 		"gun":
 			return GearData.RARITY_NAMES.get(rar, "Signature") if rar != "" else "Signature"
-		"graft":
-			return "Bloom" if rar == "bloom" else "Machine"
 		"consumable":
 			return "×%d" % int(side.get("charges", 0)) if int(side.get("charges", 0)) > 0 else ""
 	return rar.capitalize()

@@ -27,8 +27,6 @@ var run: RunState
 var session
 var _list: VBoxContainer
 var _fit: W.FitBox
-## sid -> partner sid picked for a Bonded card
-var _partner := {}
 ## The soldier whose cards are on screen.
 var _sel := -1
 var _portrait: W.Portrait
@@ -329,8 +327,6 @@ func _cards(p: int, r: Dictionary) -> Control:
 			var graft: int = c.graft
 			card.mouse_entered.connect(func(): _preview_inf(mini(100, inf + graft)))
 			card.mouse_exited.connect(func(): _preview_inf(-1))
-			if c.bonded:
-				card.get_meta("body").add_child(_partner_picker(r))
 			row.add_child(card)
 		var skip := Styles.icon_button("Skip", "close", "ghost", 19, 54)
 		skip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -577,27 +573,8 @@ class TagChip extends PanelContainer:
 		add_child(h)
 
 
-## Bonded mutations pick a partner: another player's soldier in co-op, any other soldier solo.
-func _partner_picker(r: Dictionary) -> Control:
-	var opt := OptionButton.new()
-	opt.mouse_filter = Control.MOUSE_FILTER_STOP
-	var sids: Array = []
-	for o in Progression.bond_partners(run, r):
-		sids.append(o.id)
-		opt.add_item("Bond with %s" % o.get("name", "?"))
-	if sids.is_empty():
-		opt.add_item("Needs another player's soldier" if run.players.size() > 1 else "Needs a second soldier")
-		opt.disabled = true
-	else:
-		_partner[r.id] = sids[0]
-		opt.item_selected.connect(func(i): _partner[r.id] = sids[i])
-	return opt
-
-
 func _graft(p: int, r: Dictionary, id: String) -> void:
 	var act := {"type": "prog_graft", "player": p, "sid": r.id, "mutation": id}
-	if MutationData.get_def(id).get("bonded", false):
-		act["partner"] = _partner.get(r.id, -1)
 	_submit(act)
 
 

@@ -60,7 +60,7 @@ func test_synthetic_events_play_without_errors() -> void:
 		{"type": "hunker", "unit": soldier.id},
 		{"type": "infection", "unit": soldier.id, "value": 45, "tier": 2},
 		{"type": "ability", "unit": soldier.id, "ability": "suppress", "target": enemy.id},
-		{"type": "mutation", "unit": soldier.id, "mutation": "spore_burst", "cell": Vector2i(3, 3)},
+		{"type": "mutation", "unit": soldier.id, "mutation": "rampage", "cell": Vector2i(3, 3)},
 		{"type": "lapse", "unit": soldier.id},
 		{"type": "recover", "unit": soldier.id},
 		{"type": "hazard", "kind": "fire", "cells": [Vector2i(3, 3), Vector2i(4, 3)], "turns": 2, "source": soldier.id, "spare": -1},
@@ -1000,7 +1000,7 @@ func test_grafted_soldiers_wear_their_parts() -> void:
 	var GraftKit := preload("res://view/graft_kit.gd")
 	var u := UnitData.make("trooper", Types.Team.PLAYER)
 	u.owner_player = 0
-	Grafts.apply_to_unit(u, {"grafts": {"head": "targeting_optic", "arm": "bloom_limb", "chest": "plated_ribs", "legs": "runner_legs"}})
+	u.status["grafts"] = {"head": "targeting_optic", "arm": "bloom_limb", "chest": "plated_ribs", "legs": "runner_legs"}
 	var uv = preload("res://view/unit_view.gd").new()
 	uv.build(u)
 	var props: Array[String] = GraftKit.props(uv._model)
@@ -1028,7 +1028,7 @@ func test_every_item_and_mutation_has_a_look() -> void:
 	for id in GearData.CONSUMABLES:
 		assert_true(not GearKit._pocket(id, 0).is_empty() and GearKit.POCKET_LOOKS.has(id), "pocket item %s has a look" % id)
 	for id in MutationData.MUTATIONS:
-		assert_true(not MutationKit._parts(id).is_empty(), "mutation %s has growths" % id)
+		assert_true(not MutationKit._parts(id).is_empty() or GraftData.PARTS.has(MutationData.get_def(id).get("part", "")), "mutation %s shows on the body" % id)
 
 
 ## A soldier wears the armour, gadget and loaded pockets in their replicated state, and the

@@ -66,8 +66,7 @@ static func add_serum(run: RunState, player: int, samples: int, reason := "node"
 
 
 static func set_infection(run: RunState, rec: Dictionary, value: int) -> void:
-	var low: int = RunHooks.call_static("Grafts", "record_floor", [rec], 0)   # Bloom grafts
-	rec.infection = clampi(value, mini(low, MAX_INFECTION_OUT_OF_FIGHT), MAX_INFECTION_OUT_OF_FIGHT)
+	rec.infection = clampi(value, 0, MAX_INFECTION_OUT_OF_FIGHT)
 	emit(run, {"type": "soldier_infection", "sid": rec.id, "value": rec.infection})
 
 
@@ -102,13 +101,14 @@ static func mutation_name(id: String) -> String:
 	return RunHooks.call_static("Progression", "mutation_name", [id], fallback)
 
 
-## Gives a random mutation the soldier doesn't have; returns its id, or "" if none is left.
-static func add_random_mutation(run: RunState, rec: Dictionary) -> String:
+## Gives a random mutation the soldier doesn't have (of tier slot `slot`, if named); returns its
+## id, or "" if none is left.
+static func add_random_mutation(run: RunState, rec: Dictionary, slot := "") -> String:
 	var id := ""
 	if RunHooks.has("Progression", "grant_random_mutation"):
 		# Progression adds the graft's own Infection; the event sets its own number instead.
 		var before: int = rec.infection
-		id = RunHooks.call_static("Progression", "grant_random_mutation", [run, rec], "")
+		id = RunHooks.call_static("Progression", "grant_random_mutation", [run, rec, slot], "")
 		rec.infection = before
 	else:
 		var have := mutations_of(rec)

@@ -25,7 +25,6 @@ extends RefCounted
 ## enemy phase of the turn concealment broke: "everyone on overwatch, then open fire" pays off.
 
 const DETECT_RADIUS := 4.0
-const HUSH_RADIUS := 2.0      # Hive Hush: the Infected take you for one of their own
 const AMBUSH_AIM := 15
 const PATROL_CHANCE := 0.6
 const PATROL_STEP := 3        # tiles per patrol move
@@ -89,8 +88,7 @@ static func detects(s: GameState, watcher: Unit, h: Unit) -> bool:
 		return false
 	if GearFx.in_smoke(s, h):
 		return false
-	var r := HUSH_RADIUS if Kit.awake(h, "hive_hush") else DETECT_RADIUS
-	return watcher.pos.distance_to(h.pos) <= r and Combat.can_see(s, watcher.pos, h.pos)
+	return watcher.pos.distance_to(h.pos) <= DETECT_RADIUS and Combat.can_see(s, watcher.pos, h.pos)
 
 
 ## Cells where one of ours would be spotted by a dormant enemy in `watchers` (the view passes

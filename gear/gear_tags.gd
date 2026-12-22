@@ -72,7 +72,7 @@ static func normalize(tag: String) -> String:
 	return ""
 
 
-## Links a soldier's class trait, equipped gear and gun make and take: {"makes": [...], "takes": [...]}.
+## Links a soldier's class trait, equipped gear, gun and mutations make and take: {"makes": [...], "takes": [...]}.
 static func links(record) -> Dictionary:
 	var out := {"makes": (GearData.CLASS_MAKES.get(str(record.get("kind", "")), []) as Array).duplicate(), "takes": []}
 	var ids: Array = Loadout.equipped(record).map(func(e): return e.id)
@@ -81,6 +81,13 @@ static func links(record) -> Dictionary:
 		var d := GearData.get_item(id)
 		for side in out:
 			for l in d.get(side, []):
+				if not out[side].has(l):
+					out[side].append(l)
+	var p = _prog()
+	if provides(p, "links"):
+		var grown: Dictionary = p.links(record)
+		for side in out:
+			for l in grown[side]:
 				if not out[side].has(l):
 					out[side].append(l)
 	return out

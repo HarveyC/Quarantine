@@ -35,6 +35,7 @@ const AMBER_DEEP := Color("d9822a")
 const AMBER_DARK := Color("2a1604")
 const TEAL := Color("3fe0c5")
 const TEAL_DIM := Color("7fb9ae")
+const STEEL := Color("9fb4c8")          # Machine mutations: bolted on, not grown
 const TEAL_DEEP := Color("127a6b")
 const DANGER := Color("ff5fa2")
 ## Squad Concealment (HUD chip, detection tips): cold moonlight blue.

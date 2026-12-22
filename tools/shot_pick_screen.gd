@@ -12,7 +12,7 @@ func _init() -> void:
 		r.infection = 30
 	var first: Dictionary = run.squad()[0]
 	first.prog.bonus_picks = 0
-	first.prog.offers.append({"cards": ["hollow_bones", "shared_blood", "rampage"], "source": "nest"})
+	first.prog.offers.append({"cards": ["hollow_bones", "leech_bite", "rampage"], "source": "nest"})
 	root.size = Vector2i(1280, 720)
 	var bg := ColorRect.new()
 	bg.color = Color("1d1f1c")

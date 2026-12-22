@@ -33,10 +33,10 @@ func _root() -> Window:
 
 
 func test_body_text_bolds_terms() -> void:
-	var t: RichTextLabel = TermText.make("Infection from spores is halved. Beds in: -1 move next fight.", 15, Styles.DIM, 280)
-	assert_true(t.terms.has("bedding_in"), "\"Beds in\" is a term")
+	var t: RichTextLabel = TermText.make("Infection from spores is halved. Full cure: -1 move next fight.", 15, Styles.DIM, 280)
+	assert_true(t.terms.has("full_cure"), "\"Full cure\" is a term")
 	assert_true(t.terms.has("mobility") and t.terms.has("infection"), "move and Infection are terms")
-	assert_true(t.text.contains("[url=bedding_in][b]"), "a term is a bold link")
+	assert_true(t.text.contains("[url=full_cure][b]"), "a term is a bold link")
 	assert_eq(t.text.count("[url="), t.terms.size(), "each term is linked once")
 	assert_eq(t.mouse_filter, Control.MOUSE_FILTER_PASS, "text with terms takes hover, passes clicks on")
 	var plain: RichTextLabel = TermText.make("Reliable at any range.", 15)
@@ -75,7 +75,7 @@ func test_term_links_in_cards_are_bold() -> void:
 
 
 func test_cards_use_bold_terms() -> void:
-	# A Refit offer reads "... Beds in: -1 move next fight."; a gear card's effect line is
+	# A Machine mutation's text names statuses; a gear card's effect line is
 	# rules text too. Both must come out as linked text, not a plain label.
 	var holder := Control.new()
 	holder.theme = Styles.make_theme()
@@ -153,7 +153,7 @@ func _collect(v: Variant, under: String, out: Array[String]) -> void:
 func _known_names() -> Dictionary:
 	var out := {}
 	var tables: Array = [GearData.ITEMS, GearData.KEYSTONES, GearData.CONSUMABLES, GearData.DOCTRINES,
-		Weapons.TABLE, Passives.PASSIVES, MutationData.MUTATIONS, GraftData.GRAFTS,
+		Weapons.TABLE, Passives.PASSIVES, MutationData.MUTATIONS, 
 		UnitData.SOLDIERS, UnitData.ENEMIES, EnemyAbilities.DEFS, ClassAbilities.ABILITIES]
 	for table in tables:
 		for id in table:

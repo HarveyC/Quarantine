@@ -26,7 +26,7 @@ static func new_mission_on_grid(grid: Grid, squad: Array, enemies: Array[String]
 			RunSoldier.apply_entry(s, u, squad[i])
 		elif squad[i].has("prog"):
 			Progression.apply_record(u, squad[i].prog)
-		Ammo.setup(u)   # last: gear, perks, Grafts and mutations all move the magazine
+		Ammo.setup(u)   # last: gear, perks, Body parts and mutations all move the magazine
 	s.players.assign(players.keys())
 	for i in enemies.size():
 		var spawn := s.grid.enemy_spawns[i % s.grid.enemy_spawns.size()]
@@ -171,9 +171,6 @@ static func action_losses(s: GameState, u: Unit) -> Array[Dictionary]:
 	if s.turn == 1 and u.status.get("first_turn_action_loss", false):
 		out.append({"key": "", "icon": "event", "title": "Shaken", "lost": 1,
 			"text": "Whispers: fighting the voices costs 1 action this first turn."})
-	if u.status.get("k_lose_action") == s.turn:
-		out.append({"key": "", "icon": "mutation", "title": "Twin Sight", "lost": 1,
-			"text": "Twin Sight: strayed too far from the bonded soldier, 1 action lost this turn."})
 	if u.status.get("k_surge_penalty") == s.turn:
 		out.append({"key": "", "icon": "mutation", "title": "Crash", "lost": 1,
 			"text": "Adrenal Surge crash: only 1 action this turn."})
@@ -288,7 +285,6 @@ static func _do_move(s: GameState, u: Unit, to: Vector2i, careful := false) -> v
 ## A Warden's Guard bash can stop the move short (ClassAbilities.resolve_guards).
 static func move_along(s: GameState, u: Unit, to: Vector2i) -> void:
 	var path := s.grid.find_path(u.pos, to, s.occupied(u.id), false, Grafts.climbs(u))
-	var origin := u.pos
 	u.hunkered = false
 	GearFx.on_move(s, u, path.size())
 	Kit.on_move(s, u, path.size())
@@ -356,7 +352,7 @@ static func move_along(s: GameState, u: Unit, to: Vector2i) -> void:
 		s.emit({"type": "move", "unit": u.id, "from": from, "path": segment})
 	if not snared.is_empty():
 		s.emit({"type": "snared", "unit": u.id, "cell": snared.cell, "by": snared.by})
-	Grafts.after_move(s, u, origin)
+	Grafts.after_move(s, u, walked.size() if not snared.is_empty() else path.size())
 	GearTricks.after_move(s, u)
 	Hazards.on_move(s, u, walked if not snared.is_empty() else path)
 

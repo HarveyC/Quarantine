@@ -166,7 +166,7 @@ static func _last_echo(s: GameState, boss: Unit) -> void:
 ## The soldier with the least HP (most Infection breaks a tie): the one the Last Echo mirrors.
 static func weakest_soldier(s: GameState) -> Unit:
 	var best: Unit = null
-	for u in s.living(Types.Team.PLAYER):
+	for u in Deployables.soldiers(s):   # never a turret or barricade
 		if best == null or u.hp < best.hp or (u.hp == best.hp and u.infection > best.infection):
 			best = u
 	return best

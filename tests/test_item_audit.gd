@@ -180,13 +180,6 @@ func _cases() -> Dictionary:
 		"check": func(x): return "" if x.near.hp < x.near.max_hp else "no cut"}
 	c["provoke"] = {"abilities": ["provoke"], "kind": "reaper", "act": func(x): return {},
 		"check": func(x): return "" if Signatures.provoking(x.s, x.u) else "not provoking"}
-	# Bloom graft abilities (Grafts): the arm's claw and the legs' leap.
-	c["bloom_claw"] = {"kind": "trooper", "pre": func(x): Grafts.apply_to_unit(x.u, {"grafts": {"arm": "bloom_limb"}}),
-		"act": func(x): return {"target": x.near.id},
-		"check": func(x): return "" if x.near.hp < 30 else "no damage"}
-	c["runner_leap"] = {"kind": "trooper", "pre": func(x): Grafts.apply_to_unit(x.u, {"grafts": {"legs": "runner_legs"}}),
-		"act": func(x): return {"cell": Vector2i(6, 7)},
-		"check": func(x): return "" if x.u.pos == Vector2i(6, 7) else "didn't land"}
 	return c
 
 

@@ -273,7 +273,7 @@ func _key_legend() -> Control:
 			# The one legend entry that is also a button.
 			item.mouse_filter = Control.MOUSE_FILTER_STOP
 			item.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-			item.tooltip_text = "Gear, pockets and grafts of your squad  [I]"
+			item.tooltip_text = "Gear, pockets and mutations of your squad  [I]"
 			item.gui_input.connect(func(e: InputEvent) -> void:
 				if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 					open_loadout())

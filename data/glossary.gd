@@ -28,7 +28,7 @@ static var _labels := {}   # lower-case exact labels -> key (find() only)
 static var _link_color: Variant = null   # set by bbcode() for the links it writes
 
 ## Abilities whose own icon Icons draws; the rest show the generic one.
-const ABILITY_ICONS := ["incinerate", "siphon", "lunge", "bash", "shield_charge", "bloom_claw", "breach", "runner_leap",
+const ABILITY_ICONS := ["incinerate", "siphon", "lunge", "bash", "shield_charge", "breach",
 	"lockdown", "deadeye", "quarantine_field", "bring_down", "flashover", "vent", "death_sweep", "provoke"]
 ## Short names an ability goes by in text ("Bash the first enemy...").
 ## Abilities named like a gear tag or status, kept out of plain-word linking.
@@ -227,11 +227,11 @@ static func _build() -> Dictionary:
 		"see": ["infection", "echo", "lapse"],
 		"aliases": ["Turned"]}
 	t["mutation"] = {"name": "Mutation", "kind": "power", "icon": "mutation", "tone": "teal",
-		"line": "A Bloom power growing in a soldier. Asleep until {infection} reaches its tier.",
+		"line": "A power growing in a soldier. Asleep until {infection} reaches its tier.",
 		"art": "tiers",
 		"stats": [["3", "slots"], ["%d" % Infection.EXPOSED_AT, "first wakes"]],
-		"more": ["Below its tier a mutation goes dormant again.", "Active ones cost Infection to use.", "Each awake mutation counts as 1 {tag_strain|Strain}."],
-		"see": ["infection", "tag_strain"],
+		"more": ["Below its tier a mutation goes dormant again.", "Active ones cost Infection to use.", "A new one replaces whatever its slot held.", "{machine_part|Machine} ones never sleep."],
+		"see": ["infection", "machine_part", "tag_strain"],
 		"aliases": ["Mutations", "Dormant", "Awake"]}
 	t["echo"] = {"name": "Echo", "kind": "enemy", "icon": "skull", "tone": "danger",
 		"line": "A soldier who {turning|Turned} in an earlier run, back as a named elite.",
@@ -850,7 +850,7 @@ static func _build() -> Dictionary:
 		"art": "hp_pips",
 		"more": ["A part-filled pip is part of its HP.", "The bigger the multiplier, the deeper the pip colour.", "Soldiers and small enemies draw one pip per HP.", "The pink hatching is the HP the shot you are aiming could take."],
 		"see": ["healing"], "scan": false}
-	# --- Field hospital treatments and grafts -----------------------------------------------
+	# --- Field hospital treatments and Machine mutations -----------------------------------------------
 	t["patch_up"] = {"name": "Patch up", "kind": "treatment", "icon": "patch", "tone": "hp",
 		"line": "Field hospital treatment: back to full HP, and one {injury|injury} closes.",
 		"art": "healing",
@@ -869,25 +869,16 @@ static func _build() -> Dictionary:
 		"line": "Field hospital treatment: {serum} burns the Bloom out completely.",
 		"art": "",
 		"stats": [["0", "Infection"], ["%d" % (FieldHospital.CURE_SAMPLES / 2), "Serum doses"], ["+%d" % FieldHospital.OUTBREAK_COST, "Outbreak"]],
-		"more": ["Every {mutation} goes too.", "{scar|Scars} stay.", "A {graft|Bloom part} keeps a floor of %d Infection it can't clear." % GraftData.FLOOR_PER_PART],
+		"more": ["Every Bloom {mutation} goes too.", "{scar|Scars} and {machine_part|Machine} mutations stay."],
 		"see": ["serum", "infection", "mutation"],
 		"aliases": ["Cure", "Cured"]}
-	t["graft"] = {"name": "Graft", "kind": "body part", "icon": "graft", "tone": Color("#b9c6cf"),
-		"line": "A replaced body part. Machine Refits are steel, Bloom parts grow in.",
+	t["machine_part"] = {"name": "Machine", "kind": "mutation", "icon": "refit", "tone": Color("#b9c6cf"),
+		"line": "A {mutation|mutation} slot filled with hardware. Works at any {infection}.",
 		"art": "",
-		"stats": [["%d" % GraftData.SLOTS.size(), "slots"], ["%d" % GraftData.FROM_ACT, "from Act"], ["%d" % GraftData.FROM_RANK, "from Rank"]],
-		"more": ["Head, Arm, Chest and Legs; Machine and Bloom mix on one soldier.",
-			"Machine: -%d%% {infection} gain per part (max %d%%)." % [GraftData.GAIN_CUT_PER_PART * 10, GraftData.GAIN_CUT_MAX * 10],
-			"Bloom: +%d Infection, and a floor of %d per part that Serum can't clear." % [GraftData.BLOOM_INFECTION, GraftData.FLOOR_PER_PART]],
-		"see": ["refit", "amputate", "infection"],
-		"aliases": ["Grafts", "Grafted", "Machine graft", "Machine part", "Machine parts", "Machine Refit", "Bloom part", "Bloom parts", "Bloom graft"]}
-	t["refit"] = {"name": "Refit", "kind": "treatment", "icon": "refit", "tone": Color("#b9c6cf"),
-		"line": "Field hospital treatment: a Machine {graft|graft} for a free body slot.",
-		"art": "",
-		"stats": [["%d" % GraftData.REFIT_PRICE, "Supplies"], ["%d" % GraftData.BEDDING_MOBILITY, "move next fight"]],
-		"more": ["One part is offered per soldier per visit.", "Hazmat pays %d." % GraftData.HAZMAT_REFIT_PRICE, "The move penalty wears off after one fight while it beds in."],
-		"see": ["graft", "amputate", "supplies"],
-		"aliases": ["Refits", "Refitted"]}
+		"stats": [["0", "Infection"], ["%d+" % MutationData.MACHINE_PRICE.exposed, "Supplies"]],
+		"more": ["Sold at the Supply depot.", "A Shrieker's scream jams it until the end of your next turn.", "{serum|Serum} doesn't remove it."],
+		"see": ["mutation", "supplies"],
+		"aliases": ["Machine part", "Machine parts", "Machine mutation", "Machine mutations"], "scan": false}
 	t["lobby_ready"] = {"name": "Ready up", "kind": "status", "icon": "check", "tone": Color("#e8a33d"),
 		"line": "Tell the host your squad is set. The host can start the run once every player is ready.",
 		"art": "",
@@ -895,20 +886,6 @@ static func _build() -> Dictionary:
 		"more": ["Changing your squad takes your Ready back.", "The host is always ready."],
 		"see": [],
 		"aliases": []}
-	t["bedding_in"] = {"name": "Beds in", "kind": "status", "icon": "refit", "tone": Color("#b9c6cf"),
-		"line": "A fresh Machine part is still settling: {mobility|move} is down for the next fight only.",
-		"art": "",
-		"stats": [["%d" % GraftData.BEDDING_MOBILITY, "move"], ["1", "fight"]],
-		"more": ["It wears off on its own after that fight."],
-		"see": ["refit", "graft", "mobility"],
-		"aliases": ["Bedding in"]}
-	t["amputate"] = {"name": "Amputate", "kind": "treatment", "icon": "amputate", "tone": Color("#b9c6cf"),
-		"line": "Field hospital treatment: cut out a Bloom {graft|graft} and Refit the slot.",
-		"art": "",
-		"stats": [["%d" % GraftData.AMPUTATE_PRICE, "Supplies"], ["-%d" % GraftData.AMPUTATE_HP, "HP"]],
-		"more": ["The slot gets its Machine part straight away.", "Its Infection floor goes with it."],
-		"see": ["graft", "refit"],
-		"aliases": ["Amputated", "Amputation"]}
 	t["injury"] = {"name": "Injury", "kind": "wound", "icon": "wound", "tone": "danger",
 		"line": "A wound carried out of a fight. {patch_up} closes one per visit.",
 		"art": "",
