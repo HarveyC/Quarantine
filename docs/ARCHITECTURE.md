@@ -17,7 +17,7 @@ running the same `Rules.apply` on each, so every state change must go through `R
 | `infection/` | `Infection` | **infection** | Meter, tiers, mutation powers, Lapse rolls, Turning, cure |
 | `ai/` | `EnemyAI` | **ai** | Enemy and Lapsed-soldier decisions |
 | `objectives/` | `Objectives` | **maps** | Fight objectives: win/lose rules, civilians, bonus objective, HUD line |
-| `hazards/` | `Hazards` | **maps** | Fire, spore and acid tiles: placement, hits, ageing |
+| `hazards/` | `Hazards` | **maps** | Fire, spore and acid tiles: placement, hits, ageing. `Rules.walk_path` takes soldiers round them when the same move still gets there |
 | `vision/` | `Vision` | **fog of war** | Squad vision, explored cells, hidden enemies, exposure, senses |
 | `mapgen/`, `maps/` | `MapGen` | **maps** | Seeded tactical maps from hand-made parcels, per biome and objective |
 | `elevation/` | `Elevation` | **maps** | High ground: aim and cover from height, in-fight level changes |

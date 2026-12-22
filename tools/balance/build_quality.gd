@@ -8,6 +8,8 @@ extends RefCounted
 ##   lane       each piece plugs into at least one other
 ##   full       one of the THEMES below, picked at random: a source, what spreads it and what pays it
 ##              off, and, in Act 3, the Keystone that rewrites it
+## From Act 3 the other levels with items carry a Keystone too (the Act 2 boss pays one): a random one for
+## scattered, one that reads the build for lane.
 ## Nothing here ships in the game.
 
 const LEVELS: Array[String] = ["none", "scattered", "lane", "full"]
@@ -33,11 +35,11 @@ const SLOT_ORDER: Array[String] = ["body", "head", "offhand", "weapon", "ammo", 
 const THEMES := {
 	"mark": {"gear": ["steady_hands", "flare_launcher", "chain_link", "echo_array", "targeting_optic"], "keystone": "ks_warrant"},
 	"burn": {"gear": ["flame_coat", "incendiary_rounds", "headhunter", "cinder_lens", "flash_fry"], "keystone": "ks_wildfire"},
-	"suppress": {"gear": ["plated_rig", "sig_lockdown", "pressure_nozzle", "cascade_rounds", "bounty_ledger"], "keystone": "ks_crossfire"},
-	"overwatch": {"gear": ["bipod", "expanding_rounds", "headhunter", "hair_trigger", "sentry_turret"], "keystone": "ks_field_of_fire"},
+	"suppress": {"gear": ["shock_rounds", "plated_rig", "pressure_nozzle", "rig_suppress", "bounty_ledger"], "keystone": "ks_crossfire"},
+	"overwatch": {"gear": ["patient_eye", "expanding_rounds", "headhunter", "hair_trigger", "deployable_cover"], "keystone": "ks_field_of_fire"},
 	"shots": {"gear": ["match_rounds", "steady_hands", "double_tap", "kill_chain", "sig_death_sweep"], "keystone": "ks_last_round"},
-	"close": {"gear": ["exo_frame", "choke", "breach_and_clear", "headhunter", "flash_fry"], "keystone": "ks_perfect_storm"},
-	"strain": {"gear": ["adrenal_pump", "spore_rounds", "plated_ribs", "serum_lance", "kill_chain"], "keystone": "ks_early_bloom"},
+	"close": {"gear": ["slug_rounds", "choke", "exo_frame", "retaliation_plate", "headhunter"], "keystone": "ks_perfect_storm"},
+	"strain": {"gear": ["adrenal_pump", "spore_rounds", "plated_ribs", "double_tap", "kill_chain"], "keystone": "ks_early_bloom"},
 	"purge": {"gear": ["hazard_liner", "purifier_rounds", "headhunter", "serum_lance", "sig_quarantine_field"], "keystone": "ks_catharsis"},
 	"guard": {"gear": ["ballistic_plate", "headhunter", "pin_tag_rounds", "retaliation_plate", "echo_array"], "keystone": "ks_aegis"},
 }
@@ -59,6 +61,8 @@ static func make(rng: RandomNumberGenerator, kind: String, act: int, rank: int, 
 		_wear_theme(rng, rec, act, int(budget.gear))
 	else:
 		_pick_gear(rng, rec, act, int(budget.gear), level)
+		if act >= 3:
+			_pick_keystone(rng, rec, level)
 	_overclock(rng, rec, rank)
 	if int(budget.gun) > 0:
 		_pick_gun(rng, rec, act, prefs, level)
@@ -151,9 +155,25 @@ static func loot(rng: RandomNumberGenerator, rec: Dictionary, act: int, level: S
 		_pick_gear(rng, rec, act, 1, "lane" if level == "full" else level)
 
 
+## The Act 2 boss pays everyone a Keystone: a random one for loose items, one that reads the build for linked ones.
+static func _pick_keystone(rng: RandomNumberGenerator, rec: Dictionary, level: String) -> void:
+	var have := GearTags.links(rec)
+	var keys: Array = GearData.KEYSTONES.keys()
+	keys.sort()
+	if level == "lane":
+		var fed := keys.filter(func(id): return GearData.KEYSTONES[id].takes.any(func(l): return have.makes.has(l)))
+		if not fed.is_empty():
+			keys = fed
+	Loadout.equip({"gear": {}}, rec, keys[rng.randi() % keys.size()])
+
+
+static var force_theme := ""   # theme= in the sim: every "full" build is this one
+
+
 static func _wear_theme(rng: RandomNumberGenerator, rec: Dictionary, act: int, count: int) -> void:
 	var names: Array = THEMES.keys()
-	var theme: Dictionary = THEMES[names[rng.randi() % names.size()]]
+	var pick: String = names[rng.randi() % names.size()]
+	var theme: Dictionary = THEMES[force_theme if force_theme != "" else pick]
 	var holder := {"gear": {}}
 	for id in theme.gear.slice(0, count):
 		Loadout.equip(holder, rec, id)

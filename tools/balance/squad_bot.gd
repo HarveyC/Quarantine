@@ -128,6 +128,8 @@ static func _build_play(s: GameState, u: Unit, hostiles: Array[Unit], shot: Dict
 		return shot.action
 	var watches: bool = ["bipod", "expanding_rounds", "patient_eye", "ks_field_of_fire"].any(func(id): return GearFx.has(u, id))
 	var ow := {"type": Types.OVERWATCH, "unit": u.id}
+	if GearFx.has(u, "ks_field_of_fire") and u.actions_left == 1 and shot.target.hp > u.damage.x and _ok(s, ow):
+		return ow   # it fires at the end of the enemy turn whatever they do
 	if watches and u.actions_left == 1 and shot.hit < 65 and shot.target.hp > u.damage.y and _ok(s, ow):
 		return ow
 	return {}

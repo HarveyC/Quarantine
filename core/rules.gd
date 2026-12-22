@@ -280,11 +280,40 @@ static func _do_move(s: GameState, u: Unit, to: Vector2i, careful := false) -> v
 	u.status.erase("careful")
 
 
+## The way `u` walks to `to`: the shortest, except that a soldier goes round fire, spores and acid when the same
+## move still gets there and no fighter gets a Parting blow for it. A Concealed squad keeps to the shortest, so
+## the detour never walks into sight. The move preview shows this same path.
+static func walk_path(s: GameState, u: Unit, to: Vector2i) -> Array[Vector2i]:
+	var blocked := s.occupied(u.id)
+	var path := s.grid.find_path(u.pos, to, blocked, false, Grafts.climbs(u))
+	var harmful := func(c: Vector2i) -> bool: return Hazards.avoid_cost(s, u, c) > 0.0
+	if u.team != Types.Team.PLAYER or harmful.call(to) or not path.any(harmful) or Concealment.active(s):
+		return path
+	var around: Dictionary = blocked.duplicate()
+	for c in s.hazards:
+		if harmful.call(c):
+			around[c] = true
+	if not s.grid.reachable(u.pos, u.mobility, around, false, Grafts.climbs(u)).has(to):
+		return path
+	var detour := s.grid.find_path(u.pos, to, around, false, Grafts.climbs(u))
+	return path if _blows_along(s, u, detour) > _blows_along(s, u, path) else detour
+
+
+static func _blows_along(s: GameState, u: Unit, path: Array[Vector2i]) -> int:
+	var swingers := {}
+	var prev := u.pos
+	for c in path:
+		for w in PartingBlow.provoked(s, u, prev, c):
+			swingers[w.id] = true
+		prev = c
+	return swingers.size()
+
+
 ## Moves step by step so overwatch can interrupt. Emits one "move" event per uninterrupted segment.
 ## Spends no actions (a MOVE action costs one; Lunge and Shield Charge move as part of a strike).
 ## A Warden's Guard bash can stop the move short (ClassAbilities.resolve_guards).
 static func move_along(s: GameState, u: Unit, to: Vector2i) -> void:
-	var path := s.grid.find_path(u.pos, to, s.occupied(u.id), false, Grafts.climbs(u))
+	var path := walk_path(s, u, to)
 	u.hunkered = false
 	GearFx.on_move(s, u, path.size())
 	Kit.on_move(s, u, path.size())
