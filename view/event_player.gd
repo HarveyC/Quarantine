@@ -1451,7 +1451,7 @@ func _beat_ability(ev: Dictionary) -> Dictionary:
 		var user := _uv(ev)
 		if user != null:
 			user.spend_pocket(str(ev.ability).trim_prefix("item:"))   # the pouch empties on the body
-	elif _uv(ev) != null:
+	elif _uv(ev) != null and not str(ev.get("ability", "")) in ["leap", "spit", "stomp", "hurl", "firebomb"]:   # these have their own clips
 		_uv(ev).cast()
 	if SIGNATURE_LOOK.has(str(ev.get("ability", ""))):
 		return _signature_beat(ev)
@@ -1632,6 +1632,7 @@ func _leap_move_beat(ev: Dictionary, uv: UnitView, cells: Array[Vector2i], pts: 
 	view.fx.puff(pts[0] + Vector3(0, 0.2, 0), DIRT, 1.2, 0.8, 0.4)
 	_sfx("step3", -2.0, 0.1)
 	uv.face_towards(pts[pts.size() - 1])
+	uv.leap(0.6)
 	var update := func(t: float) -> void:
 		uv.position = pts[0].lerp(pts[pts.size() - 1], t) + Vector3(0, sin(PI * t) * lift, 0)
 		if enemy_phase:
@@ -1800,18 +1801,27 @@ func _spit_beat(ev: Dictionary) -> Dictionary:
 	_focus(uv)
 	var w := Board.cell_to_world(ev.cell)
 	uv.face_towards(w)
-	var from := uv.muzzle_world()
+	var lead := uv.throw()   # the Brood Mother rears back first; a Spitter's cough is its cast
+	if lead == 0.0:
+		uv.cast()
+	var dur := 1.0 + lead
 	var glob := view.fx.spawn_round("spore", Palette.TEAL, 1.6)
-	glob.set_meta("arc", 1.6 / maxf(0.1, from.distance_to(w)))
+	var st := {"glob": glob, "from": uv.muzzle_world()}   # held here, so the beat can outlive the glob
+	glob.visible = lead == 0.0
+	glob.set_meta("arc", 1.6 / maxf(0.1, st.from.distance_to(w)))
 	_sfx("spit")
 	view.fx.floating_text(_head(uv), "SPIT", Palette.TEAL, 44)
-	var st := {"landed": false}
 	var update := func(t: float) -> void:
-		var f := clampf(t / 0.7, 0.0, 1.0)
-		view.fx.place_bullet(glob, from, w + Vector3(0, 0.1, 0), f)
-		if f >= 1.0 and not st.landed:
-			st.landed = true
-			view.fx.remove(glob)
+		if st.glob == null:
+			return
+		var f := clampf((t * dur - lead) / 0.7, 0.0, 1.0)
+		if f > 0.0 and not st.glob.visible:
+			st.glob.visible = true
+			st.from = uv.muzzle_world()
+		view.fx.place_bullet(st.glob, st.from, w + Vector3(0, 0.1, 0), f)
+		if f >= 1.0:
+			view.fx.remove(st.glob)
+			st.glob = null
 			view.fx.burst(w + Vector3(0, 0.1, 0), Vector3.UP, Palette.TEAL, 24, 3.0, true, 0.05)
 			view.fx.puff(w + Vector3(0, 0.3, 0), Palette.TEAL_DIM, 1.6, 1.4, 0.4)
 			view.fx.decal(w, Palette.TEAL_DIM.darkened(0.3), 0.8, true)
@@ -1819,8 +1829,10 @@ func _spit_beat(ev: Dictionary) -> Dictionary:
 			view.fx.flash_light(w + Vector3(0, 0.5, 0), Palette.TEAL, 4.0, 0.5, 5.0)
 			_sfx("impact_flesh")
 			view.camera_rig.shake(0.4)
-	var finish := func() -> void: view.fx.remove(glob)
-	return {"dur": 1.0, "update": update, "finish": finish}
+	var finish := func() -> void:
+		if st.glob != null:
+			view.fx.remove(st.glob)
+	return {"dur": dur, "update": update, "finish": finish}
 
 
 ## Frag grenade (lobbed in an arc) or demo charge (set down against the wall, its light blinking

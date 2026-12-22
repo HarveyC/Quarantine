@@ -5,7 +5,6 @@ extends TestCase
 
 const MAIN := preload("res://scenes/main.tscn")
 const IntentOverlay := preload("res://view/intent_overlay.gd")
-const EnemyKit := preload("res://view/enemy_kit.gd")
 const ModelKit := preload("res://view/model_kit.gd")
 
 var _types: Array[String] = []
@@ -248,5 +247,4 @@ func test_every_new_intent_has_a_word() -> void:
 	for icon in ["snare", "flare", "order", "frag", "revive", "repair", "arc"]:
 		assert_true(IntentOverlay.ICON_TEXT.has(icon), icon + " has an intent word")
 	for k in ["packrat", "rigger", "lookout", "sergeant", "grenadier", "field_medic", "tender", "carrier", "arc_welder"]:
-		assert_true(ModelKit.CHARACTERS.has(k) or EnemyKit.has(k), k + " has its own rig")
-		assert_true(ModelKit.CHARACTERS.has(k if ModelKit.CHARACTERS.has(k) else EnemyKit.body_of(k)), k + " has a body")
+		assert_true(ModelKit.CHARACTERS.has(k), k + " has its own rig")

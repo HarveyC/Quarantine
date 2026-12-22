@@ -45,6 +45,8 @@ const SHOTS := {
 	"security": {"eye": Vector3(0, 1.9, 7.6), "at": Vector3(0, 0.95, 0), "cast": [["shieldman", -3.7, 0.3, 25, "idle", 1.0], ["sergeant", -2.3, -0.2, 18, "idle", 1.0], ["grenadier", -1.0, 0.2, 8, "idle", 1.0], ["field_medic", 0.3, -0.1, -5, "idle", 1.0], ["overwatcher", 1.6, 0.2, -18, "idle", 1.0], ["emplacement", 3.3, 0.0, -30, "idle", 1.0]]},
 	"contractors": {"eye": Vector3(0, 1.9, 7.0), "at": Vector3(0, 1.0, 0), "cast": [["netter", -3.3, 0.2, 25, "idle", 1.0], ["handler", -1.0, -0.1, 12, "idle", 0.6], ["sterilizer", 1.0, 0.2, -12, "idle", 1.0], ["collector", 3.0, 0.0, -25, "idle", 1.0]]},
 	"machines": {"fov": 40, "eye": Vector3(0, 2.3, 9.4), "at": Vector3(0, 1.1, 0), "cast": [["hound", -4.4, 1.0, 40, "idle", 1.0], ["loader", -3.0, -0.4, 25, "idle", 1.0], ["tender", -1.2, 0.8, 15, "idle", 1.2], ["relay", 0.1, -1.4, 10, "idle", 0.5], ["arc_welder", 1.3, 0.7, -10, "idle", 1.2], ["carrier", 3.5, -0.4, -25, "cast", 0.6]]},
+	"bosses": {"fov": 36, "eye": Vector3(0, 2.1, 8.4), "at": Vector3(0, 1.35, 0), "cast": [["broker", -2.7, 0.2, 25, "idle", 1.0], ["colonel_hale", 0.0, 0.3, 5, "idle", 1.0], ["director", 2.5, 0.2, -20, "idle", 1.0]]},
+	"bosses2": {"fov": 42, "eye": Vector3(0, 2.4, 9.4), "at": Vector3(0, 1.5, 0), "cast": [["lantern_echoes", -3.7, 0.4, 25, "idle", 1.0], ["choir_prophet", -0.9, -0.2, 8, "idle", 1.0], ["brood_mother", 3.0, -0.6, -30, "idle", 1.0]]},
 	"choir": {"eye": Vector3(0, 1.9, 7.0), "at": Vector3(0, 1.1, 0), "cast": [["acolyte", -3.0, 0.3, 25, "idle", 1.0], ["acolyte", -1.4, 0.6, 5, "cast", 0.5], ["cantor", 0.2, -0.3, 0, "idle", 1.0], ["hush", 2.0, 0.0, -18, "idle", 1.0], ["acolyte", 3.3, 0.5, -30, "idle", 0.4]]},
 	"turned": {"eye": Vector3(0, 1.7, 5.0), "at": Vector3(0, 1.0, 0), "cast": [["fallen", -1.9, 0.0, 25, "idle", 1.0], ["fallen", -0.6, 0.0, 30, "aim", 1.0], ["sharpshooter", 0.7, 0.0, -20, "idle", 1.0], ["sharpshooter", 2.0, 0.0, -150, "idle", 1.0]]},
 	"looters_tactical": {"dist": 13.0, "cast": [["cutter", 2.6, -1.4, -50, "melee", 0.3], ["torchman", 1.0, 1.4, -60, "throw", 0.5], ["fence", 3.6, 0.4, -60, "run", 0.2], ["packrat", 0.6, -0.6, -60, "melee", 0.4], ["rigger", 2.4, 2.4, -60, "cast", 0.6], ["lookout", 4.2, -1.6, -60, "aim", 1.0], ["fallen", -0.6, 2.4, -60, "aim", 1.0], ["sharpshooter", 1.8, 4.0, -60, "aim", 1.0], ["trooper", -2.8, 0.0, 120, "aim", 1.0]]},
@@ -85,6 +87,12 @@ const FILMS := {
 		"cues": [[0.0, "l", "go", -1.2], [0.9, "l", "aim"], [1.5, "l", "lower"], [1.6, "l", "melee"], [2.0, "c", "cast"], [3.0, "l", "hit"], [3.4, "c", "hit"], [3.7, "l", "death"], [3.9, "r", "death"], [4.2, "c", "death"]]},
 	"choir": {"secs": 5.4, "fov": 33, "eye": Vector3(0.2, 1.9, 7.8), "at": Vector3(0.0, 1.1, 0), "cast": {"a": ["acolyte", -4.0, 1.0, 90], "b": ["acolyte", -5.4, -0.9, 90], "c": ["cantor", -7.0, -0.1, 90]},
 		"cues": [[0.0, "a", "go", 1.9], [0.0, "b", "go", 0.7], [0.0, "c", "go", -1.3], [1.15, "c", "turn", 40], [1.2, "b", "turn", 60], [1.5, "c", "cast"], [2.3, "a", "aim"], [2.6, "b", "hit"], [3.0, "a", "cast"], [3.7, "a", "lower"], [3.7, "a", "death"], [3.9, "b", "death"], [4.0, "c", "death"]]},
+	"bosses": {"secs": 6.4, "fov": 34, "eye": Vector3(0.3, 2.2, 8.8), "at": Vector3(0.2, 1.3, 0), "cast": {"b": ["broker", -4.8, 1.0, 90], "h": ["colonel_hale", -6.6, -0.9, 90]},
+		"cues": [[0.0, "b", "go", 1.7], [0.0, "h", "go", -1.3], [1.2, "h", "turn", 60], [1.4, "h", "stomp"], [1.5, "b", "aim"], [1.9, "b", "shot"], [2.4, "b", "lower"], [2.5, "h", "melee"], [2.6, "b", "throw"], [3.7, "h", "throw"], [4.1, "b", "death"], [4.9, "h", "death"]]},
+	"bosses2": {"secs": 6.0, "fov": 42, "eye": Vector3(0.2, 2.5, 9.6), "at": Vector3(0.0, 1.5, 0), "cast": {"p": ["choir_prophet", 0.2, -1.2, 0], "e": ["lantern_echoes", -6.2, 0.8, 90], "d": ["director", 3.4, 0.4, -40]},
+		"cues": [[0.0, "e", "go", -2.6], [0.6, "p", "cast"], [1.1, "e", "aim"], [1.4, "d", "aim"], [1.5, "e", "shot"], [1.62, "e", "shot"], [1.74, "e", "shot"], [2.2, "d", "shot"], [2.6, "p", "aim"], [3.0, "e", "hit"], [3.1, "d", "death"], [3.5, "p", "lower"], [3.6, "p", "death"], [4.2, "e", "death"]]},
+	"brood": {"secs": 6.4, "fov": 42, "eye": Vector3(0.4, 2.4, 9.4), "at": Vector3(0.2, 1.2, 0), "cast": {"m": ["brood_mother", -5.4, -0.4, 90]},
+		"cues": [[0.0, "m", "go", -1.0], [1.0, "m", "turn", 40], [1.2, "m", "cast"], [2.8, "m", "throw"], [3.7, "m", "melee"], [4.5, "m", "death"]]},
 	"turned": {"secs": 5.0, "fov": 31, "eye": Vector3(0.2, 1.8, 6.6), "at": Vector3(0.0, 1.0, 0), "cast": {"f": ["fallen", -4.4, 0.7, 90], "s": ["sharpshooter", -6.0, -0.5, 90]},
 		"cues": [[0.0, "f", "go", 1.0], [0.0, "s", "go", -1.0], [1.1, "f", "aim"], [1.2, "s", "turn", 50], [1.4, "s", "aim"], [1.6, "f", "shot"], [1.72, "f", "shot"], [1.84, "f", "shot"], [2.3, "s", "shot"], [2.7, "f", "melee"], [3.4, "f", "death"], [3.7, "s", "death"]]},
 	"crew": {"secs": 5.0, "fov": 33, "eye": Vector3(0.4, 2.1, 8.4), "at": Vector3(0.2, 1.25, 0), "cast": {"p": ["sapper", -4.4, 1.2, 90], "c": ["carapace", -5.0, -0.2, 90], "u": ["hush", -6.6, 0.3, 90], "d": ["drifter", -2.8, -1.4, 90]},
@@ -278,6 +286,7 @@ func _film(v: MissionView, d: Dictionary) -> void:
 				"shot": uv.recoil()
 				"melee": uv.strike(0.5 if uv.kind == "breaker" else 0.35)
 				"throw": uv.throw()
+				"stomp": uv.stomp()
 				"reload": uv.reload()
 				"hit": uv.hit_react(uv.position + uv.facing() * 2.0, 1.0)
 				_: _act(uv, c[2], 0.0)
