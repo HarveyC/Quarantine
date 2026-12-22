@@ -3,7 +3,7 @@ extends Node3D
 ## updated only by the event player, so the 3D view and HUD can lag behind the
 ## rules state while animations play.
 ##
-## Soldiers, the infected and civilians are skinned characters (assets/characters, CC0
+## Soldiers, the infected and civilians are skinned characters (sculpted by tools/sculpt, or CC0
 ## Quaternius bodies and clips dressed by tools/build_characters.py) driven by
 ## SkinnedBody: clips for idle / walk / crouch / hit / death, the rifle posed
 ## procedurally from low ready to aimed with both hands on it by IK, one-shots for melee
@@ -29,6 +29,8 @@ const MutationKit := preload("res://view/mutation_kit.gd")
 const TURN_SPEED := 9.0   # radians per second
 ## Units are drawn a little larger than life so they read from the tactical camera.
 const MODEL_SCALE := 1.12
+## Footfalls: radians per second, half a turn a step, matched to each run clip.
+const STRIDE := {"runner": 13.0, "breaker": 7.85}
 
 var unit_id := 0
 var kind := ""
@@ -118,6 +120,7 @@ var _recoil := 0.0
 var _hit := 0.0
 var _hit_dir := Vector3.ZERO
 var _lunge := 0.0
+var _striking := false   # a blow timed by `strike` is under way (set_lunge leaves the clip alone)
 var _crouch := 0.0
 # death (see start_death)
 var _death_t := 0.0              # seconds since the killing blow, on the unit clock
@@ -128,7 +131,7 @@ var _death_heavy := false
 var _death_landed := false
 var _death_topple := false       # rig without a death clip: falls over backwards
 var _death_glow := 0.0           # enemy glow at the moment of death, fading out
-var _death_emit := {}            # infected: glowing material -> its emission at death
+var _death_emit := {}            # infected: glowing material -> its emission parameters at death
 # fitting the body to stairs and ramps under its feet (see _fit_ground)
 var _feet: Array[Vector3] = []   # foot points in the body's frame, before it turns
 var _crawler := false            # many-legged (Lurker, Burrower): tilts with the slope
@@ -166,6 +169,8 @@ func build(u: Unit) -> void:
 	_build_labels()
 	set_cell(u.pos)
 	_refresh_all()
+	if u.status.has("charge_dir"):
+		aim_now(1.0)
 	if u.status.get("turned", false) and soldier_body:
 		set_turned()
 	if _skin != null:
@@ -194,7 +199,7 @@ func _build_model() -> void:
 		_skin.setup(_model, not soldier_body)
 		if ModelKit.AIM_BONE.get(kind, "x") == "":
 			_aim_local = ModelKit.bounds(_model, _rig).get_center()
-		_skin.speed = {"runner": 1.3, "leaper": 1.2, "broodling": 1.4, "brood_mother": 0.7, "brute": 0.85, "breaker": 0.75, "carapace": 0.8, "sapper": 1.3}.get(kind, 1.0)
+		_skin.speed = {"leaper": 1.2, "broodling": 1.4, "brood_mother": 0.7, "brute": 0.85, "carapace": 0.8, "sapper": 1.3}.get(kind, 1.0)
 	else:
 		_prop = ModelKit.find(_model, "body")
 		_prop_y = _prop.position.y if _prop != null else 0.0
@@ -228,7 +233,15 @@ func _build_lights() -> void:
 	else:
 		_glow.omni_range = 2.6 if kind == "spitter" else 2.0
 		_glow.light_energy = _enemy_glow()
-		_glow.position = Vector3(0, 0.95, 0.1)
+		# a sculpted body has its Bloom on its back: the light comes from there, not from inside it
+		_glow.position = Vector3(0, 1.75, -0.5) if kind == "runner" else Vector3(0, 0.95, 0.1)
+		if kind == "breaker":   # a machine: its work lamps, not the Bloom, and no Infection teal
+			_glow.light_color = Color("ffb45a")
+			_glow.omni_range = 3.4
+			_glow.position = Vector3(0, 2.3, 1.5)
+			key.light_color = Color("ffe6c4")
+			key.omni_range = 4.2
+			key.position = Vector3(1.0, 3.6, 1.6)
 		_set_veins(0.62)
 
 
@@ -255,10 +268,9 @@ func set_bloom(k: float) -> void:
 
 func _set_veins(k: float) -> void:
 	for m in _mats.values():
-		var role: String = m.get_meta("role")
-		if role in ModelKit.VEINABLE:
-			# bare infected skin carries fewer veins than the cloth so they don't read as camo
-			m.set_shader_parameter("infection", k * 0.75 if role in ["body", "chitin"] and not soldier_body else k)
+		var share := ModelKit.vein_share(m.get_meta("role"), soldier_body)
+		if share > 0.0:
+			m.set_shader_parameter("infection", k * share)
 
 
 func _build_rings() -> void:
@@ -427,6 +439,10 @@ func set_turned() -> void:
 	for role in ["body", "cloth_team", "cloak_team", "armor_team"]:
 		if _mats.has(role):
 			_mats[role].set_shader_parameter("albedo", dead_col.darkened(0.1 if role == "cloth_team" else 0.3))
+	for role in _mats:
+		if String(role).begins_with("sculpt_"):   # the colours of the squad go grey and cold
+			_mats[role].set_shader_parameter("team_color", dead_col)
+			_mats[role].set_shader_parameter("albedo", Color(0.72, 0.78, 0.76))
 	_class_label.modulate = Palette.TEAL
 	if _skin != null:
 		_skin.set_feral(true)
@@ -556,9 +572,29 @@ func hit_react(from_world: Vector3, strength := 1.0) -> void:
 
 ## Melee lunge 0..1 (forward strike).
 func set_lunge(k: float) -> void:
-	if _skin != null and k > 0.05 and _lunge <= 0.05:
-		_skin.play_once("melee", 1.3)
+	if _skin != null and k > 0.05 and _lunge <= 0.05 and not _striking:
+		_skin.strike(0.25)
+	if k == 0.0:
+		_striking = false
 	_lunge = k
+
+
+## Starts a melee blow that lands `lead` seconds from now: the wind-up fills the wait.
+func strike(lead: float) -> void:
+	if _skin != null:
+		_striking = true
+		_skin.strike(lead)
+
+
+## Throws whatever is in hand; returns the seconds until it leaves it.
+func throw() -> float:
+	return _skin.throw() if _skin != null else 0.0
+
+
+## Changes the magazine.
+func reload() -> void:
+	if _skin != null:
+		_skin.play_once("reload", 1.5)
 
 
 func muzzle_world() -> Vector3:
@@ -633,7 +669,7 @@ func tick(delta: float) -> void:
 	_walk = move_toward(_walk, 1.0 if _moving else 0.0, delta * 6.0)
 	if _walk > 0.0:
 		var before := sin(_stride)
-		_stride += delta * (13.0 if kind == "runner" else 11.0)
+		_stride += delta * float(STRIDE.get(kind, 11.0))
 		if signf(sin(_stride)) != signf(before) and _moving:
 			stepped.emit()
 	_aim = move_toward(_aim, maxf(_aim_target, 0.55 if overwatch else 0.0), delta * 5.0)
@@ -830,9 +866,12 @@ func start_death(from_world: Vector3, heavy := false) -> void:
 	_death_glow = _glow.light_energy if _glow != null else 0.0
 	if not soldier_body:
 		for m in _mats.values():
+			if String(m.get_meta("role")).begins_with("sculpt_"):
+				_death_emit[m] = {"bloom_energy": 2.6, "lamp_energy": 3.0}
+				continue
 			var e: Variant = m.get_shader_parameter("emission_energy")
 			if m.get_meta("role") in ModelKit.GLOWING and e != null:
-				_death_emit[m] = float(e)
+				_death_emit[m] = {"emission_energy": float(e)}
 	_hit = 0.0
 	_lunge = 0.0
 	_moving = false
@@ -841,7 +880,7 @@ func start_death(from_world: Vector3, heavy := false) -> void:
 		# face the blow (a little off square) so the fall carries the body away from it
 		var jitter := (fposmod(float(unit_id) * 0.618, 1.0) - 0.5) * 0.6
 		set_yaw(atan2(-_death_dir.x, -_death_dir.z) + jitter)
-		var big := ModelKit.size_of(kind) > 1.15
+		var big := ModelKit.size_of(kind) > 1.15 or kind == "breaker"
 		var style := "knockdown" if heavy and not big else "collapse"
 		var rate := (1.0 if style == "knockdown" else 1.45) * (0.8 if big else 1.0)
 		_death_land = _skin.start_death(style, rate)
@@ -897,7 +936,8 @@ func _advance_death(delta: float) -> void:
 	if not soldier_body:
 		_set_veins(lerpf(0.62, 0.08, cold))
 		for m in _death_emit:
-			m.set_shader_parameter("emission_energy", _death_emit[m] * lerpf(1.0, 0.15, cold))
+			for p in _death_emit[m]:
+				m.set_shader_parameter(p, _death_emit[m][p] * lerpf(1.0, 0.15, cold))
 
 
 ## Props (hive nodes, egg sacs, the Drifter): swell, burst, slump into a deflated husk.
@@ -975,8 +1015,10 @@ func _refresh_infection() -> void:
 	_refresh_mutations()
 	var k := 1.0 if turned else clampf(infection / 100.0, 0.0, 1.0)
 	_set_veins(k if stage > 0 else 0.0)
-	if _mats.has("visor"):
-		_mats.visor.set_shader_parameter("emission_color", Palette.player_ui(owner_player).lerp(Palette.TEAL, k))
+	for role in ["visor", "sculpt_" + kind]:
+		if not _mats.has(role):
+			continue
+		_mats[role].set_shader_parameter("emission_color", Palette.player_ui(owner_player).lerp(Palette.TEAL, k))
 	if not turned:
 		_glow.visible = tier >= 2
 		_glow.light_energy = 0.35 * tier

@@ -76,6 +76,8 @@ static func beat(ep: Node, ev: Dictionary) -> Dictionary:
 					fx.floating_text(Board.cell_to_world(cells[cells.size() / 2], 1.6), "ERUPTS HERE", Palette.DANGER, 44)
 			elif uv != null:
 				fx.floating_text(head.call(uv), text.get(ev.get("kind", ""), "DANGER"), Palette.DANGER, 44)
+				if ev.get("kind", "") == "charge":
+					uv.set_aim(1.0)   # it stays braced for the run until it goes
 			_flash_cells(fx, ev.get("cells", []), Palette.DANGER)
 			ep._sfx("alert", -6.0)
 			return {"dur": 0.6}
