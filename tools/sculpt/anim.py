@@ -141,9 +141,11 @@ class Pose:
         ca = np.clip((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1)
         m = o + (u * ca + w * math.sqrt(1 - ca * ca)) * l1
         e = o + u * d
+        # both bones are framed on the normal of the bend, which holds still however far it folds
+        n, n0 = np.cross(u, w), np.cross(self.rp[ic] - self.rp[ia], rest_pole)
         for i, j, new in ((ia, ib, m - o), (ib, ic, e - m)):
             old = self.rp[j] - self.rp[i]
-            self.aim(self.sk.names[i], frame(new, w) @ frame(old, rest_pole).T)
+            self.aim(self.sk.names[i], frame(new, n) @ frame(old, n0).T)
 
     def local(self):
         q = np.empty((self.n, 4))

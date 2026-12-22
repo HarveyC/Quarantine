@@ -328,7 +328,7 @@ def run(t, p):
     p.turn("jaw", x=12 + 7 * math.sin(w))
     q = []
     for off, base in ((0.00, 0), (0.11, 0), (0.50, 1), (0.60, 1)):
-        z, y, tp = X.gait(u - off, 0.25, 0.30 if base else 0.36, -0.30 if base else -0.24, 0.20 if base else 0.17, (-14, 30))
+        z, y, tp = X.gait(u - off, 0.25, 0.30 if base else 0.36, -0.30 if base else -0.24, 0.11 if base else 0.17, (-14, 4 if base else 30))
         q.append((-0.035, y, z, tp))
     legs(p, q[0], q[1], q[2], q[3])
 
