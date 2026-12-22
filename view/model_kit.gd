@@ -46,15 +46,21 @@ const CHARACTERS := {
 	"hulk": preload("res://assets/characters/hulk.glb"),   # the old infected Brute body, worn by the heavy variants
 	"bloater": preload("res://assets/characters/sculpt/bloater.glb"),
 	"brood_mother": preload("res://assets/characters/brood_mother.glb"),
-	"fallen": preload("res://assets/characters/fallen.glb"),
-	"sharpshooter": preload("res://assets/characters/sharpshooter.glb"),
+	"fallen": preload("res://assets/characters/sculpt/fallen.glb"),
+	"deserter": preload("res://assets/characters/deserter.glb"),   # the old Fallen body, for human enemies not sculpted yet
+	"sharpshooter": preload("res://assets/characters/sculpt/sharpshooter.glb"),
 	"colonel_hale": preload("res://assets/characters/colonel_hale.glb"),
 	"lurker": preload("res://assets/characters/sculpt/lurker.glb"),
 	"burrower": preload("res://assets/characters/sculpt/burrower.glb"),
 	"hound": preload("res://assets/characters/hound.glb"),
 	"hooker": preload("res://assets/characters/sculpt/hooker.glb"),
 	"stalker": preload("res://assets/characters/sculpt/stalker.glb"),
-	"cutter": preload("res://assets/characters/cutter.glb"),
+	"cutter": preload("res://assets/characters/sculpt/cutter.glb"),
+	"torchman": preload("res://assets/characters/sculpt/torchman.glb"),
+	"fence": preload("res://assets/characters/sculpt/fence.glb"),
+	"packrat": preload("res://assets/characters/sculpt/packrat.glb"),
+	"rigger": preload("res://assets/characters/sculpt/rigger.glb"),
+	"lookout": preload("res://assets/characters/sculpt/lookout.glb"),
 	"hush": preload("res://assets/characters/sculpt/hush.glb"),
 	"sapper": preload("res://assets/characters/sculpt/sapper.glb"),
 	"carapace": preload("res://assets/characters/sculpt/carapace.glb"),
@@ -71,11 +77,9 @@ const SIZE := {
 }
 ## Bone shots aim at on creature rigs that have no "spine_03" or "Thorax"; "" means the middle of the
 ## mesh (rigs whose bones carry scale-compensation, like the Loader's).
-const AIM_BONE := {"cutter": "", "loader": "", "sterilizer": "", "hound": "Torso2"}
+const AIM_BONE := {"loader": "", "sterilizer": "", "hound": "Torso2"}
 ## Creature rigs with no death clip: they topple over (see UnitView._death_topple).
-## Creature rigs with no clips at all (rest pose, moved by the unit view).
-const NO_CLIPS := ["cutter"]
-const NO_DEATH_CLIP := ["cutter", "loader", "sterilizer"]
+const NO_DEATH_CLIP := ["loader", "sterilizer"]
 const BODY_TEX := {
 	"male": [preload("res://assets/characters/textures/male_albedo.jpg"), preload("res://assets/characters/textures/male_normal.png")],
 	"female": [preload("res://assets/characters/textures/female_albedo.jpg"), preload("res://assets/characters/textures/female_normal.png")],
