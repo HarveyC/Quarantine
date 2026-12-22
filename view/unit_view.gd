@@ -242,7 +242,8 @@ func _build_lights() -> void:
 			key.position = Vector3(1.0, 3.6, 1.6)
 		elif UnitData.ENEMIES.get(kind, {}).get("machine", false):
 			_glow.light_color = Color("ffb45a")
-			_glow.position = _skin.bone_pose("Head").origin * MODEL_SCALE + Vector3(0, 0.1, 0.5)
+			if _skin != null:
+				_glow.position = _skin.bone_pose("Head").origin * MODEL_SCALE + Vector3(0, 0.1, 0.5)
 			key.light_color = Color("ffe6c4")
 		_set_veins(0.62)
 
