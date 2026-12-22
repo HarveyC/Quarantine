@@ -109,7 +109,7 @@ def helmet():
     c = HEAD + [0, 0.030, -0.012]
     dome = Union([Ball(c, (0.133, 0.136, 0.152)), (Cone(c + [0, -0.02, -0.020], c + [0, -0.105, -0.040], 0.128, 0.146, (1.0, 1.02)), 0.02)], 0.02)
     dome = dome.cut(Box(HEAD + [0, -0.090, 0.130], (0.6, 0.206, 0.215), 0.030), 0.004).cut(Half(HEAD + [0, -0.080, -0.12], norm((0, 1, -0.2))), 0.003).cut(Union([Ball(c, (0.119, 0.122, 0.138)), Cone(c + [0, -0.02, -0.020], c + [0, -0.125, -0.040], 0.114, 0.132)]))
-    k = [dome, (Box(c + [0, 0.132, -0.020], (0.046, 0.018, 0.170), 0.008), 0.006)]
+    k = [dome, (Box(c + [0, 0.129, -0.010], (0.046, 0.016, 0.092), 0.007), 0.010)]
     for s in (1, -1):
         k += [Rod(HEAD + [s * 0.118, 0.012, 0.018], HEAD + [s * 0.146, 0.012, 0.018], 0.026, 0.004), Rod(HEAD + [s * 0.140, 0.012, 0.018], HEAD + [s * 0.152, 0.012, 0.018], 0.013, 0.002, sides=6)]
     return Union(k)
@@ -191,9 +191,9 @@ def eye(s=1, r=0.0105):
     return Ball(HEAD + [s * 0.034, -0.004, 0.090], r)
 
 
-def kit(tris=0.62, stripe=0.045):
+def kit(tris=0.62, stripe=0.045, slim=False):
     """The whole uniform by part name."""
-    k = H.base({"trousers": cloth, "jacket": cloth, "sleeve": cloth, "glove": M.leather("1d1d1f", dust=0.3, top=0), "boot": M.leather("1c1b1c", dust=0.35)}, tris)
+    k = H.base({"trousers": cloth, "jacket": cloth, "sleeve": cloth, "glove": M.leather("1d1d1f", dust=0.3, top=0), "boot": M.leather("1c1b1c", dust=0.35)}, tris, slim=slim)
     cu, cu_in = cuirass()
     black = M.rubber("1d1f22", rough=0.65, dust=0.3)
     pl = armour()
