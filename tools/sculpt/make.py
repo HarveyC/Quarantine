@@ -39,16 +39,17 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
+process/size_limit=%d
 detect_3d/compress_to=0
 """
 
 
 def write_import(path, normal):
-    """Godot's defaults have no mipmaps; these settings are committed next to the textures."""
+    """Godot's defaults have no mipmaps; these settings are committed next to the textures.
+    Normals import at 1024: compressed normals were most of the download and look the same."""
     if not os.path.exists(path + ".import"):
         with open(path + ".import", "w") as f:
-            f.write(IMPORT % (os.path.basename(path), 1 if normal else 2))
+            f.write(IMPORT % (os.path.basename(path), 1 if normal else 2, 1024 if normal else 0))
 
 
 def main():
