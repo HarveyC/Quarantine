@@ -89,6 +89,7 @@ static func beat(ep: Node, ev: Dictionary) -> Dictionary:
 	match str(ev.get("type", "")):
 		"chant":   # the Cantor sings: a ring on the floor and a pulse on every voice it lifts
 			if uv != null:
+				uv.cast()
 				fx.floating_text(ep._head(uv), "CHANT", Palette.TEAL, 44)
 				fx.pulse(uv.position, Palette.TEAL, 1.2)
 			for id in ev.get("units", []):

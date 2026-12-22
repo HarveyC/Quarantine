@@ -86,9 +86,15 @@ static func beat(ep: Node, ev: Dictionary) -> Dictionary:
 				view.camera_rig.shake(1.4)
 				ep._sfx("collapse")
 				return {"dur": 0.6}
-			if ev.get("kind") == "crossfire" and uv != null and not (ev.get("cells", []) as Array).is_empty():
+			if ev.get("kind") in ["crossfire", "sterilize"] and uv != null and not (ev.get("cells", []) as Array).is_empty():
 				uv.face_towards(Board.cell_to_world(ev.cells[ev.cells.size() / 2]))
 				uv.strike(0.0)   # the gun fires, not only the ground jumping
+				if ev.kind == "sterilize":
+					var from: Vector3 = uv.muzzle_world()
+					for c in ev.cells:
+						var to := Board.cell_to_world(c, 0.5)
+						fx.burst(from.lerp(to, 0.35), (to - from).normalized(), FactionBeats.FLAME, 8, 9.0, true, 0.07)
+						fx.puff(to, FactionBeats.FLAME, 0.8, 0.5, 0.45)
 			for c in ev.get("cells", []):
 				var w := Board.cell_to_world(c)
 				fx.burst(w + Vector3(0, 0.2, 0), Vector3.UP, Palette.AMBER if ev.get("kind") in ["airstrike", "stomp", "hurl", "rockfall", "danger_close", "satchel", "firebomb", "crossfire", "frag", "sterilize", "piston", "bite", "retrieval"] else Palette.TEAL, 6, 4.0, true, 0.05)

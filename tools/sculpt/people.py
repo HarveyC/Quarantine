@@ -64,7 +64,7 @@ def ragged(P, amt=0.12, f=16, off=3.0):
     return (fbm(P, f, 3, s=(1, 0.14, 1), off=off) - 0.5) * amt
 
 
-def coat(length=0.46, open_=0.05, wide=0.235, collar=True, tear=0.7, off=0.0, sleeves=False):
+def coat(length=0.46, open_=0.05, wide=0.235, collar=True, tear=0.7, off=0.0, sleeves=False, rag=1.0):
     """A long coat, open down the front. Returns the shape and the test for its lining."""
     k = [Ball((0, 1.33, -0.012), (0.176, 0.205, 0.124)), (Cone((0, 1.16, -0.012), (0, 1.02, -0.02), 0.150, 0.160, (1.08, 0.82)), 0.05), (Cone((0, 1.02, -0.02), (0, length - 0.06, -0.035), 0.156, wide, (1.05, 0.92)), 0.05)]
     k += [(Cone((-0.16, 1.470, -0.045), (0.16, 1.470, -0.045), 0.080, 0.080, (1, 0.95)), 0.05)]
@@ -81,8 +81,8 @@ def coat(length=0.46, open_=0.05, wide=0.235, collar=True, tear=0.7, off=0.0, sl
         return S.drape(P, 8, (1, 0.45, 1), 0.016, 4 + off) + (np.cos(a * 9 + noise(P, 3, off=off) * 4) * 0.014 * low).astype(F) + S.creases(P, (0, 1.05, 0), 0.10, 1.6, 0.006, off=6)
 
     def keep(P):
-        hem = length + ragged(P, 0.14, off=off + 3) - P[:, 1]
-        gap = np.where(P[:, 2] > 0.0, open_ + 0.06 * smooth(1.0, 0.5, P[:, 1]) + ragged(P, 0.03, off=off) - np.abs(P[:, 0]), -1.0)
+        hem = length + rag * ragged(P, 0.14, off=off + 3) - P[:, 1]
+        gap = np.where(P[:, 2] > 0.0, open_ + 0.06 * smooth(1.0, 0.5, P[:, 1]) + rag * ragged(P, 0.03, off=off) - np.abs(P[:, 0]), -1.0)
         neck = 0.082 + 0.30 * np.clip(P[:, 1] - 1.53, 0, 1) - np.hypot(P[:, 0], P[:, 2] + 0.034) + np.where(P[:, 1] < 1.44, -1, 0)
         neck = np.maximum(neck, P[:, 1] - (1.640 - 0.35 * np.maximum(P[:, 2], 0) + ragged(P, 0.02, off=off)))
         arm = np.maximum(np.abs(P[:, 0]) - (0.36 if sleeves else 0.222), -1) if sleeves else 0.088 - np.linalg.norm((np.abs(P * [1, 0, 0]) + P * [0, 1, 1] - F(SHO + [0.03, -0.01, 0])).astype(F), axis=1)
@@ -186,6 +186,13 @@ def hold(p, at, point, knuckles, pole=(-1.0, -0.5, -0.5), chest=True, s="r"):
         pole = np.asarray(pole) * R
     A.arm(p, s, q, turn, pole)
     A.fingers(p, s, 66)
+
+
+def second(p, bone, along, point, knuckles=(-0.75, -0.60, 0.05), pole=(-1, -0.7, -0.3)):
+    """The left fist closed on something the right hand carries: `along` metres up from `bone`."""
+    d = norm(point)
+    off = (A.grip(d, knuckles) @ np.diag([-1.0, -1.0, 1.0])) @ (FIST_L - WRI)
+    hold(p, p.at(bone) + d * along - off, d, knuckles, pole=pole, chest=False, s="l")
 
 
 def feet(p, l=(0.13, 0.03), r=(-0.14, -0.14), yl=6, yr=-26, pl=0, pr=0):

@@ -221,7 +221,6 @@ func _accessibility() -> void:
 ## Models and animation we did not make. Free to use with credit (CC BY) or public domain (CC0).
 const CREDITS := [
 	["Loader frame", "Mech Drone by Willy Decarpentrie (CC BY 4.0, Sketchfab)"],
-	["Sterilizer", "Zombie Hazmat by LxNazarov (CC BY 4.0, Sketchfab)"],
 	["Humans, clips, Hound", "Quaternius (CC0): Universal Base Characters, Animation Libraries, Animated Animals and Enemies"],
 ]
 
