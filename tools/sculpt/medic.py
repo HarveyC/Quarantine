@@ -10,7 +10,7 @@ from sdf import Ball, Box, Cone, F, Half, Plate, Ring, Rod, Union, euler, mix, n
 
 skeleton = S.skeleton
 HEAD, SHO, ELB, WRI, PACK = S.HEAD, S.SHO, S.ELB, S.WRI, S.PACK
-WHITE = "d6d4ca"
+WHITE = "94938b"
 CASE = PACK + [0, 0.0, -0.020]
 
 

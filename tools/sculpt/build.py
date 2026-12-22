@@ -152,7 +152,7 @@ def surface(node, res):
         for (a, b, c), dd in zip(chunk, d):
             vol[a * B:(a + 1) * B, b * B:(b + 1) * B, c * B:(c + 1) * B] = dd
     vv, ff, _, _ = marching_cubes(vol, 0.0)
-    return vv.astype(np.float64) * res + lo, ff[:, ::-1].astype(np.int64)
+    return vv.astype(np.float64) * res + lo, ff.astype(np.int64)
 
 
 def grad(fn, P, e=0.001):
@@ -180,6 +180,10 @@ def _mesh_part(i):
     vv, ff = surface(p.node, p.res)
     if len(ff) == 0:
         raise RuntimeError("part %s has no surface" % p.name)
+    t = vv[ff[::max(1, len(ff) // 2000)]]
+    out = np.einsum("ij,ij->i", np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), grad(p.node.d, t.mean(1).astype(F)))
+    if (out > 0).mean() < 0.8:      # facing inwards, the front is culled and you look through it at the back
+        raise RuntimeError("part %s is inside out" % p.name)
     ff = drop_specks(vv, ff)
     n0 = len(ff)
     if n0 > p.tris:
