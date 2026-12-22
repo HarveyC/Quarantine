@@ -13,7 +13,7 @@ extends RefCounted
 ##   "explored": PackedByteArray, 1 per cell the squad has ever seen (row-major)
 ##   "exposed":  {unit id: phase index}  attackers stay visible until then (firing gives you away)
 ##   "last_seen": {unit id: Vector2i}    where an enemy was when the squad last saw it
-##   "blips":    {unit id: {"cell", "until"}}  Motion tracker contacts (position only)
+##   "blips":    {unit id: {"cell", "until"}}  contacts heard, not seen (position only)
 ##   "reveals":  [{"cell", "radius", "until"}]  areas seen from above (Recon drone), until -1 = fight
 ##   "off":      true turns fog off for this fight (dev aid, old tests)
 ## Everything here only reads `state.rng`-free data, so every peer computes the same vision.
@@ -28,8 +28,6 @@ const HIGH_GROUND_BONUS := 2
 const EXPOSE_PHASES := 2
 const DRONE_RADIUS := 6
 const DRONE_RANGE := 10.0
-## Motion tracker range per Mk.
-const TRACKER_RANGE := [8.0, 12.0]
 ## Spore Sense: infected enemies within this many tiles are sensed through walls.
 const SENSE_RADIUS := 6
 
@@ -246,11 +244,11 @@ static func last_seen(s: GameState) -> Dictionary:
 # --- Overwatch -----------------------------------------------------------------------------
 
 ## True if overwatcher `w` reacts to `mover` stepping onto `cell`: the cell must be inside the
-## watcher's own sight radius (+ Rangefinder) and line of sight. Hidden movers never trigger it.
+## watcher's own sight radius and line of sight. Hidden movers never trigger it.
 static func overwatch_sees(s: GameState, w: Unit, mover: Unit, cell: Vector2i) -> bool:
 	if mover.status.get("hidden", false):
 		return false
-	var r := sight(s, w) + GearFx.overwatch_range_bonus(w)
+	var r := sight(s, w)
 	if not enabled(s):
 		r = maxi(r, int(Combat.SIGHT_RANGE))
 	return unit_sees_cell(s, w, cell, r)
@@ -319,15 +317,6 @@ static func on_step(s: GameState, u: Unit) -> void:
 		var seen: Dictionary = s.vision.get("last_seen", {})
 		seen[u.id] = u.pos
 		s.vision["last_seen"] = seen
-	if s.phase != Types.Phase.ENEMY:
-		return
-	for w in s.living(Types.Team.PLAYER):
-		var m := GearFx.mk(w, "motion_tracker")
-		if m > 0 and w.pos.distance_to(u.pos) <= TRACKER_RANGE[clampi(m, 1, 2) - 1]:
-			var blip: Dictionary = s.vision.get("blips", {})
-			blip[u.id] = {"cell": u.pos, "until": Combat.phase_index(s) + 2}
-			s.vision["blips"] = blip
-			return
 
 
 ## `u` attacked: it gives its position away until the end of the other side's next phase.

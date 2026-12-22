@@ -27,10 +27,11 @@ The bot is a decent but not expert player: it doesn't dodge telegraphs on purpos
 ## Build quality
 
 `build=none|scattered|lane|full` (see `build_quality.gd`) gives every soldier gear, perks, mutations and
-Grafts for the act: the same number of pieces at every level, differing in how well they overlap on
-tags (`none` has no pieces, `scattered` draws any tag, `lane` the class's two lane tags, `full` stacks the
-first lane tag with Mk II gear and the best rarity). `node=act` plays a whole act as a run does: three
-skirmishes then the boss, HP and Infection carried, the 35% heal after each won fight, the fallen stay down.
+Grafts for the act: the same number of pieces at every level, differing in how well they feed each other
+(GearData `takes` / `makes`). `none` is the class kit alone, `scattered` picks pieces that connect to nothing,
+`lane` pieces that each connect, `full` the most connected with Mk II gear, the best rarity and an Act 3 Keystone.
+`node=act` plays a whole act as a run does: three skirmishes then the boss, HP and Infection carried, the 35% heal
+after each won fight, the fallen stay down.
 
 ```
 GODOT=path/to/godot python3 tools/balance/run_sims.py OUT_DIR --only=build,buildboss   # ~40 min on 4 cores
@@ -39,6 +40,5 @@ python3 tools/balance/build_report.py BASE_DIR VARIANT_DIR     # base to variant
 ```
 
 `BUILD_N`, `BUILD_BOSS_N` and `BUILD_ACTS` (e.g. `2,3`) shrink or widen the batch. To test a rules change,
-make it in a worktree, rerun the batch into a second directory and compare. The bot never fires gadgets or
-active mutations, so builds that live on those read lower than they play. Capstones do not exist yet:
-`capstones()` counts tags at 6 pieces, and the `full` level already stacks past that.
+make it in a worktree, rerun the batch into a second directory and compare. The bot fires flares, turrets and
+grenades but no active mutations, so builds that live on those read lower than they play.

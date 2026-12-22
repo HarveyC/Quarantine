@@ -1,6 +1,6 @@
 extends Control
 ## Loadout screen (from the map, or during REWARD): squad bar, the selected soldier as a silhouette between two slot
-## columns (gear on the left, guns and what hangs on them on the right; spare guns ride in the stash), pockets, their tag strip with 3 pips per tag and the set bonuses, and the shared
+## columns (gear on the left, guns and what hangs on them on the right; spare guns ride in the stash), pockets, the Build column (roles, and what the gear makes and reads), and the shared
 ## 4-item stash, and the soldier's graft body diagram. Drag a stash item onto a slot to equip it (the old item swaps into the stash),
 ## drag a slot onto the stash to store it, or click a stash item then a slot. While dragging or
 ## hovering a stash item, the tag strip previews the change (2→3 in gold) and the slots that
@@ -14,7 +14,7 @@ const W := preload("res://ui/widgets.gd")
 const GraftFigure := preload("res://ui/graft_figure.gd")
 
 const LEFT_SLOTS: Array[String] = ["head", "body", "offhand", "utility", "utility2"]
-const RIGHT_SLOTS: Array[String] = ["gun", "weapon", "ammo", "melee"]
+const RIGHT_SLOTS: Array[String] = ["gun", "weapon", "ammo", "melee", "keystone"]
 const PARTS := {"head": ["head"], "body": ["body"], "arms": ["offhand", "melee", "gun", "weapon", "ammo"], "legs": ["utility", "utility2"]}
 
 var run: RunState
@@ -199,7 +199,6 @@ func _build() -> void:
 	_pockets = HBoxContainer.new()
 	_pockets.add_theme_constant_override("separation", 10)
 	left.add_child(_pockets)
-	left.add_child(UI.caps("Build", 13, UI.DIM))
 	_build_box = VBoxContainer.new()
 	_build_box.add_theme_constant_override("separation", 4)
 	left.add_child(_build_box)
@@ -402,8 +401,8 @@ func _slot_tile(r: Dictionary, slot: String, feeding: Array) -> Control:
 	elif feeds:
 		border = GearData.tag_color(feeding[0])
 	var sb := UI.box(bg, border, 2 if target_slot else 1, 0, 14)
-	if it != null and GearData.rarity_of(it.id) == "prototype":
-		sb.border_color = UI.AMBER if target_slot else UI.PROTO_COLORS[2]
+	if it != null and GearData.rarity_of(it.id) == "keystone":
+		sb.border_color = UI.AMBER if target_slot else UI.rarity_color("keystone")
 		sb.set_border_width_all(2)
 	t.add_theme_stylebox_override("panel", sb)
 	if _preview_id != "" and not target_slot and not feeds:
@@ -503,156 +502,65 @@ func _tag_terms(t: Control, r: Dictionary, tags: Array) -> void:
 		{"count": GearTags.counts(r).get(tag, 0), "color": GearData.tag_color(tag)})
 
 
+## The build at a glance: what the soldier wears in each role, then the statuses their gear makes and reads.
 func _build_tags(r: Dictionary) -> void:
-	var head := HBoxContainer.new()
-	head.add_child(UI.caps("Tags · " + UI.short_name(r), 13, UI.DIM))
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(sp)
-	head.add_child(Tips.term(UI.label("set bonus at %d" % GearData.SET_THRESHOLD, 12, UI.FAINT), "set_bonus"))
-	_tags.add_child(head)
-	var counts := GearTags.counts(r)
-	var changes := {}
-	if _preview_id != "":
-		for p in GearTags.preview(r, _preview_id):
-			changes[p.tag] = p
-	var protos := GearTags.qualified_prototypes(counts)
-	var shown := BuildRead.visible_tags(str(r.kind), counts, Profile.tags_all_shown())
-	for tag in changes:
-		if not shown.has(tag):
-			shown.append(tag)
-	var strip := _build_strip(counts)
-	strip.add_theme_constant_override("margin_top", 10)
-	_tags.add_child(strip)
-	for job in BuildRead.JOBS:
-		var in_job: Array = BuildRead.JOB_TAGS[job].filter(func(t): return shown.has(t))
-		if in_job.is_empty():
-			continue
-		_tags.add_child(_job_head(job))
-		for tag in in_job:
-			_add_tag_row(tag, counts, changes)
-	if not protos.is_empty():
-		var names := protos.map(func(id): return GearData.item_name(id))
-		_tags.add_child(_bonus_line("Prototypes unlocked: " + ", ".join(names) + ". Rare rewards may become one.", UI.AMBER))
+	_tags.add_child(UI.caps("Build · " + UI.short_name(r), 13, UI.DIM))
+	var by := BuildRead.by_role(r)
+	var new_role := GearData.role_of(_preview_id)
+	for role in GearData.ROLES:
+		_tags.add_child(_role_row(role, by[role], _preview_id if role == new_role else ""))
+	var have := GearTags.links(r)
+	_tags.add_child(_link_line("Makes", have.makes, "makes"))
+	_tags.add_child(_link_line("Reads", have.takes, "takes"))
 
 
-## Setup > Payoff / Sustain: the strongest tag the soldier has in each job, open where they have none.
-func _build_strip(counts: Dictionary) -> Control:
-	var leads := BuildRead.leads(counts)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
-	for i in BuildRead.JOBS.size():
-		var job: String = BuildRead.JOBS[i]
-		var tag: String = leads[job]
-		var cell := VBoxContainer.new()
-		cell.add_theme_constant_override("separation", -2)
-		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cell.add_child(UI.caps(job, 11, UI.FAINT))
-		cell.add_child(UI.caps(tag if tag != "" else "Open", 18, GearData.tag_color(tag) if tag != "" else Color(UI.FAINT, 0.6)))
-		Tips.term(cell, "job_" + job.to_lower())
-		row.add_child(cell)
-		if i < BuildRead.JOBS.size() - 1:
-			var sep := UI.caps(">" if i == 0 else "/", 18, UI.FAINT)
-			sep.size_flags_vertical = Control.SIZE_SHRINK_END
-			row.add_child(sep)
-	var box := MarginContainer.new()
-	box.add_theme_constant_override("margin_bottom", 6)
-	box.add_child(row)
-	return box
-
-
-func _job_head(job: String) -> Control:
-	var l := UI.caps(job, 11, UI.FAINT)
-	Tips.term(l, "job_" + job.to_lower())
-	l.mouse_filter = Control.MOUSE_FILTER_PASS
-	var m := MarginContainer.new()
-	m.add_theme_constant_override("margin_top", 6)
-	m.add_child(l)
-	return m
-
-
-func _add_tag_row(tag: String, counts: Dictionary, changes: Dictionary) -> void:
-	var n: int = counts.get(tag, 0)
-	var ch: Dictionary = changes.get(tag, {})
-	var col := GearData.tag_color(tag) if n > 0 or not ch.is_empty() else UI.FAINT
-	var row := PanelContainer.new()
-	var hot := not ch.is_empty()
-	row.add_theme_stylebox_override("panel", UI.box(Color(col, 0.08) if hot else Color(0, 0, 0, 0), col if hot else Color(0, 0, 0, 0), 1, 0, 8))
+## One role: its glyph and name, then the items doing that job. `preview` is the item being looked at.
+func _role_row(role: String, ids: Array, preview: String) -> Control:
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 10)
-	var dot := ColorRect.new()
-	dot.color = col
-	dot.custom_minimum_size = Vector2(10, 10)
-	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	h.add_child(dot)
-	var nm := UI.caps(tag, 17, col)
-	nm.custom_minimum_size.x = 120
-	h.add_child(nm)
-	var num := UI.mono(str(n), 19, col)
-	if hot:
-		num.text = "%d→%d" % [ch.from, ch.to]
-		num.add_theme_color_override("font_color", UI.AMBER if ch.to > ch.from else UI.DANGER)
-	num.custom_minimum_size.x = 64
-	h.add_child(num)
-	var sp2 := Control.new()
-	sp2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(sp2)
-	h.add_child(UI.pips(tag, n, ch.get("to", -1)))
-	var cap := BuildRead.capstone_at()
-	if cap > 0:
-		h.add_child(_capstone_mark(tag, n >= cap))
-	row.add_child(h)
-	Tips.term(row, "tag_" + tag.to_lower(), {"count": n, "color": GearData.tag_color(tag)})
-	_tags.add_child(row)
-	if n >= GearData.SET_THRESHOLD and not ch.get("loses", false):
-		_tags.add_child(_bonus_line("Set bonus on: " + GearData.TAG_INFO[tag].bonus, col))
-	elif ch.get("unlocks", false):
-		_tags.add_child(_bonus_line("Completes the set: " + GearData.TAG_INFO[tag].bonus, UI.AMBER))
-	elif ch.get("loses", false):
-		_tags.add_child(_bonus_line("Turns off: " + GearData.TAG_INFO[tag].bonus, UI.DANGER))
-	if GearData.has_capstone(tag) and n >= GearData.CAPSTONE_THRESHOLD:
-		var cap_info: Dictionary = GearData.TAG_INFO[tag]
-		_tags.add_child(_bonus_line("Capstone on, %s: %s" % [cap_info.capstone_name, cap_info.capstone], col))
+	h.add_theme_constant_override("separation", 12)
+	h.custom_minimum_size.y = 46
+	var head := RoleMark.labelled(role, UI.TEXT if not ids.is_empty() or preview != "" else UI.FAINT)
+	head.custom_minimum_size.x = 104
+	h.add_child(head)
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 12)
+	flow.add_theme_constant_override("v_separation", 0)
+	flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	flow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for id in ids:
+		if id != preview:
+			flow.add_child(UI.caps(GearData.item_name(id), 14, GearData.tag_color(GearData.ITEMS[id].tag)))
+	if preview != "":
+		flow.add_child(UI.caps(GearData.item_name(preview), 14, UI.AMBER))
+	h.add_child(flow)
+	return h
 
 
-## A diamond after the pips: the capstone, lit when the soldier has enough of the tag.
-func _capstone_mark(tag: String, on: bool) -> Control:
-	var d := ColorRect.new()
-	d.custom_minimum_size = Vector2(10, 10)
-	d.pivot_offset = Vector2(5, 5)
-	d.rotation = PI / 4.0
-	d.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	d.color = GearData.tag_color(tag) if on else Color(UI.DIM, 0.35)
-	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return d
+func _link_line(title: String, links: Array, side: String) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	var cap := UI.caps(title, 12, UI.FAINT)
+	cap.custom_minimum_size.x = 104
+	h.add_child(cap)
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 12)
+	flow.add_theme_constant_override("v_separation", 0)
+	flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var coming: Array = GearData.get_item(_preview_id).get(side, []) if _preview_id != "" else []
+	for l in BuildRead.shown(links + coming):
+		flow.add_child(UI.caps(BuildRead.link_name(l), 14, BuildRead.link_color(l) if links.has(l) else UI.AMBER))
+	if flow.get_child_count() == 0:
+		flow.add_child(UI.caps("Nothing yet", 14, UI.FAINT))
+	h.add_child(flow)
+	return h
 
 
-## What the soldier's build does right now, and the next step toward a set bonus.
-func _build_summary(r: Dictionary) -> void:
-	var counts := GearTags.counts(r)
-	var sets := GearTags.active_sets(counts)
-	for t in sets:
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 10)
-		h.add_child(UI.tag_chip(t, "%s set" % t))
-		h.add_child(UI.text(GearData.TAG_INFO[t].bonus, 14, UI.TEXT, 640))
-		_build_box.add_child(h)
-	for t in GearTags.active_capstones(counts):
-		var cap: Dictionary = GearData.TAG_INFO[t]
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 10)
-		h.add_child(UI.tag_chip(t, "%s capstone" % t))
-		h.add_child(UI.text("%s: %s" % [cap.capstone_name, cap.capstone], 14, UI.TEXT, 640))
-		_build_box.add_child(h)
-	var close: Array = GearTags.ranked(counts).filter(func(t): return counts[t] == GearData.SET_THRESHOLD - 1)
-	for t in close:
-		_build_box.add_child(UI.text("One more %s item switches on: %s" % [t, GearData.TAG_INFO[t].bonus], 14, GearData.tag_color(t), 640))
-	if sets.is_empty() and close.is_empty():
-		_build_box.add_child(UI.label("Stack 3 of one tag (gear, perks, awake mutations) to switch on its set bonus.", 14, UI.FAINT))
+func _build_summary(_r: Dictionary) -> void:
 	var d: Array = run.modifiers.get("doctrines", [])
 	if not d.is_empty():
 		var names := d.map(func(id): return GearData.DOCTRINES.get(id, {}).get("name", id))
-		_build_box.add_child(UI.label("Squad Doctrines: " + ", ".join(names), 14, UI.DIM))
+		_build_box.add_child(UI.caps("Squad Doctrines", 13, UI.DIM))
+		_build_box.add_child(UI.label(", ".join(names), 14, UI.TEXT))
 
 
 ## The body diagram and one line per slot: the part's name in its path colour, or open.
@@ -821,9 +729,6 @@ func _equip_from_stash(index: int) -> void:
 		msg += "; %s went to the stash" % GearData.item_name(pv.old.id)
 	elif pv.mode == "upgrade":
 		msg = "%s upgraded to Mk II" % GearData.item_name(it.id)
-	for p in GearTags.preview(r, it.id):
-		if p.unlocks:
-			msg += ". %s set bonus on!" % p.tag
 	_held = -1
 	_preview_id = ""
 	_submit({"type": "gear_stash_take", "player": run.controller_of(r), "soldier": _sid, "index": index})

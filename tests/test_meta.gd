@@ -121,13 +121,12 @@ func test_coop_runs_use_the_host_unlocks() -> void:
 	_done()
 
 
-func test_first_gear_pack_completes_every_tag() -> void:
-	var meta := {"packs": ["gear_1"]}
-	var locked := MetaUnlocks.locked_ids(meta)
-	for tag in GearData.TAGS:
-		var open := GearData.items_with(tag).filter(func(id): return not locked.has(id))
-		assert_true(open.size() >= GearData.SET_THRESHOLD, "%s has enough pieces for its set bonus" % tag)
-		assert_true(open.any(func(id): return GearData.slot_of(id) == "utility"), "%s has a gadget" % tag)
+func test_first_gear_pack_opens_every_status() -> void:
+	var locked := MetaUnlocks.locked_ids({"packs": ["gear_1"]})
+	var open := GearData.ITEMS.keys().filter(func(id): return not locked.has(id))
+	for link in ["Mark", "Burn", "Suppress", "Overwatch", "Infection", "Purge"]:
+		assert_true(open.any(func(id): return GearData.ITEMS[id].makes.has(link)), "something makes %s" % link)
+		assert_true(open.any(func(id): return GearData.ITEMS[id].takes.has(link)), "something reads %s" % link)
 	assert_true(MetaUnlocks.PACKS.gear_1.cost <= 60, "the first pack comes after a run or two")
 
 

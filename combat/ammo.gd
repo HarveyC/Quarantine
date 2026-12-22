@@ -14,8 +14,6 @@ const DEFAULT_MAG := 6
 const SUPPRESS_ROUNDS := 2
 const RELOAD_COST := 1
 ## Rounds the ammo levers add (see GearFx and Kit for the hooks that use them).
-const EXTENDED_MAG := [2, 3]       # Extended mag, Mk I and Mk II
-const SCAVENGER := [1, 2]          # rounds a kill gives back, Scavenger rounds Mk I and Mk II
 const FRESH_AIM := 10              # Speed loader Mk II: aim on the shot after a reload
 const BANDOLIER := 2
 const BELT_FED := 4
@@ -39,7 +37,6 @@ static func can_fire(u: Unit) -> bool:
 ## Full magazine size right now: the gun's own plus everything that adds rounds.
 static func mag_size(u: Unit) -> int:
 	var n := Weapons.mag_of(u)
-	n += GearFx.mag_bonus(u)
 	n += Kit.mag_bonus(u)
 	return maxi(1, n)
 
@@ -74,7 +71,7 @@ static func spend(u: Unit, n: int = 1) -> int:
 	return had - int(u.status["ammo"])
 
 
-## A kill that hands a round back (Scavenger rounds), up to a full magazine.
+## A kill that hands a round back (Close quarters), up to a full magazine.
 static func give(u: Unit, n: int = 1) -> int:
 	if not tracked(u):
 		return 0
@@ -86,17 +83,6 @@ static func give(u: Unit, n: int = 1) -> int:
 ## Rounds a Suppress spends (Belt Fed spends none).
 static func suppress_rounds(u: Unit) -> int:
 	return 0 if Kit.has_perk(u, "belt_fed") else SUPPRESS_ROUNDS
-
-
-## A kill with the gun: Scavenger rounds hand rounds back.
-static func on_kill(s: GameState, u: Unit) -> void:
-	if not tracked(u):
-		return
-	var back := GearFx.kill_rounds(u)
-	if back > 0:
-		var got := give(u, back)
-		if got > 0:
-			s.emit({"type": "gear", "unit": u.id, "item": "rounds_back", "ammo": rounds(u), "rounds": got})
 
 
 ## True when the next Reload costs no action (Speed loader once a turn, Shell Game perk).

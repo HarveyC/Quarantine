@@ -45,7 +45,7 @@ const ABILITIES := {
 	"quarantine_field": {"name": "Quarantine Field", "targeting": "none", "cost": 1, "cooldown": 5, "sig": true,
 		"desc": "Seal the ground within 2 tiles of you for 2 turns. Soldiers inside gain no Infection and lose 5 Infection each turn. Enemies inside lose 15 aim."},
 	"bring_down": {"name": "Bring Down", "targeting": "unit", "cost": -1, "cooldown": 4, "sig": true,
-		"desc": "Collapse the cover around a visible enemy within 5 tiles: 4 damage to it and 2 to enemies next to it, ignoring cover."},
+		"desc": "Collapse the cover around a visible enemy within 5 tiles: 4 damage to it and 2 to enemies next to it, ignoring cover. Suppresses everyone it hits."},
 	"flashover": {"name": "Flashover", "targeting": "none", "cost": 1, "cooldown": 4, "sig": true,
 		"desc": "Every enemy in sight that is burning or standing in fire erupts: 4 damage, 2 to enemies next to it. The fire is used up."},
 	"vent": {"name": "Vent", "targeting": "none", "cost": 1, "cooldown": 4, "sig": true,
@@ -275,6 +275,7 @@ static func apply(s: GameState, u: Unit, action: Dictionary) -> void:
 	var cost: int = def.cost
 	if id == "talk_down" and u.status.get("doctrines", []).has("steady_nerves"):
 		cost = 0   # Steady nerves doctrine
+	cost = GearFx.ability_cost(s, u, id, cost)
 	u.actions_left = 0 if cost < 0 else maxi(0, u.actions_left - cost)
 	var cd := Kit.ability_cooldown(u, id, int(def.cooldown))
 	if cd > 0:
@@ -456,15 +457,13 @@ static func _melee_ability(s: GameState, u: Unit, id: String, t: Unit) -> void:
 static func strike(s: GameState, u: Unit, t: Unit, kind: String, extra: Dictionary = {}) -> int:
 	var odds := strike_odds(s, u, t)
 	var r := Combat.resolve_roll(s.rng.randi_range(1, 100), odds)
-	u.status.erase("suppressed")
+	Combat._shake_off(u)
 	var bash := kind == "bash"
 	var dmg := 0
 	if r.hit or r.graze:
 		var roll_range := MAUL_DAMAGE if bash else (GraftData.CLAW_DAMAGE if kind == "bloom_claw" else BLADE_DAMAGE)
 		var base := s.rng.randi_range(roll_range.x, roll_range.y)
-		if bash and GearFx.mk(u, "trench_maul") >= 2:
-			base += 1
-		elif kind == "lunge" and GearFx.mk(u, "reaper_blade") >= 2:
+		if kind == "lunge" and GearFx.mk(u, "reaper_blade") >= 2:
 			base += 2
 		if bash and t.status.get("turned", false):
 			base += QUARANTINE_DAMAGE
@@ -514,10 +513,12 @@ static func _after_bash(s: GameState, u: Unit, t: Unit) -> void:
 		Infection.add(s, u, -STERILIZE_CURE)
 	if not t.is_alive():
 		return
+	if GearFx.has(u, "trench_maul"):
+		GearFx.suppress_from(s, u, t)
 	if Kit.has_perk(u, "intimidate"):
 		for o in s.living():
 			if o != t and u.is_enemy_of(o) and Kit.cheb(o.pos, t.pos) == 1:
-				o.status["suppressed"] = Combat.phase_index(s) + 2
+				o.status["suppressed"] = Combat.suppress_until(s, u)
 				o.overwatch = false
 				s.emit({"type": "ability", "unit": u.id, "ability": "suppress", "target": o.id, "source": "intimidate"})
 	if EnemyRoster.is_boss(t) or UnitData.ENEMIES.get(t.kind, {}).get("static", false):

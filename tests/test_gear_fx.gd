@@ -68,13 +68,13 @@ func test_knock_rounds_shove_and_stun_against_a_wall() -> void:
 	assert_true(t.status.get("k_skip_turn", false), "and the target is stunned")
 
 
-func test_tracer_rounds_mark_and_shock_rounds_suppress() -> void:
+func test_painter_marks_and_shock_rounds_suppress() -> void:
 	var s := _state()
 	var u := _add(s, "trooper", Types.Team.PLAYER, Vector2i(2, 2))
 	var t := _add(s, "spitter", Types.Team.ENEMY, Vector2i(6, 2))
 	t.max_hp = 50
 	t.hp = 50
-	_gear(u, ["tracer_rounds"])
+	_gear(u, ["laser_sight"])
 	GearFx.after_shot(s, u, t, true, false, 3)
 	assert_true(Combat.has_status(s, t, "tagged"), "Marked")
 	_gear(u, ["shock_rounds"])
@@ -82,31 +82,10 @@ func test_tracer_rounds_mark_and_shock_rounds_suppress() -> void:
 	assert_true(Combat.has_status(s, t, "suppressed"), "Suppressed")
 
 
-func test_mark_set_bonus_and_jump() -> void:
-	var s := _state()
-	var u := _add(s, "trooper", Types.Team.PLAYER, Vector2i(2, 2))
-	var t := _add(s, "runner", Types.Team.ENEMY, Vector2i(6, 2))
-	var next := _add(s, "runner", Types.Team.ENEMY, Vector2i(7, 3))
-	_gear(u, ["laser_sight", "tracer_rounds", "flare_launcher"])
-	assert_true(GearFx.has_set(u, "Mark"), "Mark set on")
-	t.status["tagged"] = Combat.phase_index(s) + 2
-	t.max_hp = 40
-	t.hp = 40
-	GearFx.after_shot(s, u, t, true, false, 4)
-	GearFx.after_shot(s, u, t, true, false, 4)
-	assert_eq(t.hp, 40 - 4, "the second hit each turn on a Marked enemy deals double")
-	t.hp = 0
-	GearFx.on_kill(s, u, t, false)
-	assert_true(Combat.has_status(s, next, "tagged"), "Mark jumped")
-
-
 func test_overwatch_terms() -> void:
 	var s := _state()
 	var u := _add(s, "trooper", Types.Team.PLAYER, Vector2i(2, 2))
 	var t := _add(s, "runner", Types.Team.ENEMY, Vector2i(8, 2))
-	_gear(u, ["bipod", "expanding_rounds", "rangefinder"])  # rangefinder replaces bipod
-	assert_eq(GearFx.mk(u, "bipod"), 0, "bipod replaced")
-	assert_true(GearFx.overwatch_range_bonus(u) >= 20, "Long line sees as far as the soldier can see")
 	_gear(u, ["bipod", "expanding_rounds"])
 	t.max_hp = 40
 	t.hp = 40
@@ -126,6 +105,7 @@ func test_armor_reduces_damage_to_one_minimum() -> void:
 	var u := _add(s, "trooper", Types.Team.PLAYER, Vector2i(2, 2))
 	var e := _add(s, "runner", Types.Team.ENEMY, Vector2i(3, 2))
 	_gear(u, [["plated_rig", 2]])
+	e.status["suppressed"] = Combat.phase_index(s) + 2
 	var hp := u.hp
 	Rules.deal_damage(s, u, 3, e)
 	assert_eq(u.hp, hp - 1, "a third of 3, standing still")
@@ -133,27 +113,19 @@ func test_armor_reduces_damage_to_one_minimum() -> void:
 	assert_eq(u.hp, hp - 2, "never below 1")
 
 
-func test_hazard_liner_halves_bite_infection() -> void:
+func test_hazard_liner_blocks_the_first_dose_each_round() -> void:
 	var s := _state()
 	var u := _add(s, "medic", Types.Team.PLAYER, Vector2i(2, 2))
 	var e := _add(s, "runner", Types.Team.ENEMY, Vector2i(3, 2))
 	_gear(u, ["hazard_liner"])
 	Infection.on_damaged(s, u, e, 2)
-	assert_eq(u.infection, Infection.damage_gain(2) / 2, "half")
-
-
-func test_close_set_adds_mobility_and_refunds_on_kill() -> void:
-	var s := _state()
-	var u := _add(s, "breacher", Types.Team.PLAYER, Vector2i(2, 2))
-	var t := _add(s, "runner", Types.Team.ENEMY, Vector2i(4, 2))
-	_add(s, "runner", Types.Team.ENEMY, Vector2i(10, 5))
-	_gear(u, ["light_harness", "slug_rounds", "choke"])
-	u.actions_left = 0
-	t.hp = 0
-	GearFx.on_kill(s, u, t, false)
-	assert_eq(u.actions_left, 1, "refund")
-	GearFx.on_kill(s, u, t, false)
-	assert_eq(u.actions_left, 1, "once per turn")
+	assert_eq(u.infection, 0, "blocked")
+	Infection.on_damaged(s, u, e, 2)
+	assert_eq(u.infection, Infection.damage_gain(2), "only the first")
+	s.turn += 1
+	var before := u.infection
+	Infection.on_damaged(s, u, e, 2)
+	assert_eq(u.infection, before, "ready again next round")
 
 
 func test_incendiary_burns_each_team_phase() -> void:
@@ -167,8 +139,13 @@ func test_incendiary_burns_each_team_phase() -> void:
 	GearFx.on_team_phase_start(s)
 	assert_eq(t.hp, hp - GearFx.BURN_DAMAGE, "burn tick")
 	s.turn = 3
+	t.max_hp = 40
+	t.hp = 40
 	GearFx.on_team_phase_start(s)
-	assert_eq(t.hp, hp - GearFx.BURN_DAMAGE, "burned out")
+	assert_eq(t.hp, 40 - GearFx.BURN_DAMAGE, "and a second tick")
+	s.turn = 4
+	GearFx.on_team_phase_start(s)
+	assert_eq(t.hp, 40 - GearFx.BURN_DAMAGE, "burned out")
 
 
 func test_gadget_and_pocket_abilities_through_rules() -> void:
@@ -176,14 +153,13 @@ func test_gadget_and_pocket_abilities_through_rules() -> void:
 	var u := _add(s, "medic", Types.Team.PLAYER, Vector2i(2, 2))
 	var ally := _add(s, "trooper", Types.Team.PLAYER, Vector2i(3, 2))
 	var e := _add(s, "runner", Types.Team.ENEMY, Vector2i(8, 2))
-	_gear(u, ["med_injector"], ["medkit", "frag_grenade"])
-	ally.infection = 30
+	_gear(u, ["adrenal_pump"], ["medkit", "frag_grenade"])
 	ally.hp = 2
 	var ids := Combat.available_abilities(s, u).map(func(a): return a.id)
-	assert_true(ids.has("gear:med_injector") and ids.has("item:medkit") and ids.has("item:frag_grenade"), "listed: %s" % str(ids))
-	assert_true(Rules.apply(s, {"type": Types.ABILITY, "unit": u.id, "ability": "gear:med_injector", "target": ally.id}), "injector")
-	assert_eq(ally.infection, 15, "-15 Infection")
-	assert_eq(Rules.validate(s, {"type": Types.ABILITY, "unit": u.id, "ability": "gear:med_injector", "target": ally.id}), "Used up this fight", "once per fight")
+	assert_true(ids.has("gear:adrenal_pump") and ids.has("item:medkit") and ids.has("item:frag_grenade"), "listed: %s" % str(ids))
+	assert_true(Rules.apply(s, {"type": Types.ABILITY, "unit": u.id, "ability": "gear:adrenal_pump"}), "pump")
+	assert_eq(u.infection, 15, "+15 Infection")
+	assert_eq(Rules.validate(s, {"type": Types.ABILITY, "unit": u.id, "ability": "gear:adrenal_pump"}), "Used up this fight", "once per fight")
 	assert_true(Rules.apply(s, {"type": Types.ABILITY, "unit": u.id, "ability": "item:medkit", "target": ally.id}), "medkit")
 	assert_eq(ally.hp, 6, "+4 HP")
 	assert_eq(GearFx.charges(u, "medkit"), 1, "charge used")
@@ -199,11 +175,11 @@ func test_full_shot_runs_through_hooks() -> void:
 	var t := _add(s, "spitter", Types.Team.ENEMY, Vector2i(5, 2))
 	t.max_hp = 100
 	t.hp = 100
-	_gear(u, [["laser_sight", 2], "tracer_rounds"])
+	_gear(u, [["laser_sight", 2], "signal_drum"])
 	u.aim = 200
 	assert_true(Rules.apply(s, {"type": Types.SHOOT, "unit": u.id, "target": t.id}), "shot")
 	assert_true(t.hp < 100, "hit")
-	assert_true(Combat.has_status(s, t, "tagged"), "tracer marked through the real shot")
+	assert_true(Combat.has_status(s, t, "tagged"), "Painter marked through the real shot")
 
 
 func test_pending_items_never_drawn() -> void:
@@ -235,85 +211,21 @@ func test_sentry_turret_deploys_a_turret() -> void:
 	assert_eq(Rules.validate(s, a), "Used up this fight", "once per fight")
 
 
-func test_thermite_lays_a_fire_line() -> void:
+func test_coat_and_liner_against_hazards() -> void:
 	var s := _state()
-	var u := _add(s, "medic", Types.Team.PLAYER, Vector2i(2, 2))
-	var e := _add(s, "runner", Types.Team.ENEMY, Vector2i(6, 2))
-	_gear(u, ["thermite_charge"])
-	assert_true(Rules.apply(s, {"type": Types.ABILITY, "unit": u.id, "ability": "gear:thermite_charge", "cell": Vector2i(5, 2)}), "thrown")
-	var cells := Hazards.cells_of(s, "fire")
-	assert_eq(cells.size(), 3, "3-tile line")
-	assert_true(cells.has(Vector2i(5, 2)) and cells.has(Vector2i(7, 2)), "runs away from the thrower: %s" % str(cells))
-	assert_true(GearFx.is_burning(s, e), "enemy in the line Burns")
-
-
-func test_igniter_barrel_sets_the_tile_alight() -> void:
-	var s := _state()
-	var u := _add(s, "trooper", Types.Team.PLAYER, Vector2i(2, 2))
-	var t := _add(s, "spitter", Types.Team.ENEMY, Vector2i(6, 2))
-	_gear(u, [["igniter_barrel", 2]])
-	GearFx.after_shot(s, u, t, true, false, 2)
-	assert_eq(Hazards.at(s, t.pos).get("kind", ""), "fire", "fire under the target")
-	assert_eq(int(Hazards.at(s, t.pos).turns), 2, "Mk II: 2 turns")
-
-
-func test_coat_mask_and_scorched_earth_against_hazards() -> void:
-	var s := _state()
-	var hz := _add(s, "medic", Types.Team.PLAYER, Vector2i(1, 1))
 	var coat := _add(s, "trooper", Types.Team.PLAYER, Vector2i(3, 3))
-	var mask := _add(s, "medic", Types.Team.PLAYER, Vector2i(5, 3))
+	var liner := _add(s, "medic", Types.Team.PLAYER, Vector2i(5, 3))
 	var bare := _add(s, "trooper", Types.Team.PLAYER, Vector2i(7, 3))
 	_gear(coat, ["flame_coat"])
-	_gear(mask, ["filter_mask"])
+	_gear(liner, ["hazard_liner"])
 	Hazards.add(s, [coat.pos, bare.pos], "fire", 2)
-	Hazards.add(s, [mask.pos], "spore", 2)
+	Hazards.add(s, [liner.pos], "spore", 2)
 	var hp := coat.hp
 	var bhp := bare.hp
 	Hazards.on_team_phase_end(s)
 	assert_eq(coat.hp, hp, "coat ignores fire")
 	assert_eq(bare.hp, bhp - 2, "no coat burns")
-	assert_eq(mask.infection, 0, "mask ignores spores")
-	var mob := coat.mobility
-	GearFx.on_team_phase_start(s)
-	assert_eq(coat.mobility, mob + 1, "coat: +1 move starting in fire")
-	Hazards.remove(s, [coat.pos])
-	GearFx.on_team_phase_start(s)
-	assert_eq(coat.mobility, mob, "bonus gone off the fire")
-	# Scorched earth: the Hazmat's fire spares the squad and purges them.
-	_gear(hz, ["scorched_earth"])
-	bare.infection = 30
-	bhp = bare.hp
-	Hazards.remove(s, [bare.pos])
-	GearFx.set_fire(s, hz, [bare.pos], 2)
-	Hazards.on_team_phase_end(s)
-	assert_eq(bare.hp, bhp, "own fire is harmless")
-	assert_eq(bare.infection, 20, "-10 Infection")
-
-
-func test_spotter_flare_doubles_fire_on_marked() -> void:
-	var s := _state()
-	var u := _add(s, "trooper", Types.Team.PLAYER, Vector2i(1, 1))
-	var e := _add(s, "spitter", Types.Team.ENEMY, Vector2i(6, 2))
-	e.max_hp = 20
-	e.hp = 20
-	_gear(u, ["spotter_flare"])
-	GearFx._mark(s, e, 4)
-	GearFx.set_fire(s, u, [e.pos], 2)
-	Hazards.on_enemy_phase_end(s)
-	assert_eq(e.hp, 16, "4 fire damage on a Marked enemy")
-
-
-func test_burn_set_spreads_fire_on_death() -> void:
-	var s := _state()
-	var u := _add(s, "medic", Types.Team.PLAYER, Vector2i(1, 1))
-	var e := _add(s, "runner", Types.Team.ENEMY, Vector2i(6, 3))
-	_gear(u, ["incendiary_rounds", "igniter_barrel", "flame_coat"])
-	GearFx.ignite(s, u, e, 2)
-	e.hp = 1
-	s.turn = 2
-	GearFx.on_team_phase_start(s)
-	assert_true(not e.is_alive(), "burned to death")
-	assert_eq(Hazards.cells_of(s, "fire").size(), 9, "tiles around it catch fire")
+	assert_eq(liner.infection, 0, "liner blocks the first spores")
 
 
 ## Playtest bug: "used a smoke grenade and it does nothing". Every pocket item and gadget must
@@ -348,8 +260,6 @@ func test_every_item_and_gadget_does_something() -> void:
 				a["cell"] = e.pos
 				if key in ["deployable_cover", "demo_charge"]:
 					a["cell"] = Vector2i(2, 3)
-				elif key == "grapple":
-					a["cell"] = Vector2i(2, 5)
 				elif key == "sentry_turret":
 					a["cell"] = Vector2i(4, 3)
 		var before: String = var_to_str([s.to_dict(), u.actions_left])
@@ -357,7 +267,7 @@ func test_every_item_and_gadget_does_something() -> void:
 		assert_true(Rules.apply(s, a), "%s applies: %s" % [id, Rules.validate(s, a)])
 		var events := s.log.filter(func(ev): return ev.type != "ability")
 		assert_true(var_to_str([s.to_dict(), u.actions_left]) != before, "%s changed nothing" % id)
-		var shows := not events.is_empty() or key in ["medkit", "deployable_cover", "containment_emitter", "containment_foam", "breather_mask"]
+		var shows := not events.is_empty() or key in ["medkit", "deployable_cover", "containment_foam", "breather_mask"]
 		assert_true(shows, "%s emits nothing for the view beyond its own use" % id)
 
 
@@ -459,7 +369,7 @@ func test_consumables_do_more_than_a_number() -> void:
 	assert_true(GearFx.is_marked(s, e), "the drone Marks what it reveals")
 
 
-func test_exo_frame_riot_shield_and_filter_mask_mk2() -> void:
+func test_exo_frame_and_riot_shield_mk2() -> void:
 	var s := _state()
 	var u := _add(s, "trooper", Types.Team.PLAYER, Vector2i(2, 2))
 	var e := _add(s, "runner", Types.Team.ENEMY, Vector2i(3, 2))
@@ -472,17 +382,6 @@ func test_exo_frame_riot_shield_and_filter_mask_mk2() -> void:
 	_gear(v, [["riot_shield", 2]])
 	Rules.deal_damage(s, v, 2, f)
 	assert_true(f.status.get("k_skip_turn", false), "the first adjacent hitter is stunned")
-	var md := _add(s, "medic", Types.Team.PLAYER, Vector2i(6, 5))
-	var ally := _add(s, "trooper", Types.Team.PLAYER, Vector2i(7, 5))
-	_gear(md, [], ["medkit"])
-	_gear(ally, [["filter_mask", 2]])
-	ally.hp = 2
-	ally.infection = 30
-	GearFx.on_purge(s, md, ally, 15)
-	ally.status["burning"] = 9
-	GearFx.on_purge(s, md, ally, 15)
-	assert_eq(ally.hp, 2, "a Purge never heals, even through a Mk II filter mask")
-	assert_true(not ally.status.has("burning"), "a Mk II filter mask clears Burning on Purge")
 
 
 # ---------------------------------------------------------------- extra shots

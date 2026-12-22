@@ -5,7 +5,7 @@ extends RefCounted
 ## uses the host's (Harvey, 2026-10-24), so `meta.packs` is the host's list.
 ##
 ## Gear pack I is cheap and holds the build basics: with it every tag has a gadget and at least 3
-## pieces, enough for its set bonus. Later packs add keystones and Prototypes.
+## pieces, enough to start a chain. Later packs add Keystones.
 ##
 ## Content listed in a pack is locked until the run's host owns that pack; everything not
 ## listed is available from the start, so new content is unlocked by default. To make new gear,
@@ -18,14 +18,14 @@ extends RefCounted
 ## id -> {name, cost, needs (pack bought first), kind, about, content (locked ids)}.
 const PACKS := {
 	"gear_1": {"name": "Gear pack I: Field issue", "short": "Field issue", "cost": 50, "needs": "", "kind": "gear",
-		"about": "Build basics: a gadget for every tag",
-		"content": ["thermite_charge", "concussion_launcher", "grapple", "adrenal_pump", "deployable_cover"]},
+		"about": "Build basics: new ways to start a chain",
+		"content": ["adrenal_pump", "deployable_cover", "ember_loader", "signal_drum"]},
 	"gear_2": {"name": "Gear pack II: Specialist", "short": "Specialist", "cost": 200, "needs": "gear_1", "kind": "gear",
-		"about": "A second weapon or ammo pick for five tags, plus two keystones",
-		"content": ["phosphor_rounds", "suppressor", "rangefinder", "choke", "purifier_rounds", "feral_grip", "crossfire", "quarantine_field"]},
-	"gear_3": {"name": "Gear pack III: Prototype", "short": "Prototype", "cost": 350, "needs": "gear_2", "kind": "gear",
-		"about": "Keystone Rares and combo Prototypes",
-		"content": ["sentry_turret", "riot_shield"]},
+		"about": "Pieces that spread a status or cash one in",
+		"content": ["phosphor_rounds", "choke", "purifier_rounds", "bounty_ledger", "breach_and_clear"]},
+	"gear_3": {"name": "Gear pack III: Keystone", "short": "Keystone", "cost": 350, "needs": "gear_2", "kind": "gear",
+		"about": "Three more Keystones and two Rare items",
+		"content": ["sentry_turret", "riot_shield", "ks_last_round", "ks_catharsis", "ks_perfect_storm"]},
 	"doctrine_1": {"name": "Doctrine pack", "short": "Doctrines", "cost": 300, "needs": "", "kind": "doctrine",
 		"about": "4 new squad Doctrines after act bosses",
 		"content": ["scavengers", "supply_drop", "triage_drills", "serum_cache"]},

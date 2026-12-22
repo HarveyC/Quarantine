@@ -32,19 +32,15 @@ static func enter(run) -> Dictionary:
 
 
 ## Gear and consumable slots, replaced on a reroll. Gear 1 is Common or Uncommon and leans
-## to the squad's tags; gear 2 is Uncommon, or Rare from act 2, and fully random.
+## to pieces that plug into the squad's gear; gear 2 is Uncommon, or Rare from act 2, and fully random.
 static func _roll_goods(run, ns: Dictionary) -> void:
 	var goods: Array = []
-	var counts := {}
-	for rec in RunAccess.active_soldiers(run):
-		var c := GearTags.counts(rec)
-		for t in c:
-			counts[t] = counts.get(t, 0) + c[t]
+	var have := GearTags.squad_links(RunAccess.active_soldiers(run))
 	var r1 := "common" if run.rng.randf() < 0.6 else "uncommon"
-	var g1 := GearDraw.draw_item(run.rng, counts, r1)
+	var g1 := GearDraw.draw_item(run.rng, have, r1, [], [], run.act)
 	goods.append({"type": "gear", "id": g1, "price": GearData.price(g1), "sold": false})
 	var r2 := "rare" if run.act >= 2 and run.rng.randf() < 0.4 else "uncommon"
-	var g2 := GearDraw.draw_item(run.rng, {}, r2, [g1])
+	var g2 := GearDraw.draw_item(run.rng, {}, r2, [g1], [], run.act)
 	goods.append({"type": "gear", "id": g2, "price": GearData.price(g2), "sold": false})
 	var gun := _roll_gun(run)
 	if gun != "":

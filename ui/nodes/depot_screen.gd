@@ -183,6 +183,7 @@ func _detail(i: int) -> Control:
 	names.add_child(NodeUi.caption(info.slot if info.rarity == "" or info.rarity == info.slot else "%s · %s" % [info.slot, info.rarity], NodeUi.FAINT, 13))
 	var big := NodeUi.title(info.name, 25, NodeUi.TEAL if e.type == "serum" else NodeUi.TEXT)
 	big.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	Styles.keep_words(big)
 	big.custom_minimum_size.x = 200
 	names.add_child(big)
 	top.add_child(names)

@@ -379,9 +379,6 @@ func _item_area(c: Vector2i) -> Array:
 		"spore_burst": r = 2
 		"item:smoke_grenade": r = GearFx.SMOKE_RADIUS
 		"item:flashbang", "gear:flare_launcher": r = 1
-		"gear:concussion_launcher":
-			var u := selected_unit()
-			r = 2 if u != null and GearFx.mk(u, "concussion_launcher") >= 2 else 1
 	var out: Array = []
 	for y in range(c.y - r, c.y + r + 1):
 		for x in range(c.x - r, c.x + r + 1):

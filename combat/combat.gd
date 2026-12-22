@@ -28,13 +28,13 @@ const NO_CELL := Vector2i(-999, -999)
 ## Ability table. "cost": actions spent, or -1 for "all actions" (ends the turn).
 const ABILITIES := {
 	"suppress": {"name": "Suppress", "targeting": "unit", "cost": -1, "cooldown": 2,
-		"desc": "Pin a visible enemy: -30 aim on its next shot and cancels its overwatch."},
+		"desc": "Pin a visible enemy through your next turn: -30 aim, and cancels its overwatch."},
 	"tag": {"name": "Mark", "targeting": "unit", "cost": 1, "cooldown": 2,
 		"desc": "Mark a visible enemy until the end of the next enemy phase: all soldiers get +15 aim against it."},
 	"stim": {"name": "Stim", "targeting": "unit", "cost": 1, "cooldown": 2,
 		"desc": "Self or adjacent ally: heal 3 and reduce infection by 15. Uses up one dose."},
 	"breach": {"name": "Breach", "targeting": "unit", "cost": -1, "cooldown": 3,
-		"desc": "Hit a close enemy, ignoring cover, and knock its cover down a step. Never misses."},
+		"desc": "Hit a close enemy, ignoring cover, knock its cover down a step and suppress it. Never misses."},
 	"claw": {"name": "Claw", "targeting": "unit", "cost": -1, "cooldown": 0,
 		"desc": "Melee attack on an adjacent enemy. Only half cover counts."},
 	"spit": {"name": "Spit", "targeting": "cell", "cost": -1, "cooldown": 3,
@@ -207,13 +207,9 @@ static func in_squad_sight(s: GameState, u: Unit, t: Unit) -> bool:
 	return u.team != Types.Team.PLAYER or Vision.sees_unit(s, u.team, t)
 
 
-## Everything `u` may SHOOT: visible targets plus Smart-link shots at Marked enemies an ally sees.
+## Everything `u` may SHOOT.
 static func shot_targets(s: GameState, u: Unit) -> Array[Unit]:
-	var out := visible_targets(s, u)
-	for t in s.living():
-		if not out.has(t) and u.is_enemy_of(t) and GearFx.smart_link_shot(s, u, t):
-			out.append(t)
-	return out
+	return visible_targets(s, u)
 
 
 ## Fuel barrels `u` may SHOOT ({"type": SHOOT, "cell": c}): squad soldiers with a gun, barrels
@@ -254,8 +250,7 @@ static func cover_against(g: Grid, target: Vector2i, from: Vector2i) -> int:
 ## "graze" is the width of the graze band (rolls in hit+1..hit+graze graze); "crit" is the
 ## chance that a hit is critical. `reaction` applies the overwatch penalty.
 static func hit_chance(s: GameState, attacker: Unit, target: Unit, from: Vector2i = attacker.pos, reaction: bool = false) -> Dictionary:
-	var los := can_see(s, from, target.pos) or Kit.shared_sight(s, attacker, target.pos) \
-		or GearFx.smart_link_shot(s, attacker, target)
+	var los := can_see(s, from, target.pos) or Kit.shared_sight(s, attacker, target.pos)
 	var flat_cover := Kit.cover_against(s, attacker, target, cover_against(s.grid, target.pos, from), from)
 	var cover := Elevation.adjust_cover(s, attacker, target, from, flat_cover)
 	var flanked := flat_cover == Types.Cover.NONE and cover == Types.Cover.NONE
@@ -345,6 +340,18 @@ static func final_damage(base: int, graze: bool, crit: bool) -> int:
 	if crit:
 		return ceili(base * 1.5)
 	return base
+
+
+## The phase a Suppress from `u` runs out: a soldier's lasts to the end of their next turn, so the next shot
+## can still read it. Anyone else's lasts through the other side's next phase.
+static func suppress_until(s: GameState, u: Unit) -> int:
+	return phase_index(s) + (3 if u != null and u.team == Types.Team.PLAYER else 2)
+
+
+## Attacking shakes a Suppress off a soldier. An enemy stays Suppressed until it runs out.
+static func _shake_off(u: Unit) -> void:
+	if u.team == Types.Team.PLAYER:
+		u.status.erase("suppressed")
 
 
 # ---------------------------------------------------------------- abilities
@@ -449,9 +456,9 @@ static func _validate_ability(s: GameState, u: Unit, action: Dictionary) -> Stri
 	return _ability_target_error(s, u, id, t)
 
 
-static func _spend(u: Unit, id: String) -> void:
+static func _spend(s: GameState, u: Unit, id: String) -> void:
 	var def: Dictionary = ABILITIES[id]
-	var cost: int = GearFx.ability_cost(u, id, Kit.ability_cost(u, id, def.cost))
+	var cost: int = GearFx.ability_cost(s, u, id, Kit.ability_cost(u, id, def.cost))
 	u.actions_left = 0 if cost < 0 else maxi(0, u.actions_left - cost)
 	var cd: int = Kit.ability_cooldown(u, id, def.cooldown)
 	if cd > 0:
@@ -466,7 +473,7 @@ static func _apply_ability(s: GameState, u: Unit, action: Dictionary) -> void:
 	if ClassAbilities.handles(id):
 		ClassAbilities.apply(s, u, action)
 		return
-	_spend(u, id)
+	_spend(s, u, id)
 	if id == "spit":
 		var cell: Vector2i = action.cell
 		var hit_units: Array[Unit] = []
@@ -482,7 +489,7 @@ static func _apply_ability(s: GameState, u: Unit, action: Dictionary) -> void:
 	match id:
 		"suppress":
 			Ammo.spend(u, Ammo.suppress_rounds(u))
-			t.status["suppressed"] = phase_index(s) + 2
+			t.status["suppressed"] = suppress_until(s, u)
 			t.overwatch = false
 			s.emit({"type": "ability", "unit": u.id, "ability": id, "target": t.id})
 			GearFx.on_suppress(s, u, t)
@@ -506,6 +513,7 @@ static func _apply_ability(s: GameState, u: Unit, action: Dictionary) -> void:
 			var cover := Destruction.cover_cells(s.grid, t.pos, u.pos)   # the blast knocks its cover down a step
 			var shaped := Kit.has_perk(u, "shaped_charge")
 			Rules.deal_damage(s, t, dmg, u)
+			GearFx.suppress_from(s, u, t)
 			if (not cover.is_empty() or shaped) and s.phase != Types.Phase.ENDED:
 				var hits := {}
 				for c in cover:
@@ -520,7 +528,7 @@ static func _apply_ability(s: GameState, u: Unit, action: Dictionary) -> void:
 		"claw":
 			var odds := melee_chance(s, u, t)
 			var r := resolve_roll(s.rng.randi_range(1, 100), odds)
-			u.status.erase("suppressed")
+			_shake_off(u)
 			var dmg := 0
 			if r.hit or r.graze:
 				dmg = final_damage(s.rng.randi_range(u.damage.x, u.damage.y), r.graze, false)
@@ -610,12 +618,13 @@ static func apply(s: GameState, u: Unit, action: Dictionary) -> void:
 ## A graze has hit = true, graze = true and reduced damage.
 static func fire(s: GameState, u: Unit, t: Unit, reaction: bool) -> void:
 	if not Ammo.can_fire(u):
-		return   # an extra shot (Return Fire, Crossfire, a Suppress set shot) with an empty gun
+		return   # an extra shot (Return Fire, Crossfire) with an empty gun
+	GearFx.before_shot(s, u, t)
 	Ammo.bone_shot(s, u)
 	Ammo.spend(u)
 	var odds := hit_chance(s, u, t, u.pos, reaction)
 	var r := resolve_roll(s.rng.randi_range(1, 100), odds)
-	u.status.erase("suppressed")
+	_shake_off(u)
 	var dmg := 0
 	if r.hit or r.graze:
 		dmg = Kit.shot_damage(s, u, t, final_damage(s.rng.randi_range(u.damage.x, u.damage.y), r.graze, r.crit))
@@ -640,7 +649,7 @@ static func fire_at_barrel(s: GameState, u: Unit, c: Vector2i, reaction: bool) -
 	Ammo.spend(u)
 	var odds := barrel_chance(s, u, c, u.pos, reaction)
 	var hit := s.rng.randi_range(1, 100) <= int(odds.hit)
-	u.status.erase("suppressed")
+	_shake_off(u)
 	s.emit({"type": "barrel_shot", "unit": u.id, "cell": c, "hit": hit, "chance": odds.hit, "reaction": reaction, "ammo": Ammo.rounds(u)})
 	if hit:
 		Destruction.hit(s, {c: 1}, u)
@@ -678,7 +687,7 @@ static func reactions_to_move(s: GameState, mover: Unit, cell: Vector2i) -> Arra
 				and (Vision.overwatch_sees(s, w, mover, cell) or (not mover.status.get("hidden", false) and Kit.shared_sight(s, w, cell))):
 			out.append(w)
 		elif w != mover and GearFx.suppress_shot_ready(s, w, mover, cell):
-			out.append(w)   # Suppress set: the enemy you pinned broke cover
+			out.append(w)   # Crossfire: the enemy you pinned broke cover
 	return out
 
 

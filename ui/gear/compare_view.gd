@@ -2,7 +2,7 @@ extends RefCounted
 ## The item compare, ARPG style: what a reward card (or depot buy) does to one soldier, laid
 ## out from a GearCompare.compare() result. The slot it lands in with the equipped piece and
 ## the offered one side by side, where the old piece goes, then the stats and tag counts that
-## move (green better, red worse, gold when a set bonus switches on) and Prototypes it opens.
+## move (green better, red worse).
 ## `kit()` is the idle view: what the soldier has on them right now.
 ## Draws straight into a VBoxContainer with no frames of its own, so it sits in the reward
 ## screen's compare column or in a hover card (Tips.compare) alike. Mechanical terms carry
@@ -37,23 +37,12 @@ static func build(box: VBoxContainer, d: Dictionary, inner: float, who_color := 
 	for f in fates:
 		box.add_child(f)
 	var stats: Array = d.get("stats", [])
-	var tags: Array = d.get("tags", [])
 	if not stats.is_empty():
 		box.add_child(_rule())
 		for r in stats:
 			box.add_child(_stat_row(r))
-	if not tags.is_empty() or not d.get("protos_on", []).is_empty() or not d.get("protos_off", []).is_empty():
-		box.add_child(_rule())
-		for t in tags:
-			box.add_child(_tag_row(t))
-			if t.unlocks:
-				box.add_child(_note(GearData.TAG_INFO[t.tag].bonus, Styles.AMBER, inner, "set_bonus"))
-		for id in d.get("protos_on", []):
-			box.add_child(_line("plus", "Prototype unlocked · " + GearData.item_name(id), Styles.AMBER, "", inner))
-		for id in d.get("protos_off", []):
-			box.add_child(_line("minus", "Prototype closed · " + GearData.item_name(id), BAD, "", inner))
-	if stats.is_empty() and tags.is_empty() and swaps.size() == 1 and swaps[0].kind in ["gear", "gun"] and str(swaps[0].get("fate", "")) != "upgrade":
-		box.add_child(_line("dot", "Stats and tags stay the same", Styles.MUTED, "", inner))
+	if stats.is_empty() and swaps.size() == 1 and swaps[0].kind == "gun":
+		box.add_child(_line("dot", "Stats stay the same", Styles.MUTED, "", inner))
 
 
 ## Idle view: the gun in hand, the four gear slots, pockets and the tags building up.
@@ -89,7 +78,7 @@ static func kit(box: VBoxContainer, rec: Dictionary, inner: float, who_color := 
 		return
 	box.add_child(_rule())
 	for t in ranked.slice(0, 4):
-		box.add_child(_tag_row({"tag": t, "from": counts[t], "to": counts[t], "unlocks": false, "loses": false}))
+		box.add_child(_tag_row({"tag": t, "from": counts[t], "to": counts[t]}))
 
 
 # --- Pieces ------------------------------------------------------------------------------
@@ -145,6 +134,7 @@ static func _side(side: Dictionary, caption: String, cap_col: Color, w: float, s
 	var nm := Styles.caps(side.name, _px(15), col)
 	nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	nm.custom_minimum_size.x = w
+	Styles.keep_words(nm)
 	v.add_child(nm)
 	var meta := _meta_text(s.kind, side)
 	if meta != "":
@@ -158,6 +148,9 @@ static func _side(side: Dictionary, caption: String, cap_col: Color, w: float, s
 		for t in tags:
 			if str(t) != "":
 				th.add_child(_termed(UI.tag_chip(str(t), "", old), "tag_" + str(t).to_lower()))
+		var role := GearData.role_of(str(side.get("id", "")))
+		if role != "":
+			th.add_child(RoleMark.labelled(role, Styles.MUTED if old else Styles.TEXT))
 		v.add_child(th)
 	var desc := Styles.label(str(side.get("desc", "")), _px(12), Styles.DIM if old else Styles.TEXT)
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -243,7 +236,7 @@ static func _stat_row(r: Dictionary) -> Control:
 	return h
 
 
-## Tag, count (or old → new), three set pips, and SET ON / SET OFF when the bonus flips.
+## Tag and count (or old → new).
 static func _tag_row(t: Dictionary) -> Control:
 	var h := Styles.hbox(8)
 	var tc := GearData.tag_color(t.tag)
@@ -262,14 +255,6 @@ static func _tag_row(t: Dictionary) -> Control:
 	num.custom_minimum_size.x = 52
 	h.add_child(num)
 	h.add_child(Styles.spacer())
-	if t.unlocks or t.loses:
-		var badge := Styles.caps("Set on" if t.unlocks else "Set off", _px(11), Styles.AMBER if t.unlocks else BAD)
-		h.add_child(_termed(badge, "set_bonus"))
-	elif t.to >= GearData.SET_THRESHOLD:
-		h.add_child(_termed(Styles.caps("Set", _px(11), tc), "set_bonus"))
-	var pips := UI.pips(t.tag, t.from, t.to if moved else -1)
-	pips.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	h.add_child(pips)
 	return h
 
 

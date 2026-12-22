@@ -15,8 +15,6 @@ const THROWN := {
 	"item:flashbang": ["FLASHBANG", Color("6f7a6e"), "flash"],
 	"item:smoke_grenade": ["SMOKE OUT", Color("5d6660"), "smoke"],
 	"gear:flare_launcher": ["FLARE", Color("8a3a2c"), "flare"],
-	"gear:concussion_launcher": ["CONCUSSION", Color("4f5436"), "shock"],
-	"gear:thermite_charge": ["THERMITE", Color("6b4a2a"), "thermite"],
 	"item:recon_drone": ["RECON DRONE", Color("3e4a52"), "drone"],
 }
 const SMOKE := Color(0.72, 0.74, 0.72)
@@ -41,9 +39,7 @@ const SOLDIER := {
 ## Gadgets and pocket items with a beat here (the rest of item:/gear: are frag, demo and medkit,
 ## which EventPlayer plays itself).
 const ITEMS := ["item:flashbang", "item:smoke_grenade", "item:recon_drone", "item:suppressant_shot", "item:antiviral_dose", "item:breather_mask", "item:stim",
-	"item:containment_foam", "gear:flare_launcher", "gear:concussion_launcher", "gear:thermite_charge",
-	"gear:med_injector", "gear:adrenal_pump", "gear:deployable_cover", "gear:grapple", "gear:containment_emitter",
-	"gear:sentry_turret"]
+	"item:containment_foam", "gear:flare_launcher", "gear:adrenal_pump", "gear:deployable_cover", "gear:sentry_turret"]
 
 
 static func handles(ev: Dictionary) -> bool:
@@ -63,16 +59,6 @@ static func beat(ep: Node, ev: Dictionary) -> Dictionary:
 	match id:
 		"gear:deployable_cover":
 			return _deploy_cover(ep, ev)
-		"gear:containment_emitter":
-			return _containment(ep, ev)
-		"gear:grapple":
-			var b: Dictionary = _title(ep, ev, "GRAPPLE", Palette.AMBER, "grapple")
-			var uv: Node3D = ep._uv(ev)
-			if uv != null and ev.get("cell") is Vector2i:
-				var to := Board.cell_to_world(ev.cell) + Vector3(0, 0.3, 0)
-				ep.view.fx.tracer(uv.position + Vector3(0, 1.2, 0), to, Palette.AMBER, 0.6)
-				ep.view.fx.burst(to, Vector3.UP, Color(0.6, 0.58, 0.5), 10, 3.0, false, 0.04)
-			return b
 		"item:containment_foam":
 			return _foam(ep, ev)
 		"gear:adrenal_pump":
@@ -89,7 +75,7 @@ static func beat(ep: Node, ev: Dictionary) -> Dictionary:
 				ep.view.fx.puff(uv.position + Vector3(0, 1.0, 0), Palette.TEAL_DIM, 0.8, 0.7, 0.4)
 				uv.flash(Palette.TEAL)
 			return b
-		"gear:med_injector", "item:suppressant_shot", "item:antiviral_dose":
+		"item:suppressant_shot", "item:antiviral_dose":
 			var b: Dictionary = ep._power_beat(ev, _name(ev), Palette.HEAL)
 			ep._sfx("heal", -4.0)
 			return b
@@ -235,26 +221,6 @@ static func _deploy_cover(ep: Node, ev: Dictionary) -> Dictionary:
 		view.fx.floating_text(ep._head(uv), "COVER DEPLOYED", Palette.AMBER, 44)
 	ep._sfx("gadget_deploy")
 	view.input.refresh()
-	return {"dur": 0.6}
-
-
-static func _containment(ep: Node, ev: Dictionary) -> Dictionary:
-	var view: Node = ep.view
-	var uv: Node3D = ep._uv(ev)
-	if uv == null:
-		return {}
-	ep._focus(uv)
-	view.fx.floating_text(ep._head(uv), "CONTAINMENT FIELD", CONTAIN, 44)
-	_ring(view.fx, uv.position, 2, CONTAIN)
-	view.fx.flash_light(uv.position + Vector3(0, 1.0, 0), CONTAIN, 4.0, 0.6, 5.0)
-	var until := int(ev.get("until", -1))
-	for id in ev.get("units", []):
-		var tv: Node3D = ep._uv({"unit": id})
-		if tv != null:
-			tv.flash(CONTAIN)
-			if until >= 0:
-				tv.set_tag("contained", until)
-	ep._sfx("emitter_hum")
 	return {"dur": 0.6}
 
 

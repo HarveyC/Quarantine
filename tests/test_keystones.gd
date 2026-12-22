@@ -1,7 +1,5 @@
 extends TestCase
-## Capstones (6 of a tag), the Burn mutation, and the build cuts from the class build atlas:
-## the four capstone rules, their beats and sounds, the easy builds reaching them, and the
-## renames, merges and retags that shipped with them.
+## Keystones (the one-per-soldier rule rewriters), their beats and sounds, the Burn mutation, and Shaped Charge.
 
 const Sfx := preload("res://view/sfx.gd")
 const EventPlayer := preload("res://view/event_player.gd")
@@ -36,11 +34,10 @@ func _add(s: GameState, kind: String, team: int, at: Vector2i) -> Unit:
 	return u
 
 
-## A soldier with `n` pieces of `tag` and no gear, enough for the set bonus and the capstone.
-func _stack(u: Unit, tag: String, n: int) -> void:
+## Puts Keystone `id` ("" for none) on `u` and nothing else.
+func _wear(u: Unit, id: String) -> void:
 	GearTags.set_progression(null)
-	u.status["gear"] = {}
-	u.status["gear_tags"] = {tag: n}
+	u.status["gear"] = {"keystone": {"id": id, "mk": 1}} if id != "" else {}
 
 
 func _logged(s: GameState, key: String, value: Variant) -> bool:
@@ -56,29 +53,17 @@ func _term(odds: Dictionary, label: String) -> int:
 
 # --- the table ---------------------------------------------------------------------------
 
-func test_every_capstone_has_a_name_text_beat_and_sound() -> void:
-	assert_eq(GearData.capstone_tags(), ["Burn", "Mark", "Overwatch", "Guard"] as Array[String], "the first four tags have capstones")
-	assert_eq(GearData.CAPSTONE_THRESHOLD, 6, "six pieces")
-	for tag in GearData.capstone_tags():
-		var info: Dictionary = GearData.TAG_INFO[tag]
-		assert_true(str(info.capstone_name) != "" and str(info.capstone) != "", "%s capstone is written up" % tag)
-		assert_true(Glossary.has("cap_" + tag.to_lower()), "%s capstone has a glossary card" % tag)
-	for item in ["wildfire", "warrant", "warrant_served", "field_of_fire", "aegis_hold", "aegis_return"]:
+func test_every_keystone_has_a_name_text_beat_and_sound() -> void:
+	for id in GearData.KEYSTONES:
+		var d: Dictionary = GearData.KEYSTONES[id]
+		assert_true(str(d.name) != "" and str(d.desc) != "", "%s is written up" % id)
+		assert_eq(GearData.rarity_of(id), "keystone", "%s rarity" % id)
+	for item in ["wildfire", "warrant", "warrant_served", "field_of_fire", "aegis_hold", "aegis_return", "crossfire",
+			"open_order", "last_round", "catharsis", "perfect_storm", "mark_jump"]:
 		assert_true(EventPlayer.GEAR_PROCS.has(item), "%s has a beat" % item)
-		var snd: String = EventPlayer.GEAR_PROCS[item].get("sound", "")
+		var snd: String = EventPlayer.GEAR_PROCS.get(item, {}).get("sound", "")
 		assert_true(snd != "" and Sfx.SOUNDS.has(snd), "%s has a sound" % item)
 		assert_true(ResourceLoader.exists("res://audio/%s.wav" % snd), "%s.wav is generated" % snd)
-
-
-func test_capstone_counts_and_preview_flags() -> void:
-	var c := {"Guard": 6, "Mark": 5}
-	assert_true(GearTags.has_capstone(c, "Guard"), "Guard at 6")
-	assert_true(not GearTags.has_capstone(c, "Mark"), "Mark at 5")
-	assert_true(not GearTags.has_capstone({"Close": 9}, "Close"), "Close has no capstone yet")
-	assert_eq(GearTags.active_capstones(c), ["Guard"] as Array[String], "active capstones")
-	var d := GearTags.diff({"Mark": 5, "Close": 5}, {"Mark": 6, "Close": 6})
-	assert_true(d[0].cap_unlocks and d[0].tag == "Mark", "the sixth Mark piece completes the capstone")
-	assert_true(not d[1].has("cap_unlocks"), "tags without a capstone carry no flag")
 
 
 # --- Wildfire (Burn) ---------------------------------------------------------------------
@@ -90,7 +75,7 @@ func test_wildfire_spreads_burning_and_ignores_armour() -> void:
 	var b := _add(s, "runner", Types.Team.ENEMY, Vector2i(6, 4))
 	var far := _add(s, "runner", Types.Team.ENEMY, Vector2i(10, 4))
 	a.status["armour"] = 2
-	_stack(u, "Burn", 6)
+	_wear(u, "ks_wildfire")
 	GearFx.ignite(s, u, a, 1)
 	var hp := a.hp
 	GearFx.on_team_phase_start(s)
@@ -102,17 +87,17 @@ func test_wildfire_spreads_burning_and_ignores_armour() -> void:
 	far.pos = Vector2i(7, 4)
 	GearFx.on_team_phase_start(s)
 	assert_true(GearFx.is_burning(s, far), "the fire keeps walking")
-	# Without the capstone the same armour blunts the tick and nothing spreads.
+	# Without the Keystone the same armour blunts the tick and nothing spreads.
 	var s2 := _state()
 	var u2 := _add(s2, "hazmat", Types.Team.PLAYER, Vector2i(1, 4))
 	var a2 := _add(s2, "runner", Types.Team.ENEMY, Vector2i(5, 4))
 	var b2 := _add(s2, "runner", Types.Team.ENEMY, Vector2i(6, 4))
 	a2.status["armour"] = 2
-	_stack(u2, "Burn", 5)
+	_wear(u2, "")
 	GearFx.ignite(s2, u2, a2, 1)
 	var hp2 := a2.hp
 	GearFx.on_team_phase_start(s2)
-	assert_eq(a2.hp, hp2 - 1, "armour still blunts it at 5 pieces")
+	assert_eq(a2.hp, hp2 - 1, "armour still blunts it")
 	assert_true(not GearFx.is_burning(s2, b2), "and no spread")
 	GearTags.set_progression(false)
 
@@ -122,7 +107,7 @@ func test_wildfire_fire_tiles_ignore_armour_too() -> void:
 	var u := _add(s, "hazmat", Types.Team.PLAYER, Vector2i(1, 4))
 	var foe := _add(s, "runner", Types.Team.ENEMY, Vector2i(5, 4))
 	foe.status["armour"] = 2
-	_stack(u, "Burn", 6)
+	_wear(u, "ks_wildfire")
 	var hp := foe.hp
 	GearFx.hazard_damage(s, foe, {"kind": "fire", "source": u.id}, 2)
 	assert_eq(foe.hp, hp - 2, "fire from a Wildfire soldier ignores armour")
@@ -132,27 +117,25 @@ func test_wildfire_fire_tiles_ignore_armour_too() -> void:
 
 # --- Warrant (Mark) ----------------------------------------------------------------------
 
-func test_warrant_marks_never_expire_and_the_squad_aims_better() -> void:
+func test_warrant_marks_never_expire() -> void:
 	var s := _state()
 	var u := _add(s, "trooper", Types.Team.PLAYER, Vector2i(1, 4))
-	var ally := _add(s, "trooper", Types.Team.PLAYER, Vector2i(2, 4))
 	var foe := _add(s, "runner", Types.Team.ENEMY, Vector2i(8, 4))
-	_stack(u, "Mark", 6)
+	_wear(u, "ks_warrant")
 	u.abilities.append("tag")
 	Rules.apply(s, {"type": Types.ABILITY, "unit": u.id, "ability": "tag", "target": foe.id})
-	assert_true(foe.status.get("warrant", false), "the Marksman's Mark is a Warrant")
-	assert_eq(_term(Combat.hit_chance(s, ally, foe), "Warrant"), GearFx.WARRANT_AIM, "+20 aim for the squad")
+	assert_true(foe.status.get("warrant", false), "the Mark is a Warrant")
 	s.turn = 40
 	Combat._sweep(s)
 	assert_true(Combat.has_status(s, foe, "tagged"), "forty turns later it is still Marked")
-	# A Mark from a soldier without the capstone is an ordinary one.
+	# A Mark from a soldier without the Keystone is an ordinary one.
 	var s2 := _state()
 	var u2 := _add(s2, "trooper", Types.Team.PLAYER, Vector2i(1, 4))
 	var foe2 := _add(s2, "runner", Types.Team.ENEMY, Vector2i(8, 4))
-	_stack(u2, "Mark", 5)
+	_wear(u2, "")
 	u2.abilities.append("tag")
 	Rules.apply(s2, {"type": Types.ABILITY, "unit": u2.id, "ability": "tag", "target": foe2.id})
-	assert_true(not foe2.status.get("warrant", false), "five pieces is just the set bonus")
+	assert_true(not foe2.status.get("warrant", false), "an ordinary Mark")
 	GearTags.set_progression(false)
 
 
@@ -162,7 +145,7 @@ func test_warrant_kill_refunds_an_action_once_a_turn_and_the_mark_jumps() -> voi
 	var a := _add(s, "runner", Types.Team.ENEMY, Vector2i(6, 4))
 	var b := _add(s, "runner", Types.Team.ENEMY, Vector2i(8, 4))
 	var c := _add(s, "runner", Types.Team.ENEMY, Vector2i(9, 4))
-	_stack(u, "Mark", 6)
+	_wear(u, "ks_warrant")
 	GearFx._mark(s, a, 1, u)
 	u.actions_left = 1
 	a.hp = 0
@@ -186,7 +169,7 @@ func test_field_of_fire_keeps_overwatch_up_for_every_mover() -> void:
 	var e2 := _add(s, "runner", Types.Team.ENEMY, Vector2i(7, 5))
 	w.overwatch = true
 	w.status["ow_until"] = Combat.phase_index(s) + 2
-	_stack(w, "Overwatch", 6)
+	_wear(w, "ks_field_of_fire")
 	s.phase = Types.Phase.ENEMY
 	assert_true(Kit.keep_overwatch(s, w, e1), "the first shot keeps overwatch up")
 	assert_true(not Kit.can_react(w, e1), "but never the same mover twice running")
@@ -195,14 +178,14 @@ func test_field_of_fire_keeps_overwatch_up_for_every_mover() -> void:
 	assert_true(_logged(s, "item", "field_of_fire"), "Field of Fire shows its beat")
 	Combat.resolve_reactions(s, e1, [w] as Array[Unit])
 	assert_true(w.overwatch, "a real reaction shot leaves the watcher on overwatch")
-	# Five pieces: a reaction shot spends overwatch as usual.
+	# No Keystone: a reaction shot spends overwatch as usual.
 	var s2 := _state()
 	var w2 := _add(s2, "trooper", Types.Team.PLAYER, Vector2i(1, 4))
 	var e3 := _add(s2, "runner", Types.Team.ENEMY, Vector2i(6, 4))
 	w2.overwatch = true
 	w2.status["ow_until"] = Combat.phase_index(s2) + 2
-	_stack(w2, "Overwatch", 5)
-	assert_true(not Kit.keep_overwatch(s2, w2, e3), "five pieces: one shot")
+	_wear(w2, "")
+	assert_true(not Kit.keep_overwatch(s2, w2, e3), "no Keystone: one shot")
 	GearTags.set_progression(false)
 
 
@@ -213,7 +196,7 @@ func test_aegis_returns_intercepted_damage_and_cannot_be_one_shot() -> void:
 	var g := _add(s, "trooper", Types.Team.PLAYER, Vector2i(4, 4))
 	var ally := _add(s, "medic", Types.Team.PLAYER, Vector2i(5, 4))
 	var foe := _add(s, "runner", Types.Team.ENEMY, Vector2i(6, 4))
-	_stack(g, "Guard", 6)
+	_wear(g, "ks_aegis")
 	s.phase = Types.Phase.ENEMY
 	var g_hp := g.hp
 	var foe_hp := foe.hp
@@ -231,15 +214,15 @@ func test_aegis_returns_intercepted_damage_and_cannot_be_one_shot() -> void:
 	assert_true(_logged(s, "item", "aegis_hold"), "Aegis shows its beat")
 	Rules.deal_damage(s, g, 1, foe)
 	assert_true(not g.is_alive(), "but at 1 HP the next hit counts")
-	# Five pieces: the same hit kills.
+	# No Keystone: the same hit kills.
 	var s2 := _state()
 	var g2 := _add(s2, "trooper", Types.Team.PLAYER, Vector2i(4, 4))
 	var foe2 := _add(s2, "runner", Types.Team.ENEMY, Vector2i(6, 4))
-	_stack(g2, "Guard", 5)
+	_wear(g2, "")
 	s2.phase = Types.Phase.ENEMY
 	g2.hp = 4
 	Rules.deal_damage(s2, g2, 12, foe2)
-	assert_true(not g2.is_alive(), "five pieces: no Aegis")
+	assert_true(not g2.is_alive(), "no Keystone: no Aegis")
 	GearTags.set_progression(false)
 
 
@@ -247,7 +230,7 @@ func test_aegis_keeps_last_stand_for_later() -> void:
 	var s := _state()
 	var g := _add(s, "trooper", Types.Team.PLAYER, Vector2i(4, 4))
 	var foe := _add(s, "runner", Types.Team.ENEMY, Vector2i(6, 4))
-	_stack(g, "Guard", 6)
+	_wear(g, "ks_aegis")
 	g.status["perks"] = ["last_stand"]
 	g.hp = 4
 	s.phase = Types.Phase.ENEMY
@@ -284,42 +267,6 @@ func test_kindled_spores_ignite_the_target_and_burn_off_spores() -> void:
 	GearTags.set_progression(false)
 
 
-# --- the easy builds ---------------------------------------------------------------------
-
-func test_easy_builds_are_legal_and_reach_six_in_their_tag() -> void:
-	assert_eq(Builds.EASY.size(), 6, "six easy builds")
-	var classes := {}
-	for id in Builds.BUILDS:
-		var b: Dictionary = Builds.BUILDS[id]
-		if id in Builds.EASY:
-			classes[b.class] = true
-		var pool := PerkData.pool(b.class)
-		assert_true((b.perks as Array).size() <= 4, "%s takes at most four perks" % id)
-		for p in b.perks:
-			assert_true(pool.has(p), "%s: %s is a %s perk" % [id, p, b.class])
-		var slots := {}
-		for item in b.gear:
-			assert_true(GearData.exists(item), "%s: %s exists" % [id, item])
-			slots[GearData.slot_of(item)] = true
-		assert_eq(slots.size(), (b.gear as Array).size(), "%s: one item per gear slot" % id)
-		var graft_slots := {}
-		for slot in b.grafts:
-			assert_eq(GraftData.get_def(b.grafts[slot]).slot, slot, "%s: graft in its slot" % id)
-			graft_slots[slot] = true
-		for slot in b.mutations:
-			assert_eq(MutationData.get_def(b.mutations[slot]).slot, slot, "%s: mutation in its slot" % id)
-		if b.gun != "":
-			assert_true((Weapons.get_gun(b.gun).classes as Array).has(b.class), "%s: %s fits the class" % [id, b.gun])
-		var counts := Builds.counts(id)
-		assert_true(int(counts.get(b.tag, 0)) >= GearData.CAPSTONE_THRESHOLD, "%s reaches %d %s (has %d)" % [id, GearData.CAPSTONE_THRESHOLD, b.tag, counts.get(b.tag, 0)])
-		if GearData.has_capstone(b.tag):
-			assert_true(GearTags.active_capstones(counts).has(b.tag), "%s switches its capstone on" % id)
-	assert_eq(classes.size(), 6, "one easy build per class")
-	for tag in GearData.capstone_tags():
-		assert_true(Builds.BUILDS.values().any(func(b): return b.tag == tag), "a build reaches the %s capstone" % tag)
-	GearTags.set_progression(false)
-
-
 # --- renames, merges and retags ----------------------------------------------------------
 
 func test_renames_merges_and_retags() -> void:
@@ -331,11 +278,7 @@ func test_renames_merges_and_retags() -> void:
 	assert_true(not PerkData.PERKS.kick_in.has("mobility"), "Kick In is no longer a flat move bonus")
 	assert_eq(PerkData.PERKS.open_veins.tag, "Strain", "Open Veins counts")
 	assert_eq(PerkData.PERKS.flashover.tag, "Burn", "Flashover counts")
-	assert_eq(GraftData.get_def("lattice_sight").tag, "Overwatch", "Lattice sight is Overwatch")
 	assert_true(PerkData.PERKS.has("shaped_charge"), "Shaped Charge is a Breacher perk")
-	assert_true(MetaUnlocks.PACKS.gear_2.content.has("crossfire") and MetaUnlocks.PACKS.gear_2.content.has("quarantine_field"),
-		"Crossfire and Quarantine field moved to Specialist")
-	assert_true(not MetaUnlocks.PACKS.gear_3.content.has("crossfire"), "and left Prototype")
 
 
 func test_shaped_charge_breach_brings_down_the_walls_around_the_target() -> void:

@@ -53,7 +53,12 @@ static func has_mutation(u: Unit, id: String) -> bool:
 
 ## Grafted and the soldier's Infection is at the mutation's tier or higher.
 static func awake(u: Unit, id: String) -> bool:
-	return is_soldier(u) and has_mutation(u, id) and Infection.tier(u.infection) >= MutationData.awake_at(id)
+	return is_soldier(u) and has_mutation(u, id) and Infection.tier(u.infection) >= wakes_at(u, id)
+
+
+## Infection tier `id` wakes at in `u`: its own, or one lower with the Early bloom keystone.
+static func wakes_at(u: Unit, id: String) -> int:
+	return maxi(Infection.Tier.EXPOSED, MutationData.awake_at(id) - (1 if GearFx.has(u, "ks_early_bloom") else 0))
 
 
 static func awake_mutations(u: Unit) -> Array[String]:
@@ -185,7 +190,7 @@ static func on_enemy_phase_start(s: GameState) -> void:
 			for o in s.living():
 				if u.is_enemy_of(o) and cheb(o.pos, u.pos) == 1:
 					s.emit({"type": "perk", "unit": u.id, "perk": "spore_veil", "target": o.id})
-					o.status["suppressed"] = Combat.phase_index(s) + 2
+					o.status["suppressed"] = Combat.suppress_until(s, u)
 					Rules.deal_damage(s, o, SPORE_VEIL_DAMAGE, u)
 		if awake(u, "barbed_hide"):
 			for a in s.living(Types.Team.PLAYER):
@@ -443,7 +448,7 @@ static func modify_incoming(s: GameState, target: Unit, amount: int, source: Uni
 		Rules.cause = ""
 		partner.status.erase("k_splitting")
 	if amount >= target.hp and is_soldier(target):
-		if target.hp > 1 and GearFx.has_capstone(target, "Guard"):
+		if target.hp > 1 and GearFx.has(target, "ks_aegis"):
 			return amount   # Aegis holds the line instead, so Last Stand and the like aren't spent
 		if has_perk(target, "last_stand") and _once(target, "k_last_stand"):
 			s.emit({"type": "perk", "unit": target.id, "perk": "last_stand"})
@@ -721,7 +726,7 @@ static func after_ability(s: GameState, u: Unit, id: String, t: Unit) -> void:
 					if o != t and o != u and cheb(o.pos, t.pos) == 1:
 						Rules.deal_damage(s, o, 5, u)
 			if t != null and t.is_alive() and has_perk(u, "shrapnel"):
-				t.status["suppressed"] = Combat.phase_index(s) + 2
+				t.status["suppressed"] = Combat.suppress_until(s, u)
 				t.overwatch = false
 			if has_perk(u, "kick_in") and u.is_alive():
 				u.actions_left = 1
@@ -742,12 +747,12 @@ static func shared_sight(s: GameState, w: Unit, cell: Vector2i) -> bool:
 
 
 ## Called before a reaction shot clears overwatch. True keeps it up (Kill Zone's second shot, and
-## every shot of the Field of Fire capstone).
+## every shot of the Field of Fire keystone).
 static func keep_overwatch(s: GameState, w: Unit, mover: Unit) -> bool:
 	if Signatures.keeps_overwatch(s, w):
 		w.status["k_kz_last"] = mover.id   # Lockdown: one shot per mover, the pin lands in Signatures.after_reaction
 		return true
-	if GearFx.has_capstone(w, "Overwatch"):
+	if GearFx.has(w, "ks_field_of_fire"):
 		w.status["k_kz_last"] = mover.id   # Field of Fire: one shot per mover, never the same one twice running
 		s.emit({"type": "gear", "unit": w.id, "item": "field_of_fire", "target": mover.id})
 		return true

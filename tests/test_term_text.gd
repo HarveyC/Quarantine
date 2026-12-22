@@ -85,7 +85,7 @@ func test_cards_use_bold_terms() -> void:
 	var rec: Dictionary = run.squad()[0]
 	var c := GearCard.new()
 	holder.add_child(c)
-	c.setup({"kind": "gear", "id": "thermite_charge"}, rec, 0)
+	c.setup({"kind": "gear", "id": "sentry_turret"}, rec, 0)
 	var linked := c.find_children("*", "VBoxContainer", true, false).filter(
 		func(n) -> bool: return n.has_meta(Tips.META) and n.get_meta(Tips.META).terms.has("once_per_fight"))
 	assert_true(not linked.is_empty(), "a gear card's fact row names \"Per fight\" as a hoverable term")
@@ -133,7 +133,7 @@ func _rules_texts() -> Array[String]:
 		for k in m:
 			_collect(m[k], "", out)
 	for id in GearData.TAG_INFO:
-		out.append(str(GearData.TAG_INFO[id].bonus))
+		out.append(str(GearData.TAG_INFO[id].about))
 	return out
 
 
@@ -152,7 +152,7 @@ func _collect(v: Variant, under: String, out: Array[String]) -> void:
 ## their plurals: proper names, not mechanics.
 func _known_names() -> Dictionary:
 	var out := {}
-	var tables: Array = [GearData.ITEMS, GearData.PROTOTYPES, GearData.CONSUMABLES, GearData.DOCTRINES,
+	var tables: Array = [GearData.ITEMS, GearData.KEYSTONES, GearData.CONSUMABLES, GearData.DOCTRINES,
 		Weapons.TABLE, PerkData.PERKS, PerkData.PASSIVES, MutationData.MUTATIONS, GraftData.GRAFTS,
 		UnitData.SOLDIERS, UnitData.ENEMIES, EnemyAbilities.DEFS]
 	for table in tables:

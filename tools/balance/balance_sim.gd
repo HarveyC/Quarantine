@@ -28,7 +28,7 @@ func _init() -> void:
 	for a in OS.get_cmdline_user_args():
 		var kv := a.split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else ""
-	var squad_kinds: PackedStringArray = str(args.get("squad", "trooper,marksman,medic,breacher")).split(",")
+	var squad_kinds: PackedStringArray = str(args.get("squad", "trooper,hazmat,medic,breacher")).split(",")
 	var act := int(args.get("act", 1))
 	var node := str(args.get("node", "skirmish"))
 	var n := int(args.get("n", 20))
@@ -113,13 +113,9 @@ func run_fight(kinds: PackedStringArray, act: int, node: String, outbreak: int, 
 	for i in squad_units.size():
 		slot_of[squad_units[i].id] = i
 		hp_start += squad_units[i].hp
-	var tag_peak: Array = []
+	var links: Array = []
 	for i in records.size():
-		var c := BuildQuality.tags(records[i])
-		var peak := 0
-		for t in c:
-			peak = maxi(peak, int(c[t]))
-		tag_peak.append(peak)
+		links.append(BuildQuality.edges(records[i]))
 	var stats := {}   # unit id -> {dealt, taken, kills}
 	for u in s.units:
 		stats[u.id] = {"dealt": 0, "taken": 0}
@@ -186,7 +182,7 @@ func run_fight(kinds: PackedStringArray, act: int, node: String, outbreak: int, 
 	for u in s.units:
 		var st: Dictionary = stats.get(u.id, {"dealt": 0, "taken": 0})
 		if Kit.is_soldier(u) or u.status.has("turned"):
-			soldiers.append({"slot": slot_of.get(u.id, -1), "peak_tag": tag_peak[slot_of[u.id]] if slot_of.has(u.id) and slot_of[u.id] < tag_peak.size() else 0,
+			soldiers.append({"slot": slot_of.get(u.id, -1), "links": links[slot_of[u.id]] if slot_of.has(u.id) and slot_of[u.id] < links.size() else 0,
 				"kind": u.kind, "max_hp": u.max_hp, "hp": u.hp, "dealt": st.dealt, "taken": st.taken,
 				"kills": int(u.status.get("kills", 0)), "weapon": Weapons.id_of(u), "infection": u.infection, "turned": u.status.get("turned", false)})
 		elif u.team == Types.Team.ENEMY and not Objectives.is_civilian(u):
@@ -282,10 +278,8 @@ func run_act(kinds: PackedStringArray, act: int, seed: int, rank: int, tag: Stri
 		if alive.is_empty():
 			result = "loss"
 			break
-	var peak := 0
-	for r in records:
-		if r.has("prog"):
-			for t in BuildQuality.tags(r).values():
-				peak = maxi(peak, int(t))
+	var geared := records.filter(func(r): return r.has("prog"))
+	var links: Array = geared.map(func(r): return BuildQuality.edges(r))
 	return {"tag": tag, "build": build_level, "node": "act", "act": act, "squad": kinds.size(), "seed": seed, "result": result,
-		"fights": fights, "peak_tag": peak, "capstones": records.filter(func(r): return r.has("prog") and BuildQuality.capstones(r) > 0).size()}
+		"fights": fights, "links": float(links.reduce(func(a, b): return a + b, 0)) / maxi(1, links.size()),
+		"keystones": geared.filter(func(r): return BuildQuality.has_keystone(r)).size()}

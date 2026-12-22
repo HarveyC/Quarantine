@@ -228,7 +228,11 @@ func test_suppress() -> void:
 	assert_eq(Combat.hit_chance(s, r, a).hit, before - 30, "-30 aim")
 	r.actions_left = 2
 	assert_true(Rules.apply(s, {"type": Types.SHOOT, "unit": r.id, "target": a.id}), "suppressed shot")
-	assert_true(not Combat.has_status(s, r, "suppressed"), "consumed by the shot")
+	assert_true(Combat.has_status(s, r, "suppressed"), "an enemy's shot doesn't shake it off")
+	s.turn += 1
+	assert_true(Combat.has_status(s, r, "suppressed"), "still there on the soldier's next turn")
+	s.turn += 1
+	assert_true(not Combat.has_status(s, r, "suppressed"), "gone the turn after")
 
 
 func test_tag() -> void:

@@ -6,18 +6,21 @@ extends RefCounted
 ## Rarity odds [common, uncommon, rare] for a skirmish in each act ("Post-fight rewards").
 const ACT_ODDS := {1: [65, 30, 5], 2: [55, 33, 12], 3: [45, 35, 20]}
 const PITY_STEP := 2           # each Common seen adds +2% to the next Rare chance
-const TAG_BASE_WEIGHT := 1
-const TAG_WEIGHT_PER_POINT := 2
-const TAG_WEIGHT_CAP := 6
-const PROTOTYPE_CHANCE := 50   # a Rare card for a qualified soldier becomes a Prototype
+const KEYSTONE_CHANCE := 15    # from Act 2, a Rare card for a soldier without a Keystone becomes one
+const KEYSTONE_ACT := 2
+## How likely each role is per act: Act 1 hands out things that work alone, later acts the pieces that chain.
+const ROLE_WEIGHT := {
+	1: {"source": 6, "bend": 5, "relay": 2, "payoff": 3},
+	2: {"source": 3, "bend": 3, "relay": 5, "payoff": 5},
+	3: {"source": 2, "bend": 3, "relay": 5, "payoff": 6},
+}
+const LINKED := 3              # weight multiplier for an item that plugs into what the soldier carries
 
 
-## Draw weight for each of the 8 tags given a soldier's (or squad's) tag counts.
-static func tag_weights(counts: Dictionary) -> Dictionary:
-	var out := {}
-	for t in GearData.TAGS:
-		out[t] = TAG_BASE_WEIGHT + mini(TAG_WEIGHT_CAP, TAG_WEIGHT_PER_POINT * int(counts.get(t, 0)))
-	return out
+## Draw weight of one item for a soldier with links `have` ({} = nothing known) in `act` (0 = any).
+static func item_weight(id: String, have: Dictionary, act: int = 0) -> int:
+	var w: int = ROLE_WEIGHT.get(clampi(act, 1, 3), {}).get(GearData.role_of(id), 3) if act > 0 else 3
+	return w * (LINKED if GearTags.connects(id, have) else 1)
 
 
 ## Picks a key from {key: weight}. Keys are visited in sorted order so draws are deterministic.
@@ -45,39 +48,31 @@ static func roll_rarity(rng: RandomNumberGenerator, act: int, pity: int = 0) -> 
 	return weighted_pick(rng, {"common": common, "uncommon": odds[1], "rare": rare})
 
 
-## An item of `rarity`, its tag drawn by `counts` weighting. `only_tags` limits the tags,
-## `exclude` lists item ids not to offer. Falls back to other rarities if nothing fits.
-## Returns "" if no item at all is available.
-static func draw_item(rng: RandomNumberGenerator, counts: Dictionary, rarity: String,
-		exclude: Array = [], only_tags: Array = []) -> String:
+## An item of `rarity`, weighted by role for the act and toward pieces that plug into `have`
+## (GearTags.links). `only_tags` limits the tags, `exclude` lists item ids not to offer, `fit` can ask for
+## pieces that connect ("on") or don't ("off"). Falls back to other rarities if nothing fits, "" if none do.
+static func draw_item(rng: RandomNumberGenerator, have: Dictionary, rarity: String,
+		exclude: Array = [], only_tags: Array = [], act: int = 0, fit: String = "") -> String:
 	var order: Array[String] = [rarity]
 	for r in ["common", "uncommon", "rare"]:
 		if r != rarity:
 			order.append(r)
-	var weights := tag_weights(counts)
 	for r in order:
-		var by_tag := {}
-		for t in GearData.TAGS:
-			if not only_tags.is_empty() and not only_tags.has(t):
+		var weights := {}
+		for id in GearData.items_with("", r):
+			if exclude.has(id) or GearFx.is_pending(id) or MetaUnlocks.is_locked(id) \
+					or (not only_tags.is_empty() and not only_tags.has(GearData.ITEMS[id].tag)) \
+					or (fit != "" and GearTags.connects(id, have) != (fit == "on")):
 				continue
-			var pool := GearData.items_with(t, r).filter(func(id): return not exclude.has(id) and not GearFx.is_pending(id) and not MetaUnlocks.is_locked(id))
-			if not pool.is_empty():
-				by_tag[t] = pool
-		if by_tag.is_empty():
-			continue
-		var w := {}
-		for t in by_tag:
-			w[t] = weights[t]
-		var tag: String = weighted_pick(rng, w)
-		var pool: Array = by_tag[tag]
-		pool.sort()
-		return pool[rng.randi_range(0, pool.size() - 1)]
+			weights[id] = item_weight(id, have, act)
+		if not weights.is_empty():
+			return weighted_pick(rng, weights)
 	return ""
 
 
-## A Prototype the soldier qualifies for and doesn't hold, or "".
-static func draw_prototype(rng: RandomNumberGenerator, counts: Dictionary, exclude: Array = []) -> String:
-	var pool := GearTags.qualified_prototypes(counts).filter(func(id): return not exclude.has(id) and not GearFx.is_pending(id) and not MetaUnlocks.is_locked(id))
+## A Keystone not in `exclude`, or "".
+static func draw_keystone(rng: RandomNumberGenerator, exclude: Array = []) -> String:
+	var pool := GearData.KEYSTONES.keys().filter(func(id): return not exclude.has(id) and not GearFx.is_pending(id) and not MetaUnlocks.is_locked(id))
 	if pool.is_empty():
 		return ""
 	pool.sort()
@@ -88,10 +83,3 @@ static func draw_consumable(rng: RandomNumberGenerator) -> String:
 	var ids := GearData.CONSUMABLES.keys().filter(func(id): return not GearFx.is_pending(id))
 	ids.sort()
 	return ids[rng.randi_range(0, ids.size() - 1)]
-
-
-## Depot gear stock: one item weighted to the squad's combined tags, one random.
-static func depot_items(rng: RandomNumberGenerator, squad_counts: Dictionary, act: int) -> Array[String]:
-	var a := draw_item(rng, squad_counts, roll_rarity(rng, act))
-	var b := draw_item(rng, {}, roll_rarity(rng, act), [a])
-	return [a, b]

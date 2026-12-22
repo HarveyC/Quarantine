@@ -1,65 +1,38 @@
 extends TestCase
-## Build readability: tag jobs, class lanes, first-run tag hiding.
+## Build readability: worn items sorted by role, and what they make and read, on the Loadout screen.
 
 
-func test_every_tag_has_exactly_one_job() -> void:
-	for t in GearData.TAGS:
-		assert_true(BuildRead.job_of(t) != "", "%s has a job" % t)
-	var n := 0
-	for j in BuildRead.JOBS:
-		n += (BuildRead.JOB_TAGS[j] as Array).size()
-	assert_eq(n, GearData.TAGS.size(), "no tag in two jobs")
+func _record() -> Dictionary:
+	var r := {"id": 1, "kind": "trooper", "player": 0}
+	var run := {"supplies": 0, "soldiers": [r]}
+	for id in ["laser_sight", "chain_link", "headhunter", "steady_hands", "ks_warrant"]:
+		Loadout.equip(run, r, id)
+	return r
 
 
-func test_every_class_has_two_lane_tags() -> void:
-	for k in UnitData.SOLDIERS:
-		var lane := BuildRead.lane(k)
-		assert_eq(lane.size(), 2, "%s lane" % k)
-		for t in lane:
-			assert_true(GearData.TAGS.has(t), "%s is a tag" % t)
+func test_items_sort_by_role() -> void:
+	var by := BuildRead.by_role(_record())
+	assert_eq(by.source, ["laser_sight"], "source")
+	assert_eq(by.relay, ["chain_link"], "relay")
+	assert_eq(by.payoff, ["headhunter"], "payoff")
+	assert_eq(by.bend, ["steady_hands"], "bend; the Keystone has a slot of its own")
 
 
-func test_first_run_hides_off_lane_tags_until_owned() -> void:
-	var shown := BuildRead.visible_tags("trooper", {}, false)
-	assert_eq(shown, ["Suppress", "Guard"] as Array[String], "lane only")
-	shown = BuildRead.visible_tags("trooper", {"Burn": 1}, false)
-	assert_true(shown.has("Burn"), "owning a piece reveals the tag")
-	assert_eq(BuildRead.visible_tags("trooper", {}, true).size(), GearData.TAGS.size(), "switch shows all")
+func test_every_role_has_a_line_and_a_glossary_card() -> void:
+	for r in GearData.ROLES:
+		assert_true(BuildRead.ROLE_LINES.has(r), "%s line" % r)
+		assert_true(Glossary.has("role_" + r), "%s card" % r)
 
 
-func test_profile_shows_all_tags_after_a_run_or_with_the_switch() -> void:
-	var old := Profile.path
-	Profile.path = "user://test_build_read.cfg"
-	DirAccess.remove_absolute(Profile.path)
-	assert_true(not Profile.tags_all_shown(), "fresh profile hides")
-	Profile.set_show_all_tags(true)
-	assert_true(Profile.tags_all_shown(), "switch on")
-	DirAccess.remove_absolute(Profile.path)
-	Profile.path = old
+func test_links_list_statuses_and_leave_plain_words_out() -> void:
+	assert_eq(BuildRead.shown(["Kill", "Mark", "Hurt", "Burn"]), ["Mark", "Burn"], "Kill and Hurt aren't statuses")
+	var links := GearTags.links(_record())
+	assert_true(links.makes.has("Mark") and links.takes.has("Mark"), "makes and reads Mark")
 
 
-func test_leads_pick_the_strongest_tag_per_job() -> void:
-	var l := BuildRead.leads({"Mark": 1, "Suppress": 2, "Guard": 1})
-	assert_eq(l.Setup, "Suppress", "setup lead")
-	assert_eq(l.Payoff, "", "no payoff")
-	assert_eq(l.Sustain, "Guard", "sustain lead")
-
-
-func test_loadout_strip_and_first_run_rows() -> void:
-	var old := Profile.path
-	Profile.path = "user://test_build_read2.cfg"
-	DirAccess.remove_absolute(Profile.path)
+func test_loadout_build_panel_names_the_roles_worn() -> void:
 	var Demo := preload("res://ui/gear/gear_demo.gd")
-	var run := Demo.make_run("reward")
 	var scr: Control = load("res://ui/gear/loadout_screen.gd").new()
-	scr.setup(run, null)
-	var r := run.get_soldier(scr._sid)
-	var rows := 0
-	for c in scr._tags.get_children():
-		if c is PanelContainer:
-			rows += 1
-	var counts := GearTags.counts(r)
-	assert_eq(rows, BuildRead.visible_tags(str(r.kind), counts, false).size(), "first run lists lane and owned tags")
+	scr.setup(Demo.make_run("reward"), null)
+	assert_true(scr._tags.get_child_count() >= 4, "a row per role")
 	scr.free()
-	DirAccess.remove_absolute(Profile.path)
-	Profile.path = old

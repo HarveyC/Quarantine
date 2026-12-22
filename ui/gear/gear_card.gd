@@ -1,9 +1,9 @@
 extends PanelContainer
-## One reward card (gear, Prototype, alternate gun, perk, mutation, Bloom graft, consumable,
+## One reward card (gear, Keystone, alternate gun, perk, mutation, Bloom graft, consumable,
 ## cache, or a run-start deployment order bundling several of those). Shows the slot,
 ## rarity and Mk, the tags, the effect, the threshold preview (a tag about to reach 3 glows
 ## gold with the bonus it switches on), and what it replaces. Hover lifts it; selected cards
-## get an amber frame; Prototypes get a shifting multicolour frame.
+## get an amber frame; Keystones get a shifting multicolour frame.
 
 signal pressed
 
@@ -97,9 +97,9 @@ func _refresh() -> void:
 	var lift := 1.04 if selected else (1.02 if _hover else 1.0)
 	var tw := create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(self, "scale", Vector2(lift, lift), 0.18)
-	var proto: bool = card.get("rarity", "") == "prototype"
-	_sb.set_border_width_all(3 if selected or proto else (2 if _hover else 1))
-	if not proto:
+	var key: bool = card.get("rarity", "") == "keystone"
+	_sb.set_border_width_all(3 if selected or key else (2 if _hover else 1))
+	if not key:
 		_sb.border_color = UI.AMBER if selected else (UI.BORDER_HI if _hover else UI.BORDER)
 	_sb.shadow_size = 24 if selected else (10 if _hover else 0)
 	_sb.shadow_color = Color(UI.AMBER, 0.18) if selected else Color(0, 0, 0, 0.6)
@@ -107,12 +107,11 @@ func _refresh() -> void:
 
 
 func _process(delta: float) -> void:
-	if card.get("rarity", "") != "prototype":
+	if card.get("rarity", "") != "keystone":
 		return
 	_t += delta * 0.6
-	var n := UI.PROTO_COLORS.size()
-	var i := int(_t) % n
-	_sb.border_color = UI.PROTO_COLORS[i].lerp(UI.PROTO_COLORS[(i + 1) % n], fmod(_t, 1.0))
+	var gold := UI.rarity_color("keystone")
+	_sb.border_color = gold.darkened(0.35).lerp(gold, 0.5 + 0.5 * sin(_t * TAU))
 
 
 func _row(v: Container, left: Control, right: Control) -> void:
@@ -129,22 +128,28 @@ func _build_gear(v: VBoxContainer) -> void:
 	var id: String = card.id
 	var item := GearData.get_item(id)
 	var pv := Loadout.preview_equip(record, id)
-	var mk := 2 if pv.mode == "upgrade" or item.rarity == "prototype" else 1
+	var mk := 2 if pv.mode == "upgrade" else 1
 	var rar := UI.rarity_color(item.rarity)
-	var rar_text := "%s · %s" % [GearData.RARITY_NAMES[item.rarity], "Upgrade" if pv.mode == "upgrade" else "Mk %s" % ("II" if mk == 2 else "I")]
-	_row(v, UI.label(GearData.SLOT_NAMES[item.slot].to_upper(), 12, UI.FAINT, "mono"), UI.caps(rar_text, 13, rar))
+	var rar_text: String = GearData.RARITY_NAMES[item.rarity] if item.rarity == "keystone" else "%s · %s" % [GearData.RARITY_NAMES[item.rarity], "Upgrade" if pv.mode == "upgrade" else "Mk %s" % ("II" if mk == 2 else "I")]
+	var rar_label := UI.caps(rar_text, 13, rar)
+	if item.rarity == "keystone":
+		Tips.term(rar_label, "keystone")
+	_row(v, UI.label(GearData.SLOT_NAMES[item.slot].to_upper(), 12, UI.FAINT, "mono"), rar_label)
 	v.add_child(UI.wrap(UI.caps(item.name, 36), W - 40))
 	var tags := HBoxContainer.new()
 	tags.add_theme_constant_override("separation", 6)
 	for t in item.tags:
 		tags.add_child(UI.tag_chip(t))
+	if item.has("role"):
+		tags.add_theme_constant_override("separation", 12)
+		tags.add_child(RoleMark.labelled(item.role, GearData.tag_color(item.tag)))
 	v.add_child(tags)
 	var cells := ActionCard.gear_cells(id, mk)
 	v.add_child(UI.text(ActionCard.gear_effect(GearData.desc(id, mk)) if not cells.is_empty() else GearData.desc(id, mk), 15, UI.COPY, W - 40))
 	if not cells.is_empty():
 		v.add_child(ActionCard.fact_row(cells, W - 40, UI.AMBER, true))
 	_art_at = v.get_child_count()
-	# Threshold preview / upgrade box.
+	# What taking it does to the slot.
 	if pv.mode == "upgrade":
 		var b := _boxed(v, rar)
 		var h := HBoxContainer.new()
@@ -156,33 +161,8 @@ func _build_gear(v: VBoxContainer) -> void:
 	elif pv.mode == "stash":
 		v.add_child(UI.text("Already at Mk II: this copy goes to the stash.", 13, UI.FAINT, W - 40))
 	else:
-		for p in GearTags.preview(record, id):
-			if p.to <= p.from:
-				continue
-			var hot: bool = p.unlocks
-			var b := _boxed(v, UI.AMBER if hot else GearData.tag_color(p.tag).darkened(0.4))
-			var h := HBoxContainer.new()
-			h.add_child(UI.caps("%s %d → %d" % [p.tag, p.from, p.to], 16, GearData.tag_color(p.tag)))
-			var sp := Control.new()
-			sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			h.add_child(sp)
-			h.add_child(UI.pips(p.tag, p.from, p.to))
-			Tips.term(h, "set_bonus", {"count": p.to, "color": GearData.tag_color(p.tag)})
-			b.add_child(h)
-			if hot:
-				b.add_child(UI.text("Set bonus: " + GearData.TAG_INFO[p.tag].bonus, 14, UI.AMBER, W - 70, "bold"))
-		if item.rarity == "prototype":
-			v.add_child(UI.label("Unlocked by %s + %s at 2" % [item.tags[0], item.tags[1]], 13, UI.AMBER))
 		if pv.mode == "replace":
-			var h := HBoxContainer.new()
-			h.add_theme_constant_override("separation", 8)
-			h.add_child(UI.label("vs %s:" % GearData.item_name(pv.old.id), 13, UI.FAINT))
-			var diff := UI.tag_diff(id, pv.old.id)
-			h.add_child(UI.label(diff, 13, UI.GOOD if not diff.contains("−") else UI.DANGER))
-			v.add_child(h)
-			for p in GearTags.preview(record, id):
-				if p.loses:
-					v.add_child(UI.text("Turns off the %s set bonus" % p.tag, 13, UI.DANGER, W - 40, "bold"))
+			v.add_child(UI.label("Replaces %s" % GearData.item_name(pv.old.id), 13, UI.FAINT))
 		elif pv.mode == "equip":
 			v.add_child(UI.label("Fills the empty %s slot" % GearData.SLOT_NAMES[item.slot].to_lower(), 13, UI.FAINT))
 
@@ -199,20 +179,6 @@ func _build_gun(v: VBoxContainer) -> void:
 	v.add_child(UI.mag_row(Weapons.mag_for(card.id, str(record.get("kind", "")))))
 	v.add_child(UI.text(g.desc, 15, UI.COPY, W - 40))
 	_art_at = v.get_child_count()
-	for p in GearTags.preview_gun(record, card.id):
-		if p.to <= p.from:
-			continue
-		var b := _boxed(v, UI.AMBER if p.unlocks else GearData.tag_color(p.tag).darkened(0.4))
-		var h := HBoxContainer.new()
-		h.add_child(UI.caps("%s %d → %d" % [p.tag, p.from, p.to], 16, GearData.tag_color(p.tag)))
-		var sp := Control.new()
-		sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		h.add_child(sp)
-		h.add_child(UI.pips(p.tag, p.from, p.to))
-		Tips.term(h, "set_bonus", {"count": p.to, "color": GearData.tag_color(p.tag)})
-		b.add_child(h)
-		if p.unlocks:
-			b.add_child(UI.text("Set bonus: " + GearData.TAG_INFO[p.tag].bonus, 14, UI.AMBER, W - 70, "bold"))
 	var now := Weapons.gun_name(Loadout.gun_id(record))
 	v.add_child(UI.text("Replaces the %s in hand. It goes to the stash, and you can swap back from the loadout." % now, 13, UI.FAINT, W - 40))
 
@@ -240,12 +206,6 @@ func _build_power(v: VBoxContainer) -> void:
 	if not ab_cells.is_empty():
 		v.add_child(ActionCard.fact_row(ab_cells, W - 40, UI.AMBER, true))
 	_art_at = v.get_child_count()
-	if t != "":
-		var before: int = GearTags.counts(record).get(t, 0)
-		if before + 1 == GearData.SET_THRESHOLD:
-			var b := _boxed(v, UI.AMBER)
-			b.add_child(UI.caps("%s %d → %d" % [t, before, before + 1], 16, GearData.tag_color(t)))
-			b.add_child(UI.text("Set bonus: " + GearData.TAG_INFO[t].bonus, 14, UI.AMBER, W - 70, "bold"))
 	if is_mut:
 		v.add_child(UI.text("Grafting adds Infection. Works only while Infection is at its tier.", 13, UI.TEAL, W - 40))
 
@@ -314,7 +274,7 @@ func _content_row(c: Dictionary) -> Control:
 			var item := GearData.get_item(c.id)
 			nm = item.name
 			what = "%s · %s" % [GearData.RARITY_NAMES[item.rarity], GearData.SLOT_NAMES[item.slot]]
-			desc = GearData.desc(c.id, 2 if item.rarity == "prototype" else 1)
+			desc = GearData.desc(c.id, 1)
 			tags = item.tags
 		"gun":
 			var g := Weapons.get_gun(c.id)

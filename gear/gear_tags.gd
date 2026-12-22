@@ -1,8 +1,8 @@
 class_name GearTags
 extends RefCounted
-## Tag counting for set bonuses and Prototypes. A soldier's count for a tag is their gear plus
-## their class perks and awake mutations (each awake mutation also adds 1 Strain). The perk
-## and mutation part comes from Progression (ranks/perks/mutations module), loaded by path so
+## What a soldier's build is made of: how many pieces carry each tag (a colour and a word on screen, nothing
+## more), and the links their gear makes and takes (GearData.LINKS), which the reward draws read.
+## The perk and mutation part comes from Progression (ranks/perks/mutations module), loaded by path so
 ## this module works with or without it.
 
 const PROGRESSION_PATH := "res://progression/progression.gd"
@@ -46,7 +46,7 @@ static func counts(record) -> Dictionary:
 
 
 ## Live tag counts for a soldier in a mission (gear stamped by GearRun.apply_to_unit, plus
-## perks and awake mutations right now, so purging mid-fight can switch a set bonus off).
+## perks and awake mutations right now, so an asleep mutation stops counting).
 static func unit_counts(u: Unit) -> Dictionary:
 	var out: Dictionary = u.status.get("gear_tags", {}).duplicate()
 	var p = _prog()
@@ -72,39 +72,45 @@ static func normalize(tag: String) -> String:
 	return ""
 
 
-static func has_set(c: Dictionary, tag: String) -> bool:
-	return c.get(tag, 0) >= GearData.SET_THRESHOLD
-
-
-static func unit_has_set(u: Unit, tag: String) -> bool:
-	return has_set(unit_counts(u), tag)
-
-
-## The capstone: 6 of a tag that has one built (GearData.TAG_INFO "capstone").
-static func has_capstone(c: Dictionary, tag: String) -> bool:
-	return GearData.has_capstone(tag) and c.get(tag, 0) >= GearData.CAPSTONE_THRESHOLD
-
-
-static func unit_has_capstone(u: Unit, tag: String) -> bool:
-	return GearData.has_capstone(tag) and has_capstone(unit_counts(u), tag)
-
-
-## Tags whose capstone is on.
-static func active_capstones(c: Dictionary) -> Array[String]:
-	var out: Array[String] = []
-	for t in GearData.TAGS:
-		if has_capstone(c, t):
-			out.append(t)
+## Links a soldier's class trait, equipped gear and gun make and take: {"makes": [...], "takes": [...]}.
+static func links(record) -> Dictionary:
+	var out := {"makes": (GearData.CLASS_MAKES.get(str(record.get("kind", "")), []) as Array).duplicate(), "takes": []}
+	var ids: Array = Loadout.equipped(record).map(func(e): return e.id)
+	ids.append(Loadout.gun_id(record))
+	for id in ids:
+		var d := GearData.get_item(id)
+		for side in out:
+			for l in d.get(side, []):
+				if not out[side].has(l):
+					out[side].append(l)
 	return out
 
 
-## Tags whose set bonus is on.
-static func active_sets(c: Dictionary) -> Array[String]:
-	var out: Array[String] = []
-	for t in GearData.TAGS:
-		if has_set(c, t):
-			out.append(t)
+## The squad's links together (depot stock, events).
+static func squad_links(records: Array) -> Dictionary:
+	var out := {"makes": [], "takes": []}
+	for r in records:
+		var one := links(r)
+		for side in out:
+			for l in one[side]:
+				if not out[side].has(l):
+					out[side].append(l)
 	return out
+
+
+## Links nearly any soldier has without trying: they don't count as a connection.
+const LOOSE: Array[String] = ["Kill", "Hurt"]
+
+
+## True when item `id` plugs into `have` (a links() result): it reads something they make or makes
+## something they read.
+static func connects(id: String, have: Dictionary) -> bool:
+	var d := GearData.get_item(id)
+	return _meets(d.get("takes", []), have.get("makes", [])) or _meets(d.get("makes", []), have.get("takes", []))
+
+
+static func _meets(a: Array, b: Array) -> bool:
+	return a.any(func(l): return b.has(l) and not LOOSE.has(l))
 
 
 ## Tags sorted by count, highest first (ties in GearData.TAGS order); only tags above 0.
@@ -122,45 +128,6 @@ static func lead_tag(c: Dictionary) -> String:
 	return r[0] if not r.is_empty() else ""
 
 
-## Prototype ids whose two tags are both at 2+.
-static func qualified_prototypes(c: Dictionary) -> Array[String]:
-	var out: Array[String] = []
-	for id in GearData.PROTOTYPES:
-		var tags: Array = GearData.PROTOTYPES[id].tags
-		if tags.all(func(t): return c.get(t, 0) >= GearData.PROTOTYPE_THRESHOLD):
-			out.append(id)
-	return out
-
-
-## What taking `id` would do to the soldier's tags, for the card's threshold preview:
-## [{"tag", "from", "to", "unlocks": bool}]. Accounts for the item it would replace.
-static func preview(record, id: String) -> Array[Dictionary]:
-	var before := counts(record)
-	var after := before.duplicate()
-	var p := Loadout.preview_equip(record, id)
-	if p.mode == "upgrade" or p.mode == "stash":
-		return []
-	if p.mode == "replace":
-		for t in GearData.tags_of(p.old.id):
-			after[t] = after.get(t, 0) - 1
-	for t in GearData.tags_of(id):
-		after[t] = after.get(t, 0) + 1
-	return _diff(before, after)
-
-
-## Like `preview`, for carrying gun `id` ("" = the signature gun) instead of the current one.
-static func preview_gun(record, id: String) -> Array[Dictionary]:
-	var before := counts(record)
-	var after := before.duplicate()
-	var old := Weapons.tag_of(Loadout.gun_id(record))
-	if old != "":
-		after[old] = after.get(old, 0) - 1
-	var new := Weapons.tag_of(id)
-	if new != "":
-		after[new] = after.get(new, 0) + 1
-	return _diff(before, after)
-
-
 ## Tag changes between two counts() results, in GearData.TAGS order.
 static func diff(before: Dictionary, after: Dictionary) -> Array[Dictionary]:
 	return _diff(before, after)
@@ -172,10 +139,5 @@ static func _diff(before: Dictionary, after: Dictionary) -> Array[Dictionary]:
 		var a: int = before.get(t, 0)
 		var b: int = after.get(t, 0)
 		if a != b:
-			out.append({"tag": t, "from": a, "to": b,
-				"unlocks": a < GearData.SET_THRESHOLD and b >= GearData.SET_THRESHOLD,
-				"loses": a >= GearData.SET_THRESHOLD and b < GearData.SET_THRESHOLD})
-			if GearData.has_capstone(t):   # only the tags with a capstone carry its flags
-				out[-1]["cap_unlocks"] = a < GearData.CAPSTONE_THRESHOLD and b >= GearData.CAPSTONE_THRESHOLD
-				out[-1]["cap_loses"] = a >= GearData.CAPSTONE_THRESHOLD and b < GearData.CAPSTONE_THRESHOLD
+			out.append({"tag": t, "from": a, "to": b})
 	return out

@@ -395,13 +395,10 @@ static func _enter_step(run, ns: Dictionary, step_id: String) -> void:
 		return
 	if step.has("generate"):
 		for p in RunAccess.active_players(run):
-			var counts := {}
-			for rec in RunAccess.soldiers_of(run, p):
-				for t in GearTags.counts(rec):
-					counts[t] = counts.get(t, 0) + GearTags.counts(rec)[t]
+			var have := GearTags.squad_links(RunAccess.soldiers_of(run, p))
 			var drawn: Array = []
 			for i in step.generate.items:
-				var id := GearDraw.draw_item(run.rng, counts, step.generate.get("rarity", "common"), drawn)
+				var id := GearDraw.draw_item(run.rng, have, step.generate.get("rarity", "common"), drawn)
 				if id != "":
 					drawn.append(id)
 			ns.generated[p] = drawn
@@ -480,9 +477,9 @@ static func _run_effects(run, ns: Dictionary, effects: Array, ctx: Dictionary) -
 			"item":
 				for rec in _targets(run, ns, e.who, ctx):
 					var got: Array = []
-					var counts := GearTags.counts(rec)
+					var have := GearTags.links(rec)
 					for i in e.get("count", 1):
-						var id := GearDraw.draw_item(run.rng, counts, e.get("rarity", "common"), got)
+						var id := GearDraw.draw_item(run.rng, have, e.get("rarity", "common"), got)
 						if id != "":
 							got.append(id)
 							Loadout.equip(run, rec, id)

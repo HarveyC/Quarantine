@@ -1,67 +1,41 @@
 class_name BuildRead
 extends RefCounted
-## How a build reads on screen: the 8 gear tags sorted into three jobs (Setup opens a window,
-## Payoff spends it, Sustain keeps the carrier alive), each class's two lane tags and which tags a
-## new profile sees. Data only, no UI.
+## How a build reads on screen: a soldier's worn items sorted by role (GearData.ROLES), and the
+## statuses their gear makes and reads. It says what each piece does, never which pieces go
+## together: players find the combinations. Data only, no UI.
 
-const JOBS: Array[String] = ["Setup", "Payoff", "Sustain"]
-const JOB_TAGS := {
-	"Setup": ["Mark", "Suppress", "Burn"],
-	"Payoff": ["Overwatch", "Close", "Strain"],
-	"Sustain": ["Guard", "Purge"],
+const ROLE_LINES := {
+	"source": "Makes a status: a {tag_mark|Mark}, {burning|Burning}, {suppress|Suppressed} and so on.",
+	"relay": "Passes a status on: spreads it, or turns it into another one.",
+	"payoff": "Cashes a status in. Does nothing for a soldier who never makes one.",
+	"bend": "Changes a rule: reloading, cooldowns, or what ends your turn.",
 }
-const JOB_INFO := {
-	"Setup": {"line": "Make an enemy easy to hit or stop.", "color": Color("#e8a83a")},
-	"Payoff": {"line": "Cash the window in with a big or free shot.", "color": Color("#ff7a45")},
-	"Sustain": {"line": "Stay alive and under 100 Infection.", "color": Color("#a9c46c")},
-}
-
-## The two tags each class builds around.
-const LANES := {
-	"trooper": ["Guard", "Suppress"], "medic": ["Purge", "Guard"],
-	"breacher": ["Close", "Suppress"], "hazmat": ["Burn", "Purge"], "vector": ["Strain", "Purge"],
-	"reaper": ["Close", "Strain"],
-}
-
-static func job_of(tag: String) -> String:
-	for j in JOBS:
-		if (JOB_TAGS[j] as Array).has(tag):
-			return j
-	return ""
+## Order the statuses are listed in on screen; the rest of GearData.LINKS is left off as plain wording.
+const SHOWN_LINKS: Array[String] = ["Mark", "Burn", "Suppress", "Overwatch", "Infection", "Purge", "Reload", "Shot"]
+const LINK_NAMES := {"Shot": "Extra shots", "Purge": "Infection removed"}
 
 
-static func lane(kind: String) -> Array:
-	return LANES.get(kind, [])
-
-
-## A profile that has never finished a run sees only lane tags (and any tag it owns a piece of).
-static func first_run() -> bool:
-	return Profile.stat("runs") == 0
-
-
-## Tags to list for a soldier of `kind` holding `counts`. `all` shows all 8 (the Field HQ switch,
-## or a profile past its first run).
-static func visible_tags(kind: String, counts: Dictionary, all: bool) -> Array[String]:
-	var out: Array[String] = []
-	var lanes := lane(kind)
-	for t in GearData.TAGS:
-		if all or counts.get(t, 0) > 0 or lanes.has(t):
-			out.append(t)
-	return out
-
-
-## The strongest tag of each job, "" where the soldier has none: {"Setup": "Mark", ...}.
-static func leads(counts: Dictionary) -> Dictionary:
+## Worn items by role: {"source": [ids], ...}. Guns and Keystones have no role and are left out.
+static func by_role(record) -> Dictionary:
 	var out := {}
-	for j in JOBS:
-		var best := ""
-		for t in JOB_TAGS[j]:
-			if counts.get(t, 0) > 0 and (best == "" or counts[t] > counts[best]):
-				best = t
-		out[j] = best
+	for r in GearData.ROLES:
+		out[r] = []
+	for e in Loadout.equipped(record):
+		var r := GearData.role_of(e.id)
+		if out.has(r):
+			out[r].append(e.id)
 	return out
 
 
-## Tag count that turns on the capstone, or 0 while capstones are not in the build.
-static func capstone_at() -> int:
-	return int((GearData as GDScript).get_script_constant_map().get("CAPSTONE_THRESHOLD", 0))
+static func shown(links: Array) -> Array:
+	return SHOWN_LINKS.filter(func(l): return links.has(l))
+
+
+static func link_name(l: String) -> String:
+	return LINK_NAMES.get(l, l)
+
+
+static func link_color(l: String) -> Color:
+	if l == "Infection":
+		return GearData.tag_color("Strain")
+	return GearData.tag_color(l) if GearData.TAG_INFO.has(l) else Color("#d8d2c0")

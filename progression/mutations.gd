@@ -30,8 +30,6 @@ static func use_cost(u: Unit, id: String) -> int:
 		cost = maxi(5, cost - 5)
 	if Kit.has_perk(u, "apex"):
 		cost = maxi(5, cost - 5)
-	if GearFx.has_set(u, "Strain"):
-		cost = maxi(5, cost - 5)
 	return cost
 
 
@@ -76,7 +74,7 @@ static func available(s: GameState, u: Unit) -> Array[Dictionary]:
 			"id": id, "name": m.name, "desc": "%s Drawback: %s" % [m.desc, m.drawback],
 			"cost": 0 if src == "mirror" else use_cost(u, id), "actions": 0 if src == "mirror" else int(m.get("actions", 1)),
 			"targeting": m.get("targeting", "none"), "ready": reason == "", "reason": reason,
-			"cooldown": int(u.cooldowns.get(id, 0)), "source": src, "tier": MutationData.awake_at(id),
+			"cooldown": int(u.cooldowns.get(id, 0)), "source": src, "tier": Kit.wakes_at(u, id),
 		})
 	return out
 
@@ -92,7 +90,7 @@ static func reason_for(s: GameState, u: Unit, id: String) -> String:
 	if src == "":
 		return "Unknown mutation" if not Kit.has_mutation(u, id) else "Passive"
 	if src == "dormant":
-		return "Dormant until %s" % Infection.tier_name(MutationData.awake_at(id))
+		return "Dormant until %s" % Infection.tier_name(Kit.wakes_at(u, id))
 	var actions: int = 0 if src == "mirror" else int(MutationData.get_def(id).get("actions", 1))
 	if u.actions_left < maxi(1, actions):
 		return "No actions left"
@@ -208,7 +206,7 @@ static func apply(s: GameState, u: Unit, action: Dictionary) -> void:
 			s.emit(ev.merged({"damage": ACID_DAMAGE}))
 			Rules.deal_damage(s, t, ACID_DAMAGE, u)
 			if t.is_alive():
-				t.status["suppressed"] = Combat.phase_index(s) + 2
+				t.status["suppressed"] = Combat.suppress_until(s, u)
 				t.overwatch = false
 			for a in s.living(Types.Team.PLAYER):
 				if Kit.is_soldier(a) and Kit.cheb(a.pos, t.pos) == 1:
@@ -255,8 +253,6 @@ static func apply(s: GameState, u: Unit, action: Dictionary) -> void:
 			s.emit(ev)
 	if src == "own" or src == "borrowed":
 		_mirror(s, u, id, cost)
-	if cost > 0 and u.is_alive():
-		cost = GearFx.mutation_cost(s, u, cost)   # Symbiotic suit pays it in HP
 	if cost > 0 and u.is_alive():
 		Infection.add(s, u, cost)
 

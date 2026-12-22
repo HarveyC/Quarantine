@@ -75,11 +75,24 @@ def parse(path, start, end):
     return re.findall(r'^\t"(\w+)":\s*\{"name": "([^"]+)"[^\n]*?(?:"slot": "(\w+)")?[^\n]*\n?(?:\t\t"desc": "([^"]*)")?', s, re.M)
 
 
+# Hand-written pictures for items whose name and slot don't draw themselves.
+PICTURES = {
+    "headhunter": "a combat helmet visor with a skull reflected in the lens",
+    "breach_and_clear": "a door kicked open with a bullet flying through it",
+    "deep_cache": "an open armoured supply crate with light shining up out of it",
+    "ks_warrant": "a wanted poster with a target reticle over a skull, no text", "ks_wildfire": "three flames leaping from one to the next in a chain",
+    "ks_field_of_fire": "a wide fan of rays sweeping from a single open eye", "ks_aegis": "a round shield bouncing a lightning bolt back",
+    "ks_crossfire": "two bullet paths crossing in an X with a burst at the centre", "ks_open_order": "a raised command hand with two chevrons beside it",
+    "ks_last_round": "a single tall bullet standing upright with radiating rays", "ks_early_bloom": "a flower bud splitting open with thorns",
+    "ks_catharsis": "a cracked vial bursting outward in droplets", "ks_perfect_storm": "a storm cloud with a flame, a bolt and a target ring inside it",
+}
+
+
 def jobs():
     out = {}
     for k, p in VOCAB.items():
         out[f"assets/icons/{k}.png"] = p
-    for gid, name, slot, desc in parse("gear/gear_data.gd", "const ITEMS := {", "const PROTOTYPES := {") + parse("gear/gear_data.gd", "const PROTOTYPES := {", "const CONSUMABLES := {"):
+    for gid, name, slot, desc in parse("gear/gear_data.gd", "const ITEMS := {", "const KEYSTONES := {") + parse("gear/gear_data.gd", "const KEYSTONES := {", "const CONSUMABLES := {"):
         out[f"assets/icons/items/{gid}.png"] = f"{name}: {ITEM_HINT.get(slot, 'a piece of gear')}, hint: {desc[:70]}"
     for gid, name, slot, desc in parse("gear/gear_data.gd", "const CONSUMABLES := {", "const CONSUMABLE_CHARGES"):
         out[f"assets/icons/items/{gid}.png"] = f"{name}, a one-use field consumable, hint: {desc[:70]}"
@@ -89,6 +102,8 @@ def jobs():
     s = s[s.index("const TABLE := {"):]
     for gid, name in re.findall(r'^\t"(\w+)":\s*\{[^\n]*?"name": "([^"]+)"', s, re.M):
         out[f"assets/icons/items/{gid}.png"] = f"{name}, a firearm, side view"
+    for gid, p in PICTURES.items():
+        out[f"assets/icons/items/{gid}.png"] = p
     return out
 
 

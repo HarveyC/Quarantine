@@ -7,7 +7,6 @@ extends RefCounted
 
 const PIN_TAG_AIM := 10
 const ECHO := [1, 2]
-const SPILL_MK2_FULL := true
 const LANCE_DAMAGE := [2, 3]
 const SPORE_DAMAGE := [2, 3]
 
@@ -77,10 +76,10 @@ static func after_shot(s: GameState, u: Unit, t: Unit, hit: bool, reaction: bool
 		GearFx._suppress(s, u, t, PIN_TAG_AIM if _mk(u, "pin_tag_rounds") >= 2 else 0)
 		s.emit({"type": "gear", "unit": u.id, "item": "pin_tag_rounds", "target": t.id})
 	if t.is_alive() and reaction and _has(u, "patient_eye"):
-		GearFx._mark(s, t, 2, u)
+		GearFx._mark(s, t, GearFx.MARK_PHASES, u)
 		if _mk(u, "patient_eye") >= 2:
 			for o in _foes_near(s, u, t.pos, 1, t):
-				_tag(s, o, 2)
+				GearFx._mark(s, o, GearFx.MARK_PHASES, u)
 		s.emit({"type": "gear", "unit": u.id, "item": "patient_eye", "target": t.id})
 	if t.is_alive() and _has(u, "volatile_spores") and GearFx.is_burning(s, t) and Infection.tier(u.infection) >= Infection.Tier.EXPOSED \
 			and not _busy:
@@ -126,14 +125,6 @@ static func on_kill(s: GameState, u: Unit, t: Unit) -> void:
 		for o in _foes_near(s, u, t.pos, r):
 			GearFx.ignite(s, u, o, 1)
 		s.emit({"type": "gear", "unit": u.id, "item": "flash_fry", "target": t.id})
-	if _has(u, "kill_spill"):
-		var dmg := int(u.status.get("link_dmg", 2))
-		if _mk(u, "kill_spill") < 2:
-			dmg = maxi(1, dmg / 2)
-		for o in _foes_near(s, u, t.pos, 1):
-			s.emit({"type": "gear", "unit": u.id, "item": "kill_spill", "target": o.id, "damage": dmg})
-			Rules.deal_damage(s, o, dmg, u)
-			break
 	_busy = false
 
 
@@ -149,16 +140,29 @@ static func on_hurt(s: GameState, target: Unit, source: Unit) -> void:
 	_busy = false
 
 
-## `u` purged `t` (GearFx.on_purge).
-static func on_purge(s: GameState, u: Unit, t: Unit) -> void:
-	if _busy or not _has(u, "serum_lance"):
+## `u` took `amount` Infection off `t` (or lost it themselves, `t` == `u`). Serum lance strikes whoever stands next to
+## `t`; Catharsis (Keystone) saves the Infection up and bursts it at the nearest enemy.
+static func on_infection_removed(s: GameState, u: Unit, t: Unit, amount: int) -> void:
+	if _busy:
 		return
 	_busy = true
-	var mk2 := _mk(u, "serum_lance") >= 2
-	for o in _foes_near(s, u, t.pos, 2 if mk2 else 1):
-		_tag(s, o, 2)
-		s.emit({"type": "gear", "unit": u.id, "item": "serum_lance", "target": o.id, "damage": LANCE_DAMAGE[1 if mk2 else 0]})
-		Rules.deal_damage(s, o, LANCE_DAMAGE[1 if mk2 else 0], u)
+	if _has(u, "serum_lance") and int(u.status.get("lance_turn", -1)) != s.turn:
+		var mk2 := _mk(u, "serum_lance") >= 2
+		var dmg: int = LANCE_DAMAGE[1 if mk2 else 0]
+		for o in _foes_near(s, u, t.pos, 2 if mk2 else 1):
+			u.status["lance_turn"] = s.turn
+			GearFx._mark(s, o, GearFx.MARK_PHASES, u)
+			s.emit({"type": "gear", "unit": u.id, "item": "serum_lance", "target": o.id, "damage": dmg})
+			Rules.deal_damage(s, o, dmg, u)
+	if _has(u, "ks_catharsis"):
+		var pool := int(u.status.get("catharsis", 0)) + amount
+		var hits := _nearest_visible(s, u, 1, 99)
+		var burst := pool / GearFx.CATHARSIS_PER_DAMAGE
+		if not hits.is_empty() and burst > 0:
+			pool -= burst * GearFx.CATHARSIS_PER_DAMAGE
+			s.emit({"type": "gear", "unit": u.id, "item": "catharsis", "target": hits[0].id, "damage": burst})
+			Rules.deal_damage(s, hits[0], burst, u)
+		u.status["catharsis"] = mini(pool, 30)
 	_busy = false
 
 
@@ -189,19 +193,19 @@ static func _nearest_visible(s: GameState, u: Unit, n: int, reach: int) -> Array
 	return seen.slice(0, n)
 
 
-## Cuts the cooldown on `u`'s Rank 2 signature by `n`.
+## Cuts the cooldown on every signature `u` carries by `n`.
 static func cut_signature(s: GameState, u: Unit, n: int, item: String) -> void:
-	var id := Signatures.for_class(u.kind)
-	if id == "" or int(u.cooldowns.get(id, 0)) <= 0:
-		return
-	u.cooldowns[id] = maxi(0, int(u.cooldowns[id]) - n)
-	s.emit({"type": "gear", "unit": u.id, "item": item})
+	var cut := false
+	for id in u.cooldowns.keys():
+		if Signatures.is_signature(id) and int(u.cooldowns[id]) > 0:
+			u.cooldowns[id] = maxi(0, int(u.cooldowns[id]) - n)
+			cut = true
+	if cut:
+		s.emit({"type": "gear", "unit": u.id, "item": item})
 
 
-## `u` killed `t`; `was_marked` says `t` was Marked when it died.
-static func on_kill_signature(s: GameState, u: Unit, t: Unit, was_marked: bool) -> void:
-	if was_marked and _has(u, "bounty_ledger"):
+## `u` killed `t`. Bounty ledger: once a turn, if it died with a status on it.
+static func on_kill_signature(s: GameState, u: Unit, t: Unit) -> void:
+	if _has(u, "bounty_ledger") and int(u.status.get("bounty_turn", -1)) != s.turn and GearFx.status_count(s, t) > 0:
+		u.status["bounty_turn"] = s.turn
 		cut_signature(s, u, _mk(u, "bounty_ledger"), "bounty_ledger")
-	if _has(u, "blood_clock") and GearFx._dist(u.pos, t.pos) <= GearFx.CLOSE and int(u.status.get("clock_turn", -1)) != s.turn:
-		u.status["clock_turn"] = s.turn
-		cut_signature(s, u, _mk(u, "blood_clock"), "blood_clock")

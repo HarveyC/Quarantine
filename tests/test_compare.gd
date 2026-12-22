@@ -51,7 +51,7 @@ func test_replace_names_the_old_item_and_where_it_goes() -> void:
 	assert_eq(s.fate, "stash", "plate goes to the stash")
 	assert_eq(d.stash, [Loadout.stash(run).size(), Loadout.stash(run).size() + 1], "stash count moves")
 	assert_true(d.stats.is_empty(), "no flat stats to compare")
-	assert_eq(d.tags, GearTags.preview(r, "exo_frame"), "tag rows match the card's preview")
+	assert_eq(d.tags, [{"tag": "Close", "from": 0, "to": 1}, {"tag": "Guard", "from": 1, "to": 0}], "tag rows")
 
 
 func test_full_stash_scraps_the_old_item() -> void:

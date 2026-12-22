@@ -39,7 +39,7 @@ const TABLE := {
 		"desc": "+25 aim within 3 tiles, steep falloff past 5. Spread: wider graze band. Breach: shots within 2 tiles ignore the target's cover."},
 	"lmg": {"rarity": "rare", "name": "Light machine gun", "mag": 10, "close": 3.0, "close_aim": 5, "falloff": 11.0, "falloff_aim": 2,
 		"trait": "pin",
-		"desc": "Pinning fire: a miss still suppresses the target (-30 aim on its next shot)."},
+		"desc": "Pinning fire: a miss still suppresses the target (-30 aim)."},
 	"carbine": {"rarity": "rare", "name": "Bio-carbine", "mag": 6, "close": 3.0, "close_aim": 10, "falloff": 9.0, "falloff_aim": 3,
 		"trait": "snap", "reaction": 0,
 		"desc": "Snap shots: overwatch reaction shots take no aim penalty."},
@@ -172,7 +172,20 @@ static func item_def(id: String) -> Dictionary:
 	var g: Dictionary = TABLE[id]
 	var tag := str(g.get("tag", ""))
 	return {"id": id, "name": g.name, "slot": "gun", "rarity": str(g.get("rarity", "common")), "tag": tag,
-		"tags": [tag] if tag != "" else [], "desc": str(g.get("desc", "")), "desc_mk2": str(g.get("desc", ""))}
+		"tags": [tag] if tag != "" else [], "makes": makes(id), "takes": [], "desc": str(g.get("desc", "")), "desc_mk2": str(g.get("desc", ""))}
+
+
+## What a gun's trait makes, in GearData.LINKS terms, so rewards can read a gun like an item.
+const TRAIT_MAKES := {"pin": "Suppress", "skirmish": "Shot", "spray": "Shot", "quarters": "Reload", "snap": "Overwatch"}
+
+
+static func makes(id: String) -> Array:
+	var out: Array = []
+	for k in ["trait", "also"]:
+		var m := str(TRAIT_MAKES.get(TABLE.get(id, {}).get(k, ""), ""))
+		if m != "":
+			out.append(m)
+	return out
 
 
 static func is_alternate(id: String) -> bool:
@@ -291,12 +304,13 @@ static func graze_band(u: Unit, base: int) -> int:
 	return int(of(u).get("graze", base))
 
 
-## After a missed shot: pinning fire suppresses the target until its next shot.
+## After a missed shot: pinning fire suppresses the target.
 static func after_miss(s: GameState, u: Unit, t: Unit) -> void:
 	if has_trait(u, "pin") and t.is_alive():
-		t.status["suppressed"] = Combat.phase_index(s) + 2
+		t.status["suppressed"] = Combat.suppress_until(s, u)
 		if Kit.has_perk(u, "steadfast"):
 			t.overwatch = false
+		GearFx.on_suppress(s, u, t)
 		s.emit({"type": "pinned", "unit": u.id, "target": t.id})
 
 

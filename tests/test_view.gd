@@ -1018,7 +1018,7 @@ func test_every_item_and_mutation_has_a_look() -> void:
 	var GearKit := preload("res://view/gear_kit.gd")
 	var MutationKit := preload("res://view/mutation_kit.gd")
 	var items := GearData.ITEMS.duplicate()
-	items.merge(GearData.PROTOTYPES)
+	items.merge(GearData.KEYSTONES)
 	for id in items:
 		match str(items[id].slot):
 			"body", "head", "offhand":

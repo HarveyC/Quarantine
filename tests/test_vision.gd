@@ -98,8 +98,6 @@ func test_overwatch_only_covers_own_sight() -> void:
 	var far := _enemy(s, "runner", Vector2i(14, 1))
 	assert_true(Combat.reactions_to_move(s, far, Vector2i(11, 1)).is_empty(), "11 tiles: outside sight, no reaction")
 	assert_true(Combat.reactions_to_move(s, far, Vector2i(7, 1)).has(w), "7 tiles: reacts")
-	w.status["gear"] = {"weapon": {"id": "rangefinder", "mk": 1}}
-	assert_true(Combat.reactions_to_move(s, far, Vector2i(10, 1)).has(w), "Rangefinder +2 overwatch range")
 	far.status["hidden"] = true
 	assert_true(Combat.reactions_to_move(s, far, Vector2i(5, 1)).is_empty(), "hidden movers don't trigger it")
 
@@ -140,50 +138,6 @@ func test_high_ground_adds_sight() -> void:
 	var high := _soldier(s, "trooper", Vector2i(1, 1))
 	assert_eq(Vision.sight(s, low), Vision.SOLDIER_SIGHT, "ground level")
 	assert_eq(Vision.sight(s, high), Vision.SOLDIER_SIGHT + Vision.HIGH_GROUND_BONUS, "raised tile")
-
-
-func test_smart_link_shoots_marked_enemy_an_ally_sees() -> void:
-	var rows := PackedStringArray([
-		"..........",
-		".....#....",
-		".....#....",
-		"..........",
-	])
-	var s := make_blank(rows)
-	var a := _soldier(s, "trooper", Vector2i(3, 2))
-	_soldier(s, "medic", Vector2i(7, 0))
-	var e := _enemy(s, "runner", Vector2i(7, 2))
-	Vision.refresh(s)
-	assert_true(not Combat.can_see(s, a.pos, e.pos), "wall between")
-	assert_true(Vision.sees_unit(s, Types.Team.PLAYER, e), "the medic sees it")
-	a.status["gear"] = {"weapon": {"id": "smart_link", "mk": 2}}
-	assert_true(not Combat.shot_targets(s, a).has(e), "not Marked yet")
-	e.status["tagged"] = Combat.phase_index(s) + 2
-	assert_true(Combat.shot_targets(s, a).has(e), "Marked: Smart-link shot")
-	var odds := Combat.hit_chance(s, a, e)
-	assert_true(odds.los and odds.hit > 0, "it has odds")
-	assert_true(odds.breakdown.any(func(t): return t[0] == "Smart-link"), "Mk II +10 aim")
-	assert_true(Rules.validate(s, {"type": Types.SHOOT, "unit": a.id, "target": e.id}) == "", "shot allowed")
-	assert_true(not GearFx.is_pending("smart_link"), "in reward draws now")
-
-
-func test_motion_tracker_blips_enemies_moving_nearby() -> void:
-	var s := make_blank(_room(30, 3, 4))
-	var t := _soldier(s, "trooper", Vector2i(0, 0))
-	t.status["gear"] = {"utility": {"id": "motion_tracker", "mk": 1}}
-	var e := _enemy(s, "runner", Vector2i(7, 2))
-	Rules.start_mission(s)
-	assert_true(not Vision.sees_unit(s, Types.Team.PLAYER, e), "behind the wall")
-	s.phase = Types.Phase.ENEMY
-	e.actions_left = 2
-	assert_true(Rules.apply(s, {"type": Types.MOVE, "unit": e.id, "to": Vector2i(6, 2)}), "enemy moves")
-	assert_eq(Vision.blips(s).get(e.id), Vector2i(6, 2), "blip at its new cell")
-	s.turn += 1
-	s.phase = Types.Phase.TEAM
-	assert_true(Vision.blips(s).has(e.id), "still shown in the squad phase")
-	s.phase = Types.Phase.ENEMY
-	Vision.refresh(s)
-	assert_true(not Vision.blips(s).has(e.id), "fades after it")
 
 
 func test_recon_drone_reveals_an_area() -> void:

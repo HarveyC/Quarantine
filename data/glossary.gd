@@ -231,7 +231,7 @@ static func _build() -> Dictionary:
 		"art": "tiers",
 		"stats": [["3", "slots"], ["%d" % Infection.EXPOSED_AT, "first wakes"]],
 		"more": ["Below its tier a mutation goes dormant again.", "Active ones cost Infection to use.", "Each awake mutation counts as 1 {tag_strain|Strain}."],
-		"see": ["infection", "tag_strain", "set_bonus"],
+		"see": ["infection", "tag_strain"],
 		"aliases": ["Mutations", "Dormant", "Awake"]}
 	t["echo"] = {"name": "Echo", "kind": "enemy", "icon": "skull", "tone": "danger",
 		"line": "A soldier who {turning|Turned} in an earlier run, back as a named elite.",
@@ -345,13 +345,13 @@ static func _build() -> Dictionary:
 		"stats": [["3", "turns, Cooldown 3"]],
 		"see": ["once_per_fight"],
 		"aliases": ["Cooldowns"]}
-	t["prototype"] = {"name": "Prototype", "kind": "gear", "icon": "doctrine", "tone": "amber",
-		"line": "A combo item: it needs two {gear_tag|tags} at 2+ on the soldier and counts for both.",
+	t["keystone"] = {"name": "Keystone", "kind": "gear", "icon": "doctrine", "tone": "amber",
+		"line": "A rare item that rewrites a rule for the soldier wearing it. One each.",
 		"art": "",
-		"stats": [["2+2", "tags to unlock"], ["Mk II", "from the start"]],
-		"more": ["Never sold at the depot."],
-		"see": ["gear_tag", "set_bonus", "mk2"],
-		"aliases": ["Prototypes"]}
+		"stats": [["1", "per soldier"], ["Act 2", "boss pays one"]],
+		"more": ["Never sold at the depot. Now and then a Rare reward turns out to be one."],
+		"see": ["role", "stash"],
+		"aliases": ["Keystones"]}
 	t["doctrine"] = {"name": "Doctrine", "kind": "squad rule", "icon": "doctrine", "tone": "amber",
 		"line": "A squad-wide bonus the team votes on after each act boss. It lasts the run.",
 		"art": "",
@@ -530,10 +530,10 @@ static func _build() -> Dictionary:
 		"see": ["reload", "overwatch", "parting_blow"],
 		"aliases": ["Draw gun", "Drawn weapon"]}
 	t["suppress"] = {"name": "Suppressed", "kind": "status", "icon": "suppress", "tone": "danger",
-		"line": "Pinned down: worse aim on the next shot, and no overwatch.",
+		"line": "Pinned down: worse aim, and no overwatch.",
 		"art": "",
-		"stats": [["-%d" % Combat.SUPPRESS_PENALTY, "aim"], ["1", "shot"]],
-		"more": ["The Trooper's Suppress ends their turn.", "With 3 {tag_suppress|Suppress} gear, moving while suppressed gives a free shot."],
+		"stats": [["-%d" % Combat.SUPPRESS_PENALTY, "aim"], ["2", "turns"]],
+		"more": ["The Trooper's Suppress ends their turn.", "On an enemy it lasts through your next turn. A suppressed soldier shakes it off by attacking."],
 		"see": ["overwatch", "tag_suppress"],
 		"aliases": ["Suppression", "Suppresses"], "labels": ["Suppress"]}
 	t["mark"] = {"name": "Marked", "kind": "status", "icon": "tag", "tone": Color("#ff5c86"),
@@ -745,53 +745,32 @@ static func _build() -> Dictionary:
 		"aliases": ["Triage doses", "Dose", "Doses"]}
 	# --- Soldiers and gear -----------------------------------------------------------------
 	t["gear_tag"] = {"name": "Gear tag", "kind": "gear", "icon": "doctrine", "tone": "amber",
-		"line": "Every item has one of 8 tags. Stack 3 of a tag for its {set_bonus}.",
-		"art": "set",
-		"stats": [["8", "tags"], ["%d" % GearData.SET_THRESHOLD, "for a bonus"]],
-		"more": ["Perks and awake mutations count toward tags too."],
-		"see": ["set_bonus"] + _tag_keys(),
+		"line": "What an item is about. There are 8 tags, each with its own colour.",
+		"art": "",
+		"stats": [["8", "tags"]],
+		"see": ["role"] + _tag_keys(),
 		"aliases": ["Gear tags"], "labels": ["Tags"]}
-	t["set_bonus"] = {"name": "Set bonus", "kind": "gear", "icon": "perk", "tone": "amber",
-		"line": "%d of the same {gear_tag|tag} on one soldier switch on that tag's bonus." % GearData.SET_THRESHOLD,
-		"art": "set",
-		"stats": [["%d" % GearData.SET_THRESHOLD, "same tag"], ["1", "bonus per tag"]],
-		"more": ["Gear, perks and awake mutations all count.", "Purging a mutation mid-fight can switch a bonus off."],
-		"see": ["gear_tag", "mutation", "perk"],
-		"aliases": ["Set bonuses"], "labels": ["Set"]}
-	for job in BuildRead.JOBS:
-		var tags: Array = BuildRead.JOB_TAGS[job]
-		t["job_" + job.to_lower()] = {"name": job, "kind": "build job", "icon": "doctrine", "tone": BuildRead.JOB_INFO[job].color,
-			"line": str(BuildRead.JOB_INFO[job].line),
-			"art": "set",
-			"stats": [["%d" % tags.size(), "tags"]],
-			"more": ["A build wants one tag from each job: Setup opens the window, Payoff spends it, Sustain keeps the carrier alive.",
-				"Tags: " + ", ".join(tags) + "."],
-			"see": ["gear_tag", "set_bonus"] + tags.map(func(x): return "tag_" + str(x).to_lower()),
-			"aliases": [job + " job"], "scan": false}
+	t["role"] = {"name": "Role", "kind": "gear", "icon": "perk", "tone": "amber",
+		"line": "The job an item does in a build. Every item has one of four.",
+		"art": "roles",
+		"stats": [["4", "roles"]],
+		"see": GearData.ROLES.map(func(r): return "role_" + r),
+		"aliases": ["Roles"], "scan": false}
+	for r in GearData.ROLES:
+		t["role_" + r] = {"name": GearData.ROLE_NAMES[r], "kind": "item role", "icon": "perk", "tone": "amber",
+			"line": str(BuildRead.ROLE_LINES[r]),
+			"art": "roles", "art_ctx": {"role": r},
+			"stats": [],
+			"see": ["role"],
+			"aliases": [GearData.ROLE_NAMES[r] + " item"], "scan": false}
 	for tag in GearData.TAGS:
 		var info: Dictionary = GearData.TAG_INFO[tag]
 		t["tag_" + tag.to_lower()] = {"name": tag, "kind": "gear tag", "icon": "doctrine", "tone": info.color,
 			"line": str(info.about) + ".",
-			"art": "set",
-			"stats": [["%d" % GearData.SET_THRESHOLD, "for the bonus"]],
-			"more": ["Set bonus: " + str(info.bonus) + "."],
-			"see": ["set_bonus", "gear_tag"],
+			"art": "",
+			"stats": [],
+			"see": ["gear_tag"],
 			"aliases": [tag + " tag"], "scan": false}
-		if info.has("capstone"):
-			t["cap_" + tag.to_lower()] = {"name": info.capstone_name, "kind": "capstone", "icon": "perk", "tone": info.color,
-				"line": str(info.capstone) + ".",
-				"art": "set",
-				"art_ctx": {"tag": tag, "count": GearData.CAPSTONE_THRESHOLD, "color": info.color},
-				"stats": [["%d" % GearData.CAPSTONE_THRESHOLD, "%s pieces" % tag]],
-				"more": ["On top of the {set_bonus}: it stays on while you hold %d or more." % GearData.CAPSTONE_THRESHOLD],
-				"see": ["capstone", "tag_" + tag.to_lower()]}
-	t["capstone"] = {"name": "Capstone", "kind": "gear", "icon": "perk", "tone": "amber",
-		"line": "%d of the same {gear_tag|tag} on one soldier switch on a capstone that bends a rule, on top of the {set_bonus}." % GearData.CAPSTONE_THRESHOLD,
-		"art": "set",
-		"stats": [["%d" % GearData.CAPSTONE_THRESHOLD, "same tag"], ["1", "per tag"]],
-		"more": ["Gear, guns, perks, Grafts and awake mutations all count.", "A full build reaches it; a scattered one never will."],
-		"see": ["set_bonus", "gear_tag"],
-		"aliases": ["Capstones"]}
 	t["mk2"] = {"name": "Mk II", "kind": "gear", "icon": "plus", "tone": "amber",
 		"line": "The upgraded version of an item: same idea, bigger numbers.",
 		"art": "",
@@ -820,7 +799,7 @@ static func _build() -> Dictionary:
 		"art": "",
 		"stats": [["%d" % Progression.PERK_SLOTS, "perk slots"]],
 		"more": ["Each perk fills one slot. With every slot full, a new perk replaces one you carry.", "Some perks also count toward {gear_tag|tags}."],
-		"see": ["rank", "set_bonus"],
+		"see": ["rank"],
 		"aliases": ["Perks"], "labels": ["Doctrine"]}
 	t["reserve"] = {"name": "Reserve", "kind": "squad", "icon": "recruit", "tone": "hp",
 		"line": "Extra recruits who can fill an open squad slot.",

@@ -1,32 +1,27 @@
 extends RefCounted
 ## Gives sim soldiers a build of a chosen quality, so the balance sim can measure how much a
-## build is worth. Every level gets the same number of pieces for the act; the levels differ in
-## how well the pieces overlap on tags:
-##   none       no gear, mutations or Grafts (random class perks only, as the sim always did)
-##   scattered  the same pieces drawn at random from any tag
-##   lane       pieces drawn from the class's two lane tags (see the class build atlas)
-##   full       everything on the first lane tag (second lane tag only where a slot has none),
-##              best rarity on offer, and Mk II upgrades. The sim's stand-in for a capstone build
-##              until capstones exist: `capstones()` counts tags at CAPSTONE_AT pieces.
-## Nothing here ships in the game. The bot does not fire active gadgets or mutations, so gear
-## whose value is an active ability reads lower than it plays.
+## build is worth. Every level starts from the class kit and starting consumable and gets the same
+## number of pieces for the act; the levels differ in how well the pieces feed each other
+## (GearData "takes" and "makes"):
+##   none       the class kit alone (random class perks only)
+##   scattered  pieces that don't plug into what the soldier already has
+##   lane       each piece plugs into at least one other
+##   full       each piece is the best-connected one on offer, best rarity first, Mk II upgrades
+##              and, in Act 3, a Keystone that reads what the build makes
+## Nothing here ships in the game. The bot does not fire active mutations, so those read lower than
+## they play.
 
 const LEVELS: Array[String] = ["none", "scattered", "lane", "full"]
-const CAPSTONE_AT := 6
 
-## Class lane tags, first is the primary tag of a "full" build.
-const LANES := {
-	"trooper": ["Guard", "Suppress"], "medic": ["Purge", "Guard"],
-	"breacher": ["Close", "Suppress"], "hazmat": ["Burn", "Purge"], "vector": ["Strain", "Purge"],
-	"reaper": ["Close", "Strain"],
-}
+## Tags perks, mutations and Grafts are picked by; the first is the primary tag of a "full" build.
+const LANES := GearData.CLASS_LANES
 
 ## Pieces a soldier typically owns on entering each act of a run (rank-ups come after fights
 ## 1/3/5/7, Grafts open from Act 2 and Rank 3).
 const BUDGET := {
 	1: {"gear": 1, "gun": 0, "mut": 0, "graft": 0},
 	2: {"gear": 3, "gun": 1, "mut": 1, "graft": 1},
-	3: {"gear": 4, "gun": 1, "mut": 2, "graft": 2},
+	3: {"gear": 5, "gun": 1, "mut": 2, "graft": 2},
 }
 ## Highest item rarity on offer by act.
 const RARITY_CAP := {1: 0, 2: 1, 3: 2}
@@ -43,10 +38,13 @@ static func make(rng: RandomNumberGenerator, kind: String, act: int, rank: int, 
 	var rec := {"kind": kind, "prog": prog, "infection": 0, "hp": 10, "max_hp": 10}
 	var prefs := _prefs(kind, level)
 	_pick_perks(rng, prog, kind, rank, prefs, level)
+	Loadout.give_class_kit(rec)
+	var starter: String = GearData.STARTER_CONSUMABLES.get(kind, GearData.STARTER_FALLBACK[0])
+	Loadout.add_consumable(rec, starter, int(GearData.STARTER_CHARGES_BY_CLASS.get(kind, GearData.STARTER_CHARGES)))
 	if level == "none":
 		return rec
 	var budget: Dictionary = BUDGET[act]
-	_pick_gear(rng, rec, act, int(budget.gear), prefs, level)
+	_pick_gear(rng, rec, act, int(budget.gear), level)
 	if int(budget.gun) > 0:
 		_pick_gun(rng, rec, act, prefs, level)
 	_pick_mutations(rng, rec, int(budget.mut), prefs, level)
@@ -66,13 +64,18 @@ static func tags(rec: Dictionary) -> Dictionary:
 	return GearTags.counts(rec)
 
 
-## How many tags sit at CAPSTONE_AT pieces or more.
-static func capstones(rec: Dictionary) -> int:
+static func has_keystone(rec: Dictionary) -> bool:
+	return Loadout.item_at(rec, "keystone") != null
+
+
+## Connections in the soldier's gear: pairs where one piece makes what the other takes.
+static func edges(rec: Dictionary) -> int:
+	var ids: Array = Loadout.equipped(rec).map(func(e): return e.id)
+	ids.append(Loadout.gun_id(rec))
 	var n := 0
-	var c := tags(rec)
-	for t in c:
-		if int(c[t]) >= CAPSTONE_AT:
-			n += 1
+	for a in ids:
+		for b in ids:
+			n += int(GearData.feeds(a, b))
 	return n
 
 
@@ -115,34 +118,53 @@ static func _pick_perks(rng: RandomNumberGenerator, prog: Dictionary, kind: Stri
 		prog.perks.append(id)
 
 
-static func _pick_gear(rng: RandomNumberGenerator, rec: Dictionary, act: int, count: int, prefs: Array, level: String) -> void:
+static func _pick_gear(rng: RandomNumberGenerator, rec: Dictionary, act: int, count: int, level: String) -> void:
 	var cap: int = RARITY_CAP[act]
 	var slots := SLOT_ORDER.duplicate()
-	if level == "scattered":
-		_shuffle(rng, slots)
+	_shuffle(rng, slots)
 	var holder := {"gear": {}}
 	var mk2: int = MK2.get(level, {}).get(act, 0)
-	var tag_of := func(id): return GearData.ITEMS[id].tag
-	var taken := 0
-	for slot in slots:
-		if taken >= count:
-			break
-		var cands: Array = []
+	for n in count:
+		var have := GearTags.links(rec)
+		var worn: Array = Loadout.equipped(rec).map(func(e): return e.id)
+		var pool := {}
 		for id in GearData.ITEMS:
 			var it: Dictionary = GearData.ITEMS[id]
-			if it.slot == slot and RARITY_ORDER.get(it.rarity, 9) <= cap:
-				cands.append(id)
-		if cands.is_empty():
-			continue
-		var from := _best(cands, tag_of, prefs, level)
-		if level == "full":   # best rarity on offer within the chosen tag
-			var top := 0
-			for id in from:
-				top = maxi(top, RARITY_ORDER[GearData.ITEMS[id].rarity])
-			from = from.filter(func(id): return RARITY_ORDER[GearData.ITEMS[id].rarity] == top)
-		var pick: String = from[rng.randi() % from.size()]
-		Loadout.equip(holder, rec, pick, 2 if taken < mk2 else 1)
-		taken += 1
+			if RARITY_ORDER[it.rarity] > cap or worn.has(id) or Loadout.preview_equip(rec, id).mode != "equip" or it.slot == "melee":
+				continue
+			pool[id] = _fit(id, have, worn, level)
+		if pool.is_empty():
+			return
+		var top: float = pool.values().max()
+		var from: Array = pool.keys().filter(func(id): return pool[id] >= top)
+		from.sort()
+		Loadout.equip(holder, rec, from[rng.randi() % from.size()], 2 if n < mk2 else 1)
+	if level == "full" and act >= 3:
+		var made := GearTags.links(rec)
+		var keys: Array = GearData.KEYSTONES.keys()
+		keys.sort()
+		var score := func(id): return (GearData.KEYSTONES[id].takes as Array).filter(func(l): return made.makes.has(l)).size()
+		var best: int = keys.map(score).max()
+		keys = keys.filter(func(id): return score.call(id) == best)
+		Loadout.equip(holder, rec, keys[rng.randi() % keys.size()])
+
+
+## How much a level wants item `id`: scattered shuns connections, lane wants one, full wants the most, with
+## a payoff only once something feeds it.
+static func _fit(id: String, have: Dictionary, worn: Array, level: String) -> float:
+	var on := GearTags.connects(id, have)
+	if level == "scattered":
+		return 0.0 if on else 1.0
+	if level == "lane":
+		return 1.0 if on else 0.0
+	var n := 0.0
+	for w in worn:
+		n += float(GearData.feeds(w, id)) + float(GearData.feeds(id, w))
+	var it: Dictionary = GearData.ITEMS[id]
+	if it.role == "payoff":
+		var fed: bool = it.takes.all(func(l): return have.makes.has(l) or GearTags.LOOSE.has(l))
+		n = n + 1.0 if fed else 0.0
+	return n + 0.4 * RARITY_ORDER[it.rarity]
 
 
 static func _pick_gun(rng: RandomNumberGenerator, rec: Dictionary, act: int, prefs: Array, level: String) -> void:
