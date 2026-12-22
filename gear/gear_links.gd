@@ -5,10 +5,9 @@ extends RefCounted
 ## every fire into a Mark, Hair-trigger harness shooting whatever gets Marked...). Rules only;
 ## GearFx calls these from its hooks and the beats live in EventPlayer.GEAR_PROCS.
 
-const PIN_TAG_AIM := 10
-const ECHO := [1, 2]
-const LANCE_DAMAGE := [2, 3]
-const SPORE_DAMAGE := [2, 3]
+const ECHO := 1
+const LANCE_DAMAGE := 2
+const SPORE_DAMAGE := 2
 
 static var _busy := false   # a link never sets off a link of its own kind
 
@@ -17,8 +16,8 @@ static func _has(u: Unit, id: String) -> bool:
 	return GearFx.has(u, id)
 
 
-static func _mk(u: Unit, id: String) -> int:
-	return GearFx.mk(u, id)
+static func _rule(u: Unit, id: String) -> bool:
+	return GearFx.rule(u, id)
 
 
 static func _foes_near(s: GameState, u: Unit, centre: Vector2i, radius: int, skip: Unit = null) -> Array[Unit]:
@@ -41,8 +40,7 @@ static func on_marked(s: GameState, u: Unit, t: Unit, was: bool) -> void:
 		return
 	_busy = true
 	if u != null and _has(u, "chain_link"):
-		var r := 1 if _mk(u, "chain_link") < 2 else 2
-		for o in _foes_near(s, u, t.pos, r, t):
+		for o in _foes_near(s, u, t.pos, 1, t):
 			if not GearFx.is_marked(s, o):
 				_tag(s, o, maxi(1, int(t.status.get("tagged", 0)) - Combat.phase_index(s)))
 				s.emit({"type": "gear", "unit": u.id, "item": "chain_link", "target": o.id, "from": t.id})
@@ -52,7 +50,7 @@ static func on_marked(s: GameState, u: Unit, t: Unit, was: bool) -> void:
 				continue
 			if Combat.is_overwatching(s, w) and Vision.overwatch_sees(s, w, t, t.pos):
 				s.emit({"type": "gear", "unit": w.id, "item": "hair_trigger", "target": t.id})
-				if _mk(w, "hair_trigger") < 2 and not Kit.keep_overwatch(s, w, t):
+				if not _rule(w, "hair_trigger") and not Kit.keep_overwatch(s, w, t):
 					w.overwatch = false
 					w.status.erase("ow_until")
 				Combat.fire(s, w, t, true)
@@ -66,37 +64,37 @@ static func after_shot(s: GameState, u: Unit, t: Unit, hit: bool, reaction: bool
 		return
 	if _has(u, "echo_array") and GearFx.is_marked(s, t) and not _busy:
 		_busy = true
-		var amount: int = ECHO[clampi(_mk(u, "echo_array"), 1, 2) - 1]
 		for o in s.living():
 			if o != t and u.is_enemy_of(o) and GearFx.is_marked(s, o) and Combat.can_see(s, u.pos, o.pos):
-				s.emit({"type": "gear", "unit": u.id, "item": "echo_array", "target": o.id, "damage": amount})
-				Rules.deal_damage(s, o, amount, u)
+				s.emit({"type": "gear", "unit": u.id, "item": "echo_array", "target": o.id, "damage": ECHO})
+				Rules.deal_damage(s, o, ECHO, u)
 		_busy = false
 	if t.is_alive() and _has(u, "pin_tag_rounds") and GearFx.is_marked(s, t):
-		GearFx._suppress(s, u, t, PIN_TAG_AIM if _mk(u, "pin_tag_rounds") >= 2 else 0)
+		GearFx._suppress(s, u, t)
 		s.emit({"type": "gear", "unit": u.id, "item": "pin_tag_rounds", "target": t.id})
 	if t.is_alive() and reaction and _has(u, "patient_eye"):
 		GearFx._mark(s, t, GearFx.MARK_PHASES, u)
-		if _mk(u, "patient_eye") >= 2:
+		if _rule(u, "patient_eye"):
 			for o in _foes_near(s, u, t.pos, 1, t):
 				GearFx._mark(s, o, GearFx.MARK_PHASES, u)
 		s.emit({"type": "gear", "unit": u.id, "item": "patient_eye", "target": t.id})
 	if t.is_alive() and _has(u, "volatile_spores") and GearFx.is_burning(s, t) and Infection.tier(u.infection) >= Infection.Tier.EXPOSED \
 			and not _busy:
 		_busy = true
-		var amount: int = SPORE_DAMAGE[clampi(_mk(u, "volatile_spores"), 1, 2) - 1]
 		t.status.erase("burning")
 		s.emit({"type": "gear", "unit": u.id, "item": "volatile_spores", "target": t.id})
 		for o in _foes_near(s, u, t.pos, 1, t):
-			Rules.deal_damage(s, o, amount, u)
+			Rules.deal_damage(s, o, SPORE_DAMAGE, u)
 		_busy = false
 
 
 ## `t` was just set Burning by `u`.
 static func on_ignite(s: GameState, u: Unit, t: Unit) -> void:
 	if u != null and _has(u, "cinder_lens") and t.is_alive():
-		GearFx._mark(s, t, 2 + (2 if _mk(u, "cinder_lens") >= 2 else 0), u)
+		GearFx._mark(s, t, 2, u)
 		s.emit({"type": "gear", "unit": u.id, "item": "cinder_lens", "target": t.id})
+	if u != null and t.is_alive():
+		Overclock.on_ignite(s, u, t)
 
 
 ## `t` was just Suppressed by `u` (any route).
@@ -105,14 +103,15 @@ static func on_suppressed(s: GameState, u: Unit, t: Unit) -> void:
 		return
 	_busy = true
 	if _has(u, "pressure_nozzle"):
-		GearFx.ignite(s, u, t, _mk(u, "pressure_nozzle"))
+		GearFx.ignite(s, u, t, 1)
 		s.emit({"type": "gear", "unit": u.id, "item": "pressure_nozzle", "target": t.id})
 	if _has(u, "cascade_rounds"):
-		var r := 1 if _mk(u, "cascade_rounds") < 2 else 2
-		for o in _foes_near(s, u, t.pos, r, t):
+		for o in _foes_near(s, u, t.pos, 1, t):
 			GearFx._suppress(s, u, o)
 			s.emit({"type": "gear", "unit": u.id, "item": "cascade_rounds", "target": o.id})
 	_busy = false
+	if t.is_alive():
+		Overclock.on_suppress(s, u, t)
 
 
 ## `u` killed `t` (GearFx.on_kill).
@@ -121,8 +120,7 @@ static func on_kill(s: GameState, u: Unit, t: Unit) -> void:
 		return
 	_busy = true
 	if _has(u, "flash_fry"):
-		var r := 1 if _mk(u, "flash_fry") < 2 else 2
-		for o in _foes_near(s, u, t.pos, r):
+		for o in _foes_near(s, u, t.pos, 1):
 			GearFx.ignite(s, u, o, 1)
 		s.emit({"type": "gear", "unit": u.id, "item": "flash_fry", "target": t.id})
 	_busy = false
@@ -134,7 +132,7 @@ static func on_hurt(s: GameState, target: Unit, source: Unit) -> void:
 		return
 	_busy = true
 	GearFx._mark(s, source, 2, target)
-	if _mk(target, "retaliation_plate") >= 2:
+	if _rule(target, "retaliation_plate"):
 		GearFx._suppress(s, target, source)
 	s.emit({"type": "gear", "unit": target.id, "item": "retaliation_plate", "target": source.id})
 	_busy = false
@@ -147,13 +145,11 @@ static func on_infection_removed(s: GameState, u: Unit, t: Unit, amount: int) ->
 		return
 	_busy = true
 	if _has(u, "serum_lance") and int(u.status.get("lance_turn", -1)) != s.turn:
-		var mk2 := _mk(u, "serum_lance") >= 2
-		var dmg: int = LANCE_DAMAGE[1 if mk2 else 0]
-		for o in _foes_near(s, u, t.pos, 2 if mk2 else 1):
+		for o in _foes_near(s, u, t.pos, 1):
 			u.status["lance_turn"] = s.turn
 			GearFx._mark(s, o, GearFx.MARK_PHASES, u)
-			s.emit({"type": "gear", "unit": u.id, "item": "serum_lance", "target": o.id, "damage": dmg})
-			Rules.deal_damage(s, o, dmg, u)
+			s.emit({"type": "gear", "unit": u.id, "item": "serum_lance", "target": o.id, "damage": LANCE_DAMAGE})
+			Rules.deal_damage(s, o, LANCE_DAMAGE, u)
 	if _has(u, "ks_catharsis"):
 		var pool := int(u.status.get("catharsis", 0)) + amount
 		var hits := _nearest_visible(s, u, 1, 99)
@@ -164,17 +160,18 @@ static func on_infection_removed(s: GameState, u: Unit, t: Unit, amount: int) ->
 			Rules.deal_damage(s, hits[0], burst, u)
 		u.status["catharsis"] = mini(pool, 30)
 	_busy = false
+	Overclock.on_purge(s, u)
 
 
 ## `u` reloaded (GearFx.after_reload).
 static func on_reload(s: GameState, u: Unit) -> void:
 	if _has(u, "signal_drum"):
-		for o in _nearest_visible(s, u, 1 if _mk(u, "signal_drum") < 2 else 2, 99):
+		for o in _nearest_visible(s, u, 1, 99):
 			GearFx._mark(s, o, 2, u)
 			s.emit({"type": "gear", "unit": u.id, "item": "signal_drum", "target": o.id})
 	if _has(u, "ember_loader"):
-		var mk2 := _mk(u, "ember_loader") >= 2
-		for o in _nearest_visible(s, u, 9 if mk2 else 1, 3 if mk2 else 4):
+		var wide := _rule(u, "ember_loader")
+		for o in _nearest_visible(s, u, 9 if wide else 1, 3 if wide else 4):
 			GearFx.ignite(s, u, o, 1)
 			s.emit({"type": "gear", "unit": u.id, "item": "ember_loader", "target": o.id})
 	if _has(u, "ready_stance"):
@@ -208,4 +205,4 @@ static func cut_signature(s: GameState, u: Unit, n: int, item: String) -> void:
 static func on_kill_signature(s: GameState, u: Unit, t: Unit) -> void:
 	if _has(u, "bounty_ledger") and int(u.status.get("bounty_turn", -1)) != s.turn and GearFx.status_count(s, t) > 0:
 		u.status["bounty_turn"] = s.turn
-		cut_signature(s, u, _mk(u, "bounty_ledger"), "bounty_ledger")
+		cut_signature(s, u, 1, "bounty_ledger")

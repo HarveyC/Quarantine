@@ -172,7 +172,7 @@ static func item_def(id: String) -> Dictionary:
 	var g: Dictionary = TABLE[id]
 	var tag := str(g.get("tag", ""))
 	return {"id": id, "name": g.name, "slot": "gun", "rarity": str(g.get("rarity", "common")), "tag": tag,
-		"tags": [tag] if tag != "" else [], "makes": makes(id), "takes": [], "desc": str(g.get("desc", "")), "desc_mk2": str(g.get("desc", ""))}
+		"tags": [tag] if tag != "" else [], "makes": makes(id), "takes": [], "desc": str(g.get("desc", ""))}
 
 
 ## What a gun's trait makes, in GearData.LINKS terms, so rewards can read a gun like an item.
@@ -308,8 +308,6 @@ static func graze_band(u: Unit, base: int) -> int:
 static func after_miss(s: GameState, u: Unit, t: Unit) -> void:
 	if has_trait(u, "pin") and t.is_alive():
 		t.status["suppressed"] = Combat.suppress_until(s, u)
-		if Kit.has_perk(u, "steadfast"):
-			t.overwatch = false
 		GearFx.on_suppress(s, u, t)
 		s.emit({"type": "pinned", "unit": u.id, "target": t.id})
 

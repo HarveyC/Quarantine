@@ -360,9 +360,8 @@ static func _build() -> Dictionary:
 	t["once_per_fight"] = {"name": "Once per fight", "kind": "limit", "icon": "clock", "tone": "text",
 		"line": "Can be used once in each fight. It's ready again at the start of the next.",
 		"art": "",
-		"stats": [["1", "use a fight"], ["2", "at Mk II, some items"]],
+		"stats": [["1", "use a fight"]],
 		"more": ["Twice per fight: two uses, same reset."],
-		"see": ["mk2"],
 		"aliases": ["Twice per fight", "Once per mission"]}
 	t["bleed"] = {"name": "Bleeding", "kind": "status", "icon": "wound", "tone": "danger",
 		"line": "Takes damage at the start of each of its turns until it stops.",
@@ -508,7 +507,7 @@ static func _build() -> Dictionary:
 		"more": ["{reload|Reload} fills the magazine again for %d action." % Ammo.RELOAD_COST,
 			"{suppress|Suppress} spends %d rounds." % Ammo.SUPPRESS_ROUNDS,
 			"{overwatch} reaction shots spend rounds too, so a long watch runs dry.",
-			"Bigger guns hold fewer rounds. Gear, perks and Grafts can add more."],
+			"Bigger guns hold fewer rounds. Gear can refill it for free."],
 		"see": ["reload", "overwatch", "suppress"],
 		"aliases": ["Magazine", "Out of ammo"]}
 	t["reload"] = {"name": "Reload", "kind": "action", "icon": "reload", "tone": "amber",
@@ -517,7 +516,7 @@ static func _build() -> Dictionary:
 		"stats": [["%d" % Ammo.RELOAD_COST, "action"], ["full", "magazine"]],
 		"more": ["A shot ends your turn, so Reload before it: move, reload, shoot is all of a turn.",
 			"Nothing to reload when the magazine is full.",
-			"Some gear and perks make it free or give a bonus for it."],
+			"Some gear makes it free or give a bonus for it."],
 		"see": ["ammo", "actions"],
 		"aliases": ["Reloads", "Reloaded", "Reloading"]}
 	t["swap_weapon"] = {"name": "Swap weapon", "kind": "action", "icon": "reload", "tone": "amber",
@@ -771,11 +770,6 @@ static func _build() -> Dictionary:
 			"stats": [],
 			"see": ["gear_tag"],
 			"aliases": [tag + " tag"], "scan": false}
-	t["mk2"] = {"name": "Mk II", "kind": "gear", "icon": "plus", "tone": "amber",
-		"line": "The upgraded version of an item: same idea, bigger numbers.",
-		"art": "",
-		"stats": [["2", "copies merge"]],
-		"aliases": ["Mk 2", "Mk I"]}
 	t["pocket"] = {"name": "Pocket", "kind": "gear", "icon": "consumable", "tone": "amber",
 		"line": "Two slots for one-use items like grenades and medkits.",
 		"art": "",
@@ -786,21 +780,21 @@ static func _build() -> Dictionary:
 		"art": "",
 		"stats": [["%d" % GearData.STASH_SIZE, "items"], ["+%d" % Loadout.SCRAP_SUPPLIES, "Supplies per scrapped item"]],
 		"more": ["An item replaced on a soldier goes here.", "When the stash is full, a replaced item is scrapped for Supplies instead."],
-		"see": ["supplies", "mk2"],
+		"see": ["supplies"],
 		"aliases": ["Shared stash"]}
 	t["rank"] = {"name": "Rank", "kind": "progress", "icon": "rank", "tone": "amber",
-		"line": "Soldiers rank up after set fights and pick a {perk}.",
+		"line": "Soldiers rank up after set fights and get an {overclock}.",
 		"art": "rank",
-		"stats": [["%d" % Progression.MAX_RANK, "max rank"], ["%d" % Progression.RARE_FROM_RANK, "rare perks from"]],
-		"see": ["perk"],
+		"stats": [["%d" % Progression.MAX_RANK, "max rank"], ["1", "overclock each"]],
+		"see": ["overclock"],
 		"aliases": ["Ranks", "Rank up", "Rank-up", "Promotion"]}
-	t["perk"] = {"name": "Perk", "kind": "progress", "icon": "perk", "tone": "amber",
-		"line": "A class skill picked at each {rank}.",
+	t["overclock"] = {"name": "Overclock", "kind": "progress", "icon": "rank", "tone": "amber",
+		"line": "Rewrites how one item a soldier wears works.",
 		"art": "",
-		"stats": [["%d" % Progression.PERK_SLOTS, "perk slots"]],
-		"more": ["Each perk fills one slot. With every slot full, a new perk replaces one you carry.", "Some perks also count toward {gear_tag|tags}."],
-		"see": ["rank"],
-		"aliases": ["Perks"], "labels": ["Doctrine"]}
+		"stats": [["1", "per item"], ["2", "ways each"]],
+		"more": ["Earned at each {rank}, from the Armorer, or by training.", "It stays with the item, even in the {stash}."],
+		"see": ["rank", "train"],
+		"aliases": ["Overclocks", "Overclocked"]}
 	t["reserve"] = {"name": "Reserve", "kind": "squad", "icon": "recruit", "tone": "hp",
 		"line": "Extra recruits who can fill an open squad slot.",
 		"art": "",
@@ -865,11 +859,11 @@ static func _build() -> Dictionary:
 		"see": ["healing", "outbreak"],
 		"aliases": ["Patched up"]}
 	t["train"] = {"name": "Train", "kind": "treatment", "icon": "train", "tone": "amber",
-		"line": "Field hospital treatment: an extra {perk} pick instead of rest.",
+		"line": "Field hospital treatment: an extra {overclock} instead of rest.",
 		"art": "",
-		"stats": [["+1", "perk pick"], ["0", "Outbreak"]],
-		"more": ["The pick opens straight away: choose 1 of 3 {perk} cards for the soldier's class.", "The only treatment that doesn't raise {outbreak}."],
-		"see": ["perk", "rank"],
+		"stats": [["+1", "overclock"], ["0", "Outbreak"]],
+		"more": ["The pick opens straight away, for gear the soldier wears.", "The only treatment that doesn't raise {outbreak}."],
+		"see": ["overclock", "rank"],
 		"scan": false}
 	t["full_cure"] = {"name": "Full cure", "kind": "treatment", "icon": "cure", "tone": "teal",
 		"line": "Field hospital treatment: {serum} burns the Bloom out completely.",

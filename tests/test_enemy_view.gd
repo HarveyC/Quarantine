@@ -444,7 +444,7 @@ func test_the_broker_haul_plays_through_the_view() -> void:
 			seen[t] = int(seen.get(t, 0)) + 1)
 	var soldiers: Array = v.state.living(Types.Team.PLAYER)
 	for sol in soldiers:
-		sol.status["gear"] = {"a": {"id": "laser_sight", "mk": 1}, "b": {"id": "hazard_liner", "mk": 2}}
+		sol.status["gear"] = {"a": {"id": "laser_sight", "oc": 0}, "b": {"id": "hazard_liner", "oc": 1}}
 	_watch(v, 2, seen)
 	assert_eq(int(b.status.boss_phase), 1, "phase 1: he holds back while the Cutters work")
 	Rules.deal_damage(v.state, b, 999, soldiers[0])
@@ -471,7 +471,7 @@ func test_the_broker_haul_plays_through_the_view() -> void:
 	var lost := 0
 	for sol in soldiers:
 		lost += sol.status.get("burned", []).size()
-		assert_true(GearFx.mk(sol, "hazard_liner") == 0 or not sol.status.get("burned", []).has("hazard_liner"), "a burned item stays disabled")
+		assert_true(not GearFx.has(sol, "hazard_liner") or not sol.status.get("burned", []).has("hazard_liner"), "a burned item stays disabled")
 	assert_true(lost >= 1, "at least one item burned for the fight")
 	_watch(v, 5, seen)
 	assert_true(seen.get("firebomb", 0) >= 1 or seen.get("slam", 0) >= 1, "the cornered Broker fights")

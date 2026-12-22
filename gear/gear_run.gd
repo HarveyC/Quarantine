@@ -6,7 +6,7 @@ extends RefCounted
 ## Works on a RunState (see "Run framework" in docs/ARCHITECTURE.md); tests may pass a plain
 ## Dictionary with the same fields. Reads `supplies`, `act`, `rng`, `phase`, `soldiers` (records
 ## with `id`, `kind`, `owner`, `status`). Owns `run.gear`:
-##   {"stash": [{id, mk}], "offers": {soldier id: {"source", "cards": [...]}},
+##   {"stash": [{id, oc}], "offers": {soldier id: {"source", "cards": [...]}},
 ##    "pity": {player: int}, "fights_won": int, "doctrine_vote": {"options", "votes"},
 ##    "reward_source": what the open picks are for ("kit" | "skirmish" | "nest" | "boss")}
 ## and `record.gear` on each soldier (see Loadout). Doctrines go to `run.modifiers.doctrines`.
@@ -24,7 +24,7 @@ const CACHE_SUPPLIES := 25
 ## Odds (percent) per fight won that a reward offer carries the soldier's class gun while they are
 ## still on the sidearm; the third offer always does.
 const PRIMARY_CHANCE := [50, 85, 100]
-const CARD_WEIGHTS := {"gear": 37, "gun": 8, "perk": 15, "mutation": 15, "consumable": 15, "cache": 10}
+const CARD_WEIGHTS := {"gear": 52, "gun": 8, "mutation": 15, "consumable": 15, "cache": 10}
 const ACTION_TYPES: Array[String] = ["gear_pick", "gear_doctrine", "gear_stash_take", "gear_unequip"]
 ## Odds (percent) that a gun card from act 2 on is Rare rather than Uncommon.
 const RARE_GUN_CHANCE := 35
@@ -257,7 +257,7 @@ static func roll_offer(run, record, fight_kind: String) -> Array:
 	var player := owner_of(record)
 	var prog = GearTags.progression()
 	var vector: bool = GearTags.provides(prog, "is_vector") and prog.is_vector(record)
-	var exclude := _maxed_items(record)
+	var exclude := _worn_items(record)
 	if fight_kind == "boss" and act == GearDraw.KEYSTONE_ACT:
 		return _keystone_offer(rng, record)
 	var cards: Array = []
@@ -275,15 +275,14 @@ static func roll_offer(run, record, fight_kind: String) -> Array:
 		if kind == "mutation" and (mutation_cards >= (2 if vector else 1)):
 			kind = "gear"
 		match kind:
-			"perk", "mutation":
-				if GearTags.provides(prog, kind + "_card"):
-					card = prog.call(kind + "_card", rng, record)
+			"mutation":
+				if GearTags.provides(prog, "mutation_card"):
+					card = prog.mutation_card(rng, record)
 					if not card.is_empty() and cards.any(func(c): return c.get("id") == card.get("id")):
 						card = {}
 				if not card.is_empty():
 					card["kind"] = kind
-					if kind == "mutation":
-						mutation_cards += 1
+					mutation_cards += 1
 			"consumable":
 				var cid := GearDraw.draw_consumable(rng)
 				# Full pockets can't take it: offer gear instead of a card that can't be picked.
@@ -387,9 +386,9 @@ static func _ids(cards: Array) -> Array:
 	return cards.map(func(c): return c.get("id", ""))
 
 
-## Items the soldier already holds at Mk II (a duplicate would do nothing).
-static func _maxed_items(record) -> Array:
-	return Loadout.equipped(record).filter(func(e): return e.mk >= 2 or GearData.is_keystone(e.id)).map(func(e): return e.id)
+## Items the soldier already wears (a second one would do nothing).
+static func _worn_items(record) -> Array:
+	return Loadout.equipped(record).map(func(e): return e.id)
 
 
 static func _ensure_on_and_off(rng: RandomNumberGenerator, cards: Array, record, have: Dictionary, act: int, exclude: Array) -> void:
@@ -507,7 +506,7 @@ static func apply(run, action: Dictionary) -> bool:
 static func _card_error(r, card: Dictionary) -> String:
 	if card.kind == "consumable" and not Loadout.can_add_consumable(r, card.id):
 		return "Pockets are full"
-	if card.kind in ["perk", "mutation", "graft"] and not GearTags.provides(GearTags.progression(), "apply_card"):
+	if card.kind in ["mutation", "graft"] and not GearTags.provides(GearTags.progression(), "apply_card"):
 		return "Can't take that card yet"
 	if card.kind == "gun" and not Weapons.can_carry(str(r.get("kind", "")), card.id):
 		return "Wrong class for that gun"
@@ -539,7 +538,7 @@ static func _grant(run, r, card: Dictionary, to_stash: bool) -> void:
 				Loadout.stash_add(run, card.id)
 			else:
 				Loadout.equip(run, r, card.id)
-		"perk", "mutation", "graft":
+		"mutation", "graft":
 			GearTags.progression().apply_card(r, card)
 		"consumable":
 			Loadout.add_consumable(r, card.id, int(card.get("charges", GearData.CONSUMABLE_CHARGES)))
@@ -552,14 +551,14 @@ static func _grant(run, r, card: Dictionary, to_stash: bool) -> void:
 # --- Missions --------------------------------------------------------------------------
 
 ## Stamps a soldier's gear onto their mission Unit: flat stats (aim, mobility, defense,
-## max HP), and in `unit.status`: "gear" {slot: {id, mk}}, "gear_tags", "pockets", "armor".
+## max HP), and in `unit.status`: "gear" {slot: {id, oc}}, "perks", "gear_tags", "pockets", "armor".
 ## Call before restoring carried-over HP, and clamp that HP to unit.max_hp.
 static func apply_to_unit(u: Unit, record) -> void:
 	var g := {}
 	var total := {}
 	for e in Loadout.equipped(record):
-		g[e.slot] = {"id": e.id, "mk": e.mk}
-		var st := GearData.stats(e.id, e.mk)
+		g[e.slot] = {"id": e.id, "oc": e.oc}
+		var st := GearData.stats(e.id)
 		for k in st:
 			total[k] = total.get(k, 0) + st[k]
 	u.aim += total.get("aim", 0)
@@ -583,6 +582,7 @@ static func apply_to_unit(u: Unit, record) -> void:
 		if sig != "" and not u.abilities.has(sig):
 			u.abilities.append(sig)
 	u.status["gear"] = g
+	u.status["perks"] = Overclock.perks_of(g)
 	u.status["gear_tags"] = Loadout.gear_tags(record)
 	u.status["pockets"] = Loadout.pockets(record).duplicate(true)
 	if total.get("armor", 0) > 0:

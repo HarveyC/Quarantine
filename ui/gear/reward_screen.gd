@@ -458,7 +458,7 @@ func _progression_pending() -> bool:
 
 func _show_progression() -> void:
 	_title.text = "RANK UP"
-	_sub.text = "PERKS AND MUTATIONS"
+	_sub.text = "OVERCLOCKS AND MUTATIONS"
 	_hint.text = ""
 	var script = RunHooks.call_static("Progression", "pick_screen")
 	if script == null:

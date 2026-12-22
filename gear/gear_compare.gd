@@ -12,10 +12,9 @@ extends RefCounted
 ##    "stats": [{"key", "name", "icon", "from", "to", "better": bool}],   changed stats only
 ##    "tags": [{"tag", "from", "to"}],
 ##    "supplies": int, "stash": [before, after]}
-## A side is {"name", "rarity", "mk", "tags", "desc", "id", "charges"}; {} is an empty slot.
+## A side is {"name", "rarity", "oc", "tags", "desc", "id", "charges"}; {} is an empty slot.
 ## Fates: fill (empty slot), stash (old piece to the stash), scrap (stash full: old piece
-## scrapped for Supplies), upgrade (merges into Mk II), copy_stash / copy_scrap (a duplicate
-## already at Mk II), spare (old gun kept), lost (old mutation removed), add, stack, full,
+## scrapped for Supplies), copy_stash / copy_scrap (a duplicate), spare (old gun kept), lost (old mutation removed), add, stack, full,
 ## supplies, owned (already has it).
 
 ## Stat rows in display order: key, name, icon, and the glossary term the name links to.
@@ -58,7 +57,7 @@ static func compare(run, record: Dictionary, card: Dictionary) -> Dictionary:
 	}
 
 
-## The soldier's numbers as a mission would field them: class base, rank and perks, grafts,
+## The soldier's numbers as a mission would field them: class base, rank, grafts,
 ## gear, gun, and the Infection tier's passives.
 static func stats(record: Dictionary) -> Dictionary:
 	var kind := str(record.get("kind", "trooper"))
@@ -101,18 +100,13 @@ static func _apply(after: Dictionary, c: Dictionary, st: Dictionary) -> Dictiona
 	var id := str(c.get("id", ""))
 	match str(c.get("kind", "gear")):
 		"gear":
-			return _apply_gear(after, id, st)
+			return _apply_gear(after, id, st, int(c.get("oc", 0)))
 		"gun":
 			var s := {"kind": "gun", "slot": "gun", "slot_name": "Gun", "icon": "weapon",
 				"old": gun_side(Loadout.gun_id(after)), "new": gun_side(id), "mode": "replace", "fate": "owned"}
 			if not Loadout.owns_gun(after, id):
 				s.fate = _to_stash(st, "stash", "scrap")
 			Loadout.take_gun(after, id)
-			return s
-		"perk":
-			var s := {"kind": "perk", "slot": "perk", "slot_name": "Perk", "icon": "perk", "mode": "add",
-				"old": {}, "new": power_side(c), "fate": "add"}
-			_apply_card(after, c)
 			return s
 		"mutation":
 			var m := MutationData.get_def(id)
@@ -155,30 +149,24 @@ static func _apply(after: Dictionary, c: Dictionary, st: Dictionary) -> Dictiona
 	return {}
 
 
-static func _apply_gear(after: Dictionary, id: String, st: Dictionary) -> Dictionary:
+static func _apply_gear(after: Dictionary, id: String, st: Dictionary, oc := 0) -> Dictionary:
 	if not GearData.exists(id):
 		return {}
 	var pv := Loadout.preview_equip(after, id)
 	var slot: String = pv.slot
 	var s := {"kind": "gear", "slot": slot, "slot_name": GearData.SLOT_NAMES.get(slot, slot), "icon": slot,
-		"mode": pv.mode, "old": {}, "new": gear_side(id, 1), "fate": "fill"}
+		"mode": pv.mode, "old": {}, "new": gear_side(id, oc), "fate": "fill"}
 	var g := Loadout.of(after)
 	match pv.mode:
 		"equip":
-			g.slots[slot] = {"id": id, "mk": 1}
-		"upgrade":
-			s.old = gear_side(id, int(g.slots[slot].mk))
-			s.new = gear_side(id, 2)
-			s.fate = "upgrade"
-			g.slots[slot].mk = 2
+			g.slots[slot] = {"id": id, "oc": oc}
 		"stash":
-			s.old = gear_side(id, 2)
-			s.new = gear_side(id, 2)
+			s.old = gear_side(id, int(g.slots[slot].get("oc", 0)))
 			s.fate = _to_stash(st, "copy_stash", "copy_scrap")
 		"replace":
-			s.old = gear_side(pv.old.id, int(pv.old.mk))
+			s.old = gear_side(pv.old.id, int(pv.old.get("oc", 0)))
 			s.fate = _to_stash(st, "stash", "scrap")
-			g.slots[slot] = {"id": id, "mk": 1}
+			g.slots[slot] = {"id": id, "oc": oc}
 	return s
 
 
@@ -197,10 +185,10 @@ static func _apply_card(after: Dictionary, c: Dictionary) -> void:
 		prog.apply_card(after, c)
 
 
-static func gear_side(id: String, mk: int) -> Dictionary:
+static func gear_side(id: String, oc: int) -> Dictionary:
 	var it := GearData.get_item(id)
-	return {"id": id, "name": str(it.get("name", id)), "rarity": str(it.get("rarity", "")), "mk": mk,
-		"tags": it.get("tags", []), "desc": GearData.desc(id, mk)}
+	return {"id": id, "name": str(it.get("name", id)), "rarity": str(it.get("rarity", "")), "oc": oc,
+		"tags": it.get("tags", []), "desc": GearData.desc(id, oc)}
 
 
 static func gun_side(id: String) -> Dictionary:

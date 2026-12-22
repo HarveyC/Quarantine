@@ -1,7 +1,7 @@
 extends TestCase
 
 const OPS := ["gun", "supplies", "outbreak", "infection", "heal_pct", "hurt_pct", "mutation",
-	"remove_mutation", "perk_pick", "serum", "recruit", "item", "modifier", "mark", "fight",
+	"remove_mutation", "overclock", "serum", "recruit", "item", "modifier", "mark", "fight",
 	"send_home", "revive", "chance", "if_infected", "sit_out", "bloom_graft"]
 
 
@@ -242,7 +242,7 @@ func test_last_seat_sends_home() -> void:
 	_choose(run, 1, "send")
 	assert_eq(run.get_soldier(2).status, RunSoldier.GONE, "left the run")
 	assert_eq(run.revives, charges + 1, "the squad gains a Revive charge")
-	assert_eq(_events(run, "perk_pick_granted").size(), 1, "with a perk pick")
+	assert_eq(_events(run, "pick_granted").size(), 1, "with an overclock")
 
 
 func test_spore_bloom_burn_cost_and_requirement() -> void:
@@ -354,10 +354,11 @@ func test_depot_armorer_reroll_sell_quartermaster() -> void:
 	Loadout.equip(run, run.get_soldier(1), "laser_sight")
 	var ns := NodeRules.enter(run, "depot")
 	ns.stock[7].id = "armorer"
-	assert_true(not _act(run, "node_buy", 0, {"index": 7, "soldier": 1, "slot": "ammo"}), "empty slot")
-	assert_true(_act(run, "node_buy", 0, {"index": 7, "soldier": 1, "slot": "weapon"}), "armorer")
-	assert_eq(run.get_soldier(1).gear.slots.weapon.mk, 2, "Mk II")
-	assert_eq(run.supplies, 170, "30 for a Common")
+	assert_true(not _act(run, "node_buy", 0, {"index": 7, "soldier": 2}), "nothing to overclock")
+	assert_true(_act(run, "node_buy", 0, {"index": 7, "soldier": 1}), "armorer")
+	assert_eq(Progression.pending_picks(run.get_soldier(1)), 1, "an overclock waits")
+	assert_eq(run.supplies, 200 - Depot.ARMORER_PRICE, "flat price")
+	run.supplies = 170
 	var before: Array = ns.stock.slice(0, 6)
 	assert_true(_act(run, "node_reroll", 1), "reroll")
 	assert_eq(run.supplies, 150, "first reroll 20")
@@ -382,14 +383,14 @@ func test_depot_sells_stash_spares() -> void:
 	assert_eq(Loadout.stash(run).size(), 0, "left the stash")
 
 
-func test_depot_duplicate_upgrades_and_stash() -> void:
+func test_depot_duplicate_and_stash() -> void:
 	var run := _run()
 	var rec: Dictionary = run.get_soldier(1)
 	Loadout.equip(run, rec, "laser_sight")
 	Loadout.equip(run, rec, "laser_sight")
-	assert_eq(rec.gear.slots.weapon.mk, 2, "duplicate -> Mk II")
+	assert_eq(Loadout.stash(run).size(), 1, "duplicate to the stash")
 	Loadout.equip(run, rec, "echo_array")
-	assert_eq(Loadout.stash(run).map(func(e): return e.id), ["laser_sight"], "old item to stash")
+	assert_eq(Loadout.stash(run).map(func(e): return e.id), ["laser_sight", "laser_sight"], "old item to stash")
 
 
 func test_hospital_treatments() -> void:
@@ -401,12 +402,13 @@ func test_hospital_treatments() -> void:
 	Progression.graft(run.get_soldier(3).prog, "adrenal_surge")
 	Progression.graft(run.get_soldier(3).prog, "acid_spit")
 	run.serum[1] = 4
+	Loadout.equip(run, run.get_soldier(2), "laser_sight")
 	NodeRules.enter(run, "hospital")
 	assert_true(_act(run, "node_treat", 0, {"soldier": 2, "treatment": "train"}), "train")
 	assert_eq(run.outbreak, 0, "train is free of Outbreak")
-	assert_eq(_events(run, "perk_pick_granted").size(), 1, "perk pick")
+	assert_eq(_events(run, "pick_granted").size(), 1, "an overclock")
 	assert_eq(Progression.pending_picks(run.get_soldier(2)), 1, "the pick waits for the hospital screen to open it")
-	var pick := {"type": "prog_perk_pick", "player": 0, "sid": 2, "perk": Progression.perk_offer(run, run.get_soldier(2))[0], "replace": Progression.default_replace(run.get_soldier(2))}
+	var pick := {"type": "prog_overclock", "player": 0, "sid": 2, "key": Progression.overclock_offer(run, run.get_soldier(2))[0]}
 	assert_eq(Progression.validate(run, pick), "", "pick is legal inside the hospital")
 	Progression.apply(run, pick)
 	assert_eq(Progression.pending_picks(run.get_soldier(2)), 0, "pick spent")
@@ -432,6 +434,7 @@ func test_hospital_cure_is_free_of_treatment() -> void:
 	run.get_soldier(1).hp = 2
 	run.get_soldier(2).infection = 60
 	run.serum[0] = 8
+	Loadout.equip(run, run.get_soldier(2), "laser_sight")
 	NodeRules.enter(run, "hospital")
 	assert_true(_act(run, "node_treat", 0, {"soldier": 1, "treatment": "cure"}), "cure first")
 	assert_true(_act(run, "node_treat", 0, {"soldier": 1, "treatment": "patch"}), "then a treatment")
@@ -451,37 +454,36 @@ func test_hospital_purge_costs_supplies() -> void:
 	assert_eq(run.outbreak, 1, "+1 Outbreak")
 
 
-## Training again and again never leaves a pick waiting without cards: once the perk slots are
-## full each pick swaps a perk (so Train stays available), and with the whole class pool owned
-## Train is refused and a stray bonus pick pays Supplies, so a run can never softlock.
-func test_training_never_outruns_the_perk_pool() -> void:
+## Training again and again never leaves a pick waiting without cards: with every worn item
+## overclocked Train is refused and a stray bonus pick pays Supplies, so a run can never softlock.
+func test_training_never_outruns_the_gear() -> void:
 	var run := _run()
 	var rec := run.get_soldier(1)
-	var rounds := Progression.PERK_SLOTS + 2
-	for i in rounds:
+	for id in ["laser_sight", "kevlar_vest", "incendiary_rounds"]:
+		Loadout.equip(run, rec, id)
+	for i in Progression.open_items(rec).size():
 		NodeRules.enter(run, "hospital")
 		assert_true(_act(run, "node_treat", 0, {"soldier": 1, "treatment": "train"}), "trained")
 		assert_eq(Progression.pending_picks(rec), 1, "one pick waits with cards")
-		var pick := {"type": "prog_perk_pick", "player": 0, "sid": 1, "perk": Progression.perk_offer(run, rec)[0], "replace": Progression.default_replace(rec)}
+		var pick := {"type": "prog_overclock", "player": 0, "sid": 1, "key": Progression.overclock_offer(run, rec)[0]}
 		assert_eq(Progression.validate(run, pick), "", "pick is legal")
 		Progression.apply(run, pick)
-	assert_eq(rec.prog.perks.size(), Progression.PERK_SLOTS, "slots cap the perks")
 	assert_eq(Progression.pending_picks(rec), 0, "nothing waiting")
 	assert_true(not Progression.has_pending(run), "reward phase is not held")
-	rec.prog.perks = Array(PerkData.pool(rec.kind))
 	NodeRules.enter(run, "hospital")
 	assert_true(FieldHospital.blocker(run, run.node_state, rec, "train") != "", "Train refused")
 	var before := run.supplies
-	Progression.grant_perk_pick(run, rec)
-	assert_eq(run.supplies, before + Progression.NO_PERK_SUPPLIES, "event pick pays Supplies")
+	Progression.grant_pick(run, rec)
+	assert_eq(run.supplies, before + Progression.NO_PICK_SUPPLIES, "event pick pays Supplies")
 	assert_eq(Progression.pending_picks(rec), 0, "still nothing waiting")
 
 
-## A waiting perk pick can always be skipped, so its screen can always be closed.
-func test_a_perk_pick_can_be_skipped() -> void:
+## A waiting overclock can always be skipped, so its screen can always be closed.
+func test_an_overclock_can_be_skipped() -> void:
 	var run := _run()
 	var rec := run.get_soldier(1)
-	Progression.grant_perk_pick(run, rec)
+	Loadout.equip(run, rec, "laser_sight")
+	Progression.grant_pick(run, rec)
 	var skip := {"type": "prog_skip_pick", "player": 0, "sid": 1}
 	assert_eq(Progression.validate(run, skip), "", "skip is legal")
 	Progression.apply(run, skip)

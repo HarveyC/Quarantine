@@ -129,7 +129,7 @@ func test_class_cards() -> void:
 	_root().add_child(holder)
 	for k in UnitData.SOLDIERS:
 		assert_true(ClassTip.ROLES.has(k), "%s has a role line" % k)
-		assert_true(PerkData.PASSIVES.has(k), "%s has a passive to show" % k)
+		assert_true(Passives.PASSIVES.has(k), "%s has a passive to show" % k)
 		for id in UnitData.SOLDIERS[k].abilities:
 			assert_true(not ClassTip.ability(str(id)).is_empty(), "%s ability %s has rules text" % [k, id])
 			assert_true(ClassTip.short_lines().has(str(id)), "%s ability %s has a one-liner" % [k, id])

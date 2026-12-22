@@ -65,14 +65,15 @@ func test_full_stash_scraps_the_old_item() -> void:
 	assert_eq(d.supplies, Loadout.SCRAP_SUPPLIES, "for the scrap Supplies")
 
 
-func test_duplicate_shows_the_mk2_upgrade() -> void:
+func test_duplicate_goes_to_the_stash() -> void:
 	var run := _run()
 	var r := _trooper(run)
 	Loadout.equip(run, r, "exo_frame")
+	Loadout.overclock(r, "exo_frame", 1)
 	var d := GearCompare.compare(run, r, {"kind": "gear", "id": "exo_frame"})
-	assert_eq(d.swaps[0].fate, "upgrade", "merges into Mk II")
-	assert_eq(d.swaps[0].new.mk, 2, "offered side is Mk II")
-	assert_true(d.stats.is_empty(), "Mk II changes no flat stat")
+	assert_eq(d.swaps[0].fate, "copy_stash", "a spare")
+	assert_eq(d.swaps[0].old.oc, 1, "the worn one keeps its overclock")
+	assert_true(d.stats.is_empty(), "no stat moves")
 
 
 func test_gun_sends_the_old_one_to_the_stash() -> void:

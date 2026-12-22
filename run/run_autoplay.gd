@@ -23,7 +23,7 @@ static func actions(run: RunState) -> Array:
 	return []
 
 
-## Rank-up picks take the first perk on offer; mutation offers are skipped.
+## Rank-up picks take the first overclock on offer; mutation offers are skipped.
 static func _progression_defaults(run: RunState) -> Array:
 	var out: Array = []
 	if not RunHooks.has("Progression", "pending_picks"):
@@ -31,9 +31,9 @@ static func _progression_defaults(run: RunState) -> Array:
 	for r in run.squad():
 		var who := run.controller_of(r)
 		if RunHooks.call_static("Progression", "pending_picks", [r], 0) > 0:
-			var offer: Array = RunHooks.call_static("Progression", "perk_offer", [run, r], [])
+			var offer: Array = RunHooks.call_static("Progression", "overclock_offer", [run, r], [])
 			if not offer.is_empty():
-				out.append({"type": "prog_perk_pick", "player": who, "sid": r.id, "perk": offer[0], "replace": RunHooks.call_static("Progression", "default_replace", [r], "")})
+				out.append({"type": "prog_overclock", "player": who, "sid": r.id, "key": offer[0]})
 		var prog: Dictionary = r.get("prog", {})
 		if not prog.get("offers", []).is_empty():
 			out.append({"type": "prog_skip_offer", "player": who, "sid": r.id})

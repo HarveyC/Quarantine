@@ -335,7 +335,6 @@ static func move_along(s: GameState, u: Unit, to: Vector2i) -> void:
 			from = c
 			segment.clear()
 			Concealment.lose(s, "spotted", spot[0], spot[1])
-		Kit.on_step(s, u, c)
 		var reactors := Combat.reactions_to_move(s, u, c)
 		var guards := ClassAbilities.guards_against(s, u, c)
 		if not reactors.is_empty() or not guards.is_empty():
@@ -409,6 +408,8 @@ static func deal_damage(s: GameState, target: Unit, amount: int, source: Unit = 
 		Infection.on_damaged(s, target, source, amount)
 	Encounter.on_damaged(s, target, source, amount)
 	Kit.after_damage(s, target, amount, source)
+	if target.is_alive():
+		Overclock.on_hurt(s, target, source)
 	if not target.is_alive():
 		target.overwatch = false
 		if source != null and source.is_enemy_of(target):

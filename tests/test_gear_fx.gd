@@ -19,7 +19,7 @@ func _add(s: GameState, kind: String, team: int, at: Vector2i) -> Unit:
 	return u
 
 
-## Gives `u` gear: items is an Array of ids (Mk I) or [id, mk] pairs.
+## Gives `u` gear: items is an Array of ids or [id, overclock branch] pairs.
 func _gear(u: Unit, items: Array, pockets: Array = []) -> void:
 	GearTags.set_progression(null)
 	var rec := {"id": u.id, "kind": u.kind}
@@ -27,8 +27,8 @@ func _gear(u: Unit, items: Array, pockets: Array = []) -> void:
 	for it in items:
 		var id: String = it if it is String else it[0]
 		Loadout.equip(run, rec, id)
-		if it is Array and it[1] >= 2:
-			Loadout.upgrade(rec, GearData.slot_of(id))
+		if it is Array and it[1] > 0:
+			Loadout.overclock(rec, id, it[1])
 	for p in pockets:
 		Loadout.add_consumable(rec, p, 2)
 	GearRun.apply_to_unit(u, rec)
@@ -52,7 +52,7 @@ func test_knock_rounds_shove_and_stun_against_a_wall() -> void:
 	var u := _add(s, "breacher", Types.Team.PLAYER, Vector2i(2, 2))
 	var t := _add(s, "runner", Types.Team.ENEMY, Vector2i(4, 2))
 	var far := _add(s, "runner", Types.Team.ENEMY, Vector2i(10, 2))
-	_gear(u, [["slug_rounds", 2]])
+	_gear(u, ["slug_rounds"])
 	GearFx.after_shot(s, u, far, true, false, 4)
 	assert_eq(far.pos, Vector2i(10, 2), "no knock at range")
 	GearFx.after_shot(s, u, t, true, false, 4)
@@ -64,7 +64,7 @@ func test_knock_rounds_shove_and_stun_against_a_wall() -> void:
 	GearFx.after_shot(s, u, t, true, false, 4)
 	t.pos = Vector2i(5, 2)
 	GearFx.after_shot(s, u, t, true, false, 4)
-	assert_true(t.hp <= hp - 3 and blocker.hp <= bhp - 3, "knocked into a unit: both take 3")
+	assert_true(t.hp <= hp - 2 and blocker.hp <= bhp - 2, "knocked into a unit: both take 2")
 	assert_true(t.status.get("k_skip_turn", false), "and the target is stunned")
 
 
@@ -104,13 +104,13 @@ func test_armor_reduces_damage_to_one_minimum() -> void:
 	var s := _state()
 	var u := _add(s, "trooper", Types.Team.PLAYER, Vector2i(2, 2))
 	var e := _add(s, "runner", Types.Team.ENEMY, Vector2i(3, 2))
-	_gear(u, [["plated_rig", 2]])
+	_gear(u, ["plated_rig"])
 	e.status["suppressed"] = Combat.phase_index(s) + 2
 	var hp := u.hp
-	Rules.deal_damage(s, u, 3, e)
-	assert_eq(u.hp, hp - 1, "a third of 3, standing still")
+	Rules.deal_damage(s, u, 4, e)
+	assert_eq(u.hp, hp - 2, "half of 4")
 	Rules.deal_damage(s, u, 1, e)
-	assert_eq(u.hp, hp - 2, "never below 1")
+	assert_eq(u.hp, hp - 3, "never below 1")
 
 
 func test_hazard_liner_blocks_the_first_dose_each_round() -> void:
@@ -175,7 +175,7 @@ func test_full_shot_runs_through_hooks() -> void:
 	var t := _add(s, "spitter", Types.Team.ENEMY, Vector2i(5, 2))
 	t.max_hp = 100
 	t.hp = 100
-	_gear(u, [["laser_sight", 2], "signal_drum"])
+	_gear(u, ["laser_sight", "signal_drum"])
 	u.aim = 200
 	assert_true(Rules.apply(s, {"type": Types.SHOOT, "unit": u.id, "target": t.id}), "shot")
 	assert_true(t.hp < 100, "hit")
@@ -194,7 +194,7 @@ func test_sentry_turret_deploys_a_turret() -> void:
 	var s := _state()
 	var u := _add(s, "trooper", Types.Team.PLAYER, Vector2i(2, 2))
 	_add(s, "runner", Types.Team.ENEMY, Vector2i(9, 2))
-	_gear(u, [["sentry_turret", 2]])
+	_gear(u, ["sentry_turret"])
 	var a := {"type": Types.ABILITY, "unit": u.id, "ability": "gear:sentry_turret", "cell": Vector2i(8, 2)}
 	assert_eq(Rules.validate(s, a), "Too far", "range 3")
 	a.cell = u.pos
@@ -203,9 +203,8 @@ func test_sentry_turret_deploys_a_turret() -> void:
 	assert_true(Rules.apply(s, a), "deployed")
 	var t := s.unit_at(Vector2i(4, 2))
 	assert_true(t != null and Deployables.is_deployable(t), "turret on the field")
-	assert_eq(t.aim, 70, "Mk II aim")
-	assert_eq(t.damage, Vector2i(3, 3), "Mk II damage")
-	assert_eq(int(t.status.expires_turn), s.turn + 4, "Mk II lasts 4 turns")
+	assert_eq(t.aim, int(GearFx.TURRET.aim), "aim")
+	assert_eq(int(t.status.expires_turn), s.turn + int(GearFx.TURRET.turns), "and it expires")
 	u.actions_left = 2
 	a.cell = Vector2i(3, 3)
 	assert_eq(Rules.validate(s, a), "Used up this fight", "once per fight")
@@ -369,17 +368,17 @@ func test_consumables_do_more_than_a_number() -> void:
 	assert_true(GearFx.is_marked(s, e), "the drone Marks what it reveals")
 
 
-func test_exo_frame_and_riot_shield_mk2() -> void:
+func test_exo_frame_and_riot_shield_overclocks() -> void:
 	var s := _state()
 	var u := _add(s, "trooper", Types.Team.PLAYER, Vector2i(2, 2))
 	var e := _add(s, "runner", Types.Team.ENEMY, Vector2i(3, 2))
 	_gear(u, [["exo_frame", 2]])
 	GearTricks.after_move(s, u)
 	assert_eq(e.pos, Vector2i(4, 2), "slammed back a tile")
-	assert_true(Combat.has_status(s, e, "suppressed"), "and Suppressed")
+	assert_true(e.status.get("k_skip_turn", false), "and Piston slam stuns it")
 	var v := _add(s, "trooper", Types.Team.PLAYER, Vector2i(2, 5))
 	var f := _add(s, "runner", Types.Team.ENEMY, Vector2i(3, 5))
-	_gear(v, [["riot_shield", 2]])
+	_gear(v, [["riot_shield", 1]])
 	Rules.deal_damage(s, v, 2, f)
 	assert_true(f.status.get("k_skip_turn", false), "the first adjacent hitter is stunned")
 
@@ -406,26 +405,13 @@ func test_steady_hands_needs_stillness_and_works_once() -> void:
 	u.status["gear_moved_turn"] = s.turn
 	u.status["gear_move_len"] = 1
 	Rules.apply(s, {"type": Types.SHOOT, "unit": u.id, "target": t.id})
-	assert_eq(u.actions_left, 0, "a Mk I moved soldier gets nothing")
+	assert_eq(u.actions_left, 0, "a soldier who moved gets nothing")
 	u.status.erase("gear_moved_turn")
 	u.actions_left = 2
 	Rules.apply(s, {"type": Types.SHOOT, "unit": u.id, "target": t.id})
 	assert_eq(u.actions_left, 1, "still: the shot leaves an action")
 	Rules.apply(s, {"type": Types.SHOOT, "unit": u.id, "target": t.id})
 	assert_eq(u.actions_left, 0, "only the first shot")
-
-
-func test_steady_hands_mk2_forgives_a_short_step() -> void:
-	var s := _state()
-	s.phase = Types.Phase.TEAM
-	var u := _add(s, "trooper", Types.Team.PLAYER, Vector2i(2, 2))
-	var t := _add(s, "spitter", Types.Team.ENEMY, Vector2i(6, 2))
-	t.hp = 99
-	_gear(u, [["steady_hands", 2]])
-	u.status["gear_moved_turn"] = s.turn
-	u.status["gear_move_len"] = 2
-	Rules.apply(s, {"type": Types.SHOOT, "unit": u.id, "target": t.id})
-	assert_eq(u.actions_left, 1, "a 2 tile step still counts as still")
 
 
 func test_double_tap_fires_twice_once_a_turn() -> void:
@@ -455,6 +441,6 @@ func test_kill_chain_gives_the_action_back() -> void:
 	GearFx.on_kill(s, u, t, false)
 	assert_eq(u.actions_left, 1, "the first kill gives an action back")
 	GearFx.on_kill(s, u, t, false)
-	assert_eq(u.actions_left, 1, "Mk I: once a turn")
+	assert_eq(u.actions_left, 1, "once a turn")
 	GearFx.on_kill(s, u, t, true)
 	assert_eq(u.actions_left, 1, "not on reaction fire")

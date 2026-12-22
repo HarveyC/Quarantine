@@ -107,7 +107,7 @@ func _spec_lineup(spec: String) -> void:
 		var gear := {}
 		for slot in ["head", "body", "offhand", "utility", "utility2", "ammo", "weapon"]:
 			if opts.has(slot):
-				gear[slot] = {"id": opts[slot], "mk": 1}
+				gear[slot] = {"id": opts[slot], "oc": 0}
 		status["gear"] = gear
 		var pockets := []
 		for id in str(opts.get("pocket", "")).split(",", false):

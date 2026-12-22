@@ -28,8 +28,6 @@ static func use_cost(u: Unit, id: String) -> int:
 		cost += 5
 	if Kit.has_passive(u, "willing_host"):
 		cost = maxi(5, cost - 5)
-	if Kit.has_perk(u, "apex"):
-		cost = maxi(5, cost - 5)
 	return cost
 
 

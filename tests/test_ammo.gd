@@ -113,23 +113,13 @@ func test_overwatch_reactions_spend_rounds_and_a_dry_gun_does_not_react() -> voi
 	assert_true(not Combat.reactions_to_move(s, foe, Vector2i(6, 2)).has(u), "dry gun stays quiet")
 
 
-func test_suppress_spends_two_rounds_and_belt_fed_none() -> void:
+func test_suppress_spends_two_rounds() -> void:
 	var s := _state()
 	var u := _soldier(s)
 	var foe := _foe(s)
 	var before := Ammo.rounds(u)
 	assert_true(Rules.apply(s, {"type": Types.ABILITY, "unit": u.id, "ability": "suppress", "target": foe.id}), "suppress")
 	assert_eq(Ammo.rounds(u), before - Ammo.SUPPRESS_ROUNDS, "two rounds")
-	var s2 := _state()
-	var h := _soldier(s2, "hazmat")
-	h.status["perks"] = ["belt_fed"]
-	Ammo.setup(h)
-	h.abilities.append("suppress")
-	var foe2 := _foe(s2)
-	var full := Ammo.rounds(h)
-	assert_eq(full, Weapons.TABLE.lmg.mag + Ammo.BELT_FED, "belt fed adds rounds")
-	assert_true(Rules.apply(s2, {"type": Types.ABILITY, "unit": h.id, "ability": "suppress", "target": foe2.id}), "suppress")
-	assert_eq(Ammo.rounds(h), full, "Belt Fed spends none")
 
 
 func test_a_lapsed_soldier_never_runs_dry() -> void:
@@ -138,16 +128,6 @@ func test_a_lapsed_soldier_never_runs_dry() -> void:
 	u.status["ammo"] = 0
 	u.ai_controlled = true
 	assert_true(Ammo.can_fire(u), "AI soldiers are unlimited")
-
-
-func test_walking_fire_reloads_when_you_set_overwatch() -> void:
-	var s := _state()
-	var u := _soldier(s)
-	u.status["perks"] = ["walking_fire"]
-	u.status["ammo"] = 1
-	_foe(s)
-	assert_true(Rules.apply(s, {"type": Types.OVERWATCH, "unit": u.id}), "overwatch")
-	assert_eq(Ammo.rounds(u), Ammo.mag_size(u), "the gun is full again, for no action")
 
 
 func test_speed_loader_makes_the_first_reload_each_turn_free() -> void:
@@ -161,15 +141,6 @@ func test_speed_loader_makes_the_first_reload_each_turn_free() -> void:
 	u.status["ammo"] = 1
 	assert_true(_reload(s, u), "second reload")
 	assert_eq(u.actions_left, 1, "the second one costs")
-
-
-func test_shell_game_reload_is_always_free() -> void:
-	var s := _state()
-	var u := _soldier(s, "breacher")
-	u.status["perks"] = ["shell_game"]
-	u.status["ammo"] = 0
-	assert_true(_reload(s, u), "reload")
-	assert_eq(u.actions_left, 2, "no action spent")
 
 
 func test_bone_magazine_shoots_empty_for_infection() -> void:

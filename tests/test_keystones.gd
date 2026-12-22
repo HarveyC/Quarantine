@@ -37,7 +37,7 @@ func _add(s: GameState, kind: String, team: int, at: Vector2i) -> Unit:
 ## Puts Keystone `id` ("" for none) on `u` and nothing else.
 func _wear(u: Unit, id: String) -> void:
 	GearTags.set_progression(null)
-	u.status["gear"] = {"keystone": {"id": id, "mk": 1}} if id != "" else {}
+	u.status["gear"] = {"keystone": {"id": id, "oc": 0}} if id != "" else {}
 
 
 func _logged(s: GameState, key: String, value: Variant) -> bool:
@@ -226,20 +226,6 @@ func test_aegis_returns_intercepted_damage_and_cannot_be_one_shot() -> void:
 	GearTags.set_progression(false)
 
 
-func test_aegis_keeps_last_stand_for_later() -> void:
-	var s := _state()
-	var g := _add(s, "trooper", Types.Team.PLAYER, Vector2i(4, 4))
-	var foe := _add(s, "runner", Types.Team.ENEMY, Vector2i(6, 4))
-	_wear(g, "ks_aegis")
-	g.status["perks"] = ["last_stand"]
-	g.hp = 4
-	s.phase = Types.Phase.ENEMY
-	Rules.deal_damage(s, g, 12, foe)
-	assert_eq(g.hp, 1, "Aegis took the first lethal hit")
-	assert_true(not g.status.has("k_last_stand"), "Last Stand is still unspent")
-	GearTags.set_progression(false)
-
-
 # --- Kindled Spores (the Burn mutation) --------------------------------------------------
 
 func test_kindled_spores_ignite_the_target_and_burn_off_spores() -> void:
@@ -272,13 +258,6 @@ func test_kindled_spores_ignite_the_target_and_burn_off_spores() -> void:
 func test_renames_merges_and_retags() -> void:
 	assert_eq(Combat.ABILITIES.tag.name, "Mark", "Marksman Tag is Mark")
 	assert_eq(ClassAbilities.ABILITIES.guard.name, "Brace", "Warden Guard is Brace")
-	assert_eq(PerkData.PERKS.purge.name, "Flush", "Medic perk Purge is Flush")
-	assert_eq(ClassAbilities.ABILITIES.purge.name, "Flush", "and so is its ability")
-	assert_true(not PerkData.PERKS.has("door_kicker"), "Door Kicker folded into Kick In")
-	assert_true(not PerkData.PERKS.kick_in.has("mobility"), "Kick In is no longer a flat move bonus")
-	assert_eq(PerkData.PERKS.open_veins.tag, "Strain", "Open Veins counts")
-	assert_eq(PerkData.PERKS.flashover.tag, "Burn", "Flashover counts")
-	assert_true(PerkData.PERKS.has("shaped_charge"), "Shaped Charge is a Breacher perk")
 
 
 func test_shaped_charge_breach_brings_down_the_walls_around_the_target() -> void:

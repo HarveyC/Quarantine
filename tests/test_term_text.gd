@@ -11,15 +11,15 @@ const GearCard := preload("res://ui/gear/gear_card.gd")
 
 ## Where the rules text players read comes from, and the fields that hold it.
 const SOURCES := ["res://gear/gear_data.gd", "res://combat/weapons.gd", "res://combat/combat.gd",
-	"res://progression/class_abilities.gd", "res://progression/perk_data.gd", "res://progression/perk_brief.gd",
+	"res://progression/class_abilities.gd", "res://progression/overclock.gd", "res://progression/passives.gd", "res://progression/mutation_brief.gd",
 	"res://progression/mutation_data.gd", "res://progression/graft_data.gd", "res://nodes/hospital.gd",
 	"res://nodes/event_data.gd", "res://gear/deploy_orders.gd", "res://meta/meta_unlocks.gd",
 	"res://meta/severity.gd"]
-const FIELDS := ["desc", "desc_mk2", "effect", "rule", "about", "short", "drawback", "bonus"]
+const FIELDS := ["desc", "effect", "rule", "about", "short", "drawback", "bonus"]
 
 ## Capitalised words in rules text that are not mechanics: fiction, flavour lead-ins on gun
 ## lines, rarities and slot words. Anything else capitalised mid-sentence, or any "Label:"
-## lead-in, must be a glossary term. Names of items, guns, perks, mutations, grafts, classes
+## lead-in, must be a glossary term. Names of items, guns, overclocks, mutations, grafts, classes
 ## and enemies are allowed automatically.
 const NOT_TERMS := ["Bloom", "Source", "Command", "Hive", "Whispers", "Infected", "Infested",
 	"Backup pistol", "Heavier rounds", "Light and quick", "Single slugs", "Sprays up close", "Steady",
@@ -148,13 +148,13 @@ func _collect(v: Variant, under: String, out: Array[String]) -> void:
 		out.append(v)
 
 
-## Lower-case names of things (items, guns, perks, mutations, grafts, classes, enemies), and
+## Lower-case names of things (items, guns, overclocks, mutations, grafts, classes, enemies), and
 ## their plurals: proper names, not mechanics.
 func _known_names() -> Dictionary:
 	var out := {}
 	var tables: Array = [GearData.ITEMS, GearData.KEYSTONES, GearData.CONSUMABLES, GearData.DOCTRINES,
-		Weapons.TABLE, PerkData.PERKS, PerkData.PASSIVES, MutationData.MUTATIONS, GraftData.GRAFTS,
-		UnitData.SOLDIERS, UnitData.ENEMIES, EnemyAbilities.DEFS]
+		Weapons.TABLE, Passives.PASSIVES, MutationData.MUTATIONS, GraftData.GRAFTS,
+		UnitData.SOLDIERS, UnitData.ENEMIES, EnemyAbilities.DEFS, ClassAbilities.ABILITIES]
 	for table in tables:
 		for id in table:
 			var e: Variant = table[id]
@@ -162,6 +162,9 @@ func _known_names() -> Dictionary:
 				var n := str(e.name).to_lower()
 				out[n] = true
 				out[n + "s"] = true
+	for id in Overclock.BRANCHES:
+		for b in Overclock.BRANCHES[id]:
+			out[str(b.name).to_lower()] = true
 	for s in GraftData.SLOT_NAMES.values():
 		out[str(s).to_lower()] = true
 	return out

@@ -1037,7 +1037,7 @@ func test_soldiers_wear_their_gear() -> void:
 	var GearKit := preload("res://view/gear_kit.gd")
 	var u := UnitData.make("trooper", Types.Team.PLAYER)
 	u.owner_player = 0
-	u.status["gear"] = {"body": {"id": "plated_rig", "mk": 1}, "utility": {"id": "sentry_turret", "mk": 1}}
+	u.status["gear"] = {"body": {"id": "plated_rig", "oc": 0}, "utility": {"id": "sentry_turret", "oc": 0}}
 	u.status["pockets"] = [{"id": "medkit", "charges": 1}, null]
 	var uv = preload("res://view/unit_view.gd").new()
 	uv.build(u)

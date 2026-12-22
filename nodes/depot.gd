@@ -9,6 +9,7 @@ const SERUM_PRICE := 50
 const SERUM_SAMPLES := 2
 const RECRUIT_PRICE := 45
 const SCAR_PRICE := 40
+const ARMORER_PRICE := 45
 const REROLL_PRICES: Array[int] = [20, 35]
 const SELL_RATE := 0.4
 const CONSUMABLE_SLOTS := 3
@@ -93,9 +94,9 @@ static func _mult(run) -> float:
 	return (QUARTERMASTER_MULT if RunAccess.has_doctrine(run, "quartermaster") else 1.0) * Severity.depot_mult(run)
 
 
-## What a stock entry costs right now. The Armorer's price depends on the item upgraded, a
-## Refit's on the soldier (Hazmat pays less).
-static func price_of(run, entry: Dictionary, upgrade_item: String = "", rec = null) -> int:
+## What a stock entry costs right now. A Refit's price depends on the
+## soldier (Hazmat pays less).
+static func price_of(run, entry: Dictionary, rec = null) -> int:
 	var base: int = entry.price
 	if entry.type == "graft" and rec != null:
 		base = Grafts.refit_price(rec)
@@ -103,7 +104,7 @@ static func price_of(run, entry: Dictionary, upgrade_item: String = "", rec = nu
 		match entry.id:
 			"recruit": base = RECRUIT_PRICE
 			"scar": base = SCAR_PRICE
-			"armorer": base = GearData.upgrade_price(upgrade_item) if upgrade_item != "" else GearData.UPGRADE_PRICES.common
+			"armorer": base = ARMORER_PRICE
 	return roundi(base * _mult(run))
 
 
@@ -131,7 +132,6 @@ static func validate(run, ns: Dictionary, action: Dictionary) -> String:
 			if entry.sold:
 				return "sold out"
 			var rec = _own(run, player, action.get("soldier", -1))
-			var upgrade_item := ""
 			match [entry.type, entry.id]:
 				["gear", _]:
 					if rec == null:
@@ -160,13 +160,9 @@ static func validate(run, ns: Dictionary, action: Dictionary) -> String:
 				["service", "armorer"]:
 					if rec == null:
 						return "pick one of your soldiers"
-					var g = Loadout.item_at(rec, action.get("slot", ""))
-					if not g:
-						return "nothing in that slot"
-					if g.mk >= 2:
-						return "already Mk II"
-					upgrade_item = g.id
-			if run.supplies < price_of(run, entry, upgrade_item, rec):
+					if not RunAccess.can_overclock(rec):
+						return "nothing left to overclock"
+			if run.supplies < price_of(run, entry, rec):
 				return "Not enough Supplies"
 			return ""
 		"node_sell":
@@ -192,7 +188,7 @@ static func apply(run, ns: Dictionary, action: Dictionary) -> void:
 		"node_buy":
 			var entry: Dictionary = ns.stock[action.index]
 			var rec = RunAccess.soldier(run, action.get("soldier", -1))
-			var cost := price_of(run, entry, "", rec)
+			var cost := price_of(run, entry, rec)
 			match [entry.type, entry.id]:
 				["gear", _]:
 					Loadout.equip(run, rec, entry.id)
@@ -210,8 +206,7 @@ static func apply(run, ns: Dictionary, action: Dictionary) -> void:
 				["service", "scar"]:
 					rec.scars.remove_at(rec.scars.size() - 1)
 				["service", "armorer"]:
-					cost = price_of(run, entry, Loadout.item_at(rec, action.slot).id)
-					Loadout.upgrade(rec, action.slot)
+					RunAccess.grant_pick(run, rec)
 			entry.sold = true
 			RunAccess.add_supplies(run, -cost)
 			RunAccess.emit(run, {"type": "depot_bought", "player": player, "item": entry.id, "price": cost,

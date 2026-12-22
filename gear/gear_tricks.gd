@@ -4,9 +4,9 @@ extends RefCounted
 ## group, Knock rounds, Wick, Pin shot, Dug in, Wounding rounds and Dead reckoning.
 ## Rules only; GearFx calls these from its hooks and the beats live in EventPlayer.GEAR_PROCS.
 
-const KNOCK_DAMAGE := [2, 3]
-const WICK_LENGTH := [2, 4]
-const SLIP_STEPS := [4, 3]
+const KNOCK_DAMAGE := 2
+const WICK_LENGTH := 2
+const SLIP_STEPS := 4
 const NEAR := 3.0
 const TAP_PENALTY := 20
 
@@ -17,8 +17,8 @@ static func _has(u: Unit, id: String) -> bool:
 	return GearFx.has(u, id)
 
 
-static func _m2(u: Unit, id: String) -> bool:
-	return GearFx.mk(u, id) >= 2
+static func _rule(u: Unit, id: String) -> bool:
+	return GearFx.rule(u, id)
 
 
 static func _gear(s: GameState, u: Unit, id: String, target: Unit = null, extra := {}) -> void:
@@ -35,7 +35,7 @@ static func odds(s: GameState, a: Unit, t: Unit, reaction: bool, cover: int, bre
 	if _has(a, "laser_sight") and cover != Types.Cover.NONE and int(a.status.get("painter_turn", -1)) != s.turn:
 		breakdown.append(["Painter", Combat.COVER_FULL if cover == Types.Cover.FULL else Combat.COVER_HALF])
 	if a.status.get("tap_second", false):
-		breakdown.append(["Double tap", 0 if _m2(a, "double_tap") else -TAP_PENALTY])
+		breakdown.append(["Double tap", 0 if _rule(a, "double_tap") else -TAP_PENALTY])
 	if _has(a, "spotter_scope") and GearFx.is_marked(s, t):
 		breakdown.append(["Dead reckoning", 100])
 
@@ -46,29 +46,29 @@ static func after_shot(s: GameState, u: Unit, t: Unit, hit: bool, reaction: bool
 	if _has(u, "laser_sight") and int(u.status.get("painter_turn", -1)) != s.turn:
 		u.status["painter_turn"] = s.turn
 		if hit and t.is_alive():
-			GearFx._mark(s, t, 5 if _m2(u, "laser_sight") else GearFx.MARK_PHASES, u)
+			GearFx._mark(s, t, GearFx.MARK_PHASES, u)
 			_gear(s, u, "laser_sight", t)
 	if not hit or _busy:
 		return
 	if not reaction and s.phase == Types.Phase.TEAM and _has(u, "light_harness") \
-			and int(u.status.get("gear_move_len", 0)) >= SLIP_STEPS[1 if _m2(u, "light_harness") else 0]:
+			and int(u.status.get("gear_move_len", 0)) >= SLIP_STEPS:
 		u.status["gear_move_len"] = 0
 		u.actions_left += 1
 		_gear(s, u, "light_harness", null, {"actions": u.actions_left})
-	if _has(u, "match_rounds") and (not reaction or _m2(u, "match_rounds")):
+	if _has(u, "match_rounds") and (not reaction or _rule(u, "match_rounds")):
 		_tight_group(s, u, t, dmg)
 	if _has(u, "slug_rounds") and t.is_alive() and GearFx._dist(u.pos, t.pos) <= GearFx.CLOSE:
 		_knock(s, u, t)
 	if _has(u, "pilot_light") and t.is_alive() and GearFx.is_burning(s, t):
 		var dir := Vector2i(signi(t.pos.x - u.pos.x), signi(t.pos.y - u.pos.y))
-		var cells := GearFx.fire_line(u.pos, t.pos + dir, WICK_LENGTH[1 if _m2(u, "pilot_light") else 0])
+		var cells := GearFx.fire_line(u.pos, t.pos + dir, WICK_LENGTH)
 		GearFx.set_fire(s, u, cells, 1)
 		_gear(s, u, "pilot_light", t)
 	if _has(u, "hollow_points") and t.is_alive() and u.status.get("shot_found", {}).get("suppressed", false):
 		_pin_shot(s, u, t)
 	if reaction and _has(u, "expanding_rounds") and t.is_alive() and dmg > 0:
 		t.status["wound"] = {"damage": dmg, "by": u.id}
-		if _m2(u, "expanding_rounds"):
+		if _rule(u, "expanding_rounds"):
 			t.status["rooted"] = Combat.phase_index(s) + 2
 		_gear(s, u, "expanding_rounds", t)
 	if _has(u, "spotter_scope") and GearFx.is_marked(s, t):
@@ -78,11 +78,11 @@ static func after_shot(s: GameState, u: Unit, t: Unit, hit: bool, reaction: bool
 					and (best == null or GearFx._dist(o.pos, t.pos) < GearFx._dist(best.pos, t.pos)):
 				best = o
 		if best != null:
-			GearFx._mark(s, best, 5 if _m2(u, "spotter_scope") else GearFx.MARK_PHASES, u)
+			GearFx._mark(s, best, GearFx.MARK_PHASES, u)
 			_gear(s, u, "spotter_scope", best)
 	if reaction and _has(u, "bipod") and t.is_alive() and Ammo.can_fire(u):
 		var cover := Combat.cover_against(s.grid, t.pos, u.pos)
-		var open := cover == Types.Cover.NONE or (cover == Types.Cover.HALF and _m2(u, "bipod"))
+		var open := cover == Types.Cover.NONE or (cover == Types.Cover.HALF and _rule(u, "bipod"))
 		if open and int(u.status.get("dug_turn", -1)) != s.turn:
 			u.status["dug_turn"] = s.turn
 			_busy = true
@@ -95,7 +95,7 @@ static func after_shot(s: GameState, u: Unit, t: Unit, hit: bool, reaction: bool
 static func _pin_shot(s: GameState, u: Unit, t: Unit) -> void:
 	if EnemyRoster.is_boss(t) or UnitData.ENEMIES.get(t.kind, {}).get("static", false):
 		return
-	if not _m2(u, "hollow_points"):
+	if not _rule(u, "hollow_points"):
 		t.status.erase("suppressed")
 	t.status["k_skip_turn"] = true
 	t.overwatch = false
@@ -107,6 +107,7 @@ static func _pin_shot(s: GameState, u: Unit, t: Unit) -> void:
 static func _tight_group(s: GameState, u: Unit, t: Unit, dmg: int) -> void:
 	var rec: Dictionary = u.status.get("tight", {})
 	if int(rec.get("turn", -1)) == s.turn and int(rec.get("target", -1)) == t.id:
+		rec["again"] = true   # Same hole (Overclock) reads it
 		if t.is_alive():
 			_busy = true
 			_gear(s, u, "match_rounds", t, {"damage": int(rec.damage)})
@@ -124,7 +125,7 @@ static func _knock(s: GameState, u: Unit, t: Unit) -> void:
 		return
 	var n := t.pos + dir
 	var blocker: Unit = s.unit_at(n)
-	var dmg: int = KNOCK_DAMAGE[1 if _m2(u, "slug_rounds") else 0]
+	var dmg := KNOCK_DAMAGE
 	if s.grid.is_walkable(n) and blocker == null:
 		var before := t.pos
 		EnemyAbilities.knockback(s, t, dir, 1)
@@ -150,13 +151,12 @@ static func on_kill(s: GameState, u: Unit, _t: Unit) -> void:
 
 # --- Extra shots ----------------------------------------------------------------------------
 
-## Steady hands: standing still (Mk II: 2 tiles or fewer) makes the first shot each turn leave an action.
+## Steady hands: standing still makes the first shot each turn leave an action.
 ## Called by Combat.apply after a soldier's shot has spent the turn.
 static func steady_hands(s: GameState, u: Unit) -> void:
 	if not _has(u, "steady_hands") or int(u.status.get("steady_turn", -1)) == s.turn:
 		return
-	var moved := int(u.status.get("gear_moved_turn", -1)) == s.turn
-	if moved and (not _m2(u, "steady_hands") or int(u.status.get("gear_move_len", 0)) > 2):
+	if int(u.status.get("gear_moved_turn", -1)) == s.turn:
 		return
 	u.status["steady_turn"] = s.turn
 	u.actions_left += 1
@@ -172,11 +172,11 @@ static func double_tap(s: GameState, u: Unit) -> bool:
 	return true
 
 
-## Kill chain: a kill on your own turn gives its action back (Mk I: once a turn, Mk II: every kill).
+## Kill chain: a kill on your own turn gives its action back once a turn, or on every kill with No brakes.
 static func kill_chain(s: GameState, u: Unit) -> void:
 	if not _has(u, "kill_chain") or s.phase != Types.Phase.TEAM or u.team != Types.Team.PLAYER:
 		return
-	if not _m2(u, "kill_chain") and int(u.status.get("chain_turn", -1)) == s.turn:
+	if not _rule(u, "kill_chain") and int(u.status.get("chain_turn", -1)) == s.turn:
 		return
 	u.status["chain_turn"] = s.turn
 	u.actions_left += 1
@@ -189,22 +189,21 @@ static func damage_taken(s: GameState, target: Unit, amount: int, source: Unit) 
 	if amount <= 0 or not target.status.has("gear"):
 		return amount
 	if _has(target, "kevlar_vest"):
-		var used := int(target.status.get("plate_hits", 0))
-		if used < (2 if _m2(target, "kevlar_vest") else 1) and amount > 1:
-			target.status["plate_hits"] = used + 1
+		if int(target.status.get("plate_hits", 0)) < 1 and amount > 1:
+			target.status["plate_hits"] = 1
 			_gear(s, target, "kevlar_vest", null, {"damage": amount - 1})
 			amount = 1
 	if source != null and amount > 1 and source.is_enemy_of(target):
 		if _has(target, "plated_rig") and GearFx.is_suppressed(s, source):
-			amount = maxi(1, amount / (3 if _m2(target, "plated_rig") else 2))
+			amount = maxi(1, amount / 2)
 			_gear(s, target, "plated_rig")
 		if _has(target, "flame_coat") and GearFx.is_burning(s, source):
-			amount = maxi(1, amount / (3 if _m2(target, "flame_coat") else 2))
+			amount = maxi(1, amount / 2)
 			_gear(s, target, "flame_coat")
 	if source != null and source.is_alive() and source.is_enemy_of(target) and not _busy:
 		_busy = true
 		if _has(target, "ballistic_plate"):
-			var back: int = amount if _m2(target, "ballistic_plate") else maxi(1, amount / 2)
+			var back := maxi(1, amount / 2)
 			var any := false
 			for o in s.living():
 				if target.is_enemy_of(o) and GearFx._cheb(o.pos, target.pos) <= 1:
@@ -217,15 +216,16 @@ static func damage_taken(s: GameState, target: Unit, amount: int, source: Unit) 
 			and GearFx._cheb(source.pos, target.pos) <= 1 and int(target.status.get("bash_turn", -1)) != s.turn:
 		target.status["bash_turn"] = s.turn
 		GearFx._suppress(s, target, source)
-		if _m2(target, "riot_shield"):
+		if _rule(target, "riot_shield"):
 			source.status["k_skip_turn"] = true
 			source.actions_left = 0
 		_gear(s, target, "riot_shield", source)
 	return amount
 
 
-## Exo frame: a move that ends beside an enemy slams it back a tile and Suppresses it (Mk II: 2 damage too).
+## Exo frame: a move that ends beside an enemy slams it back a tile and Suppresses it.
 static func after_move(s: GameState, u: Unit) -> void:
+	Overclock.on_move(s, u)   # before the slam, while the enemy is still in reach
 	if not _has(u, "exo_frame") or not u.is_alive():
 		return
 	var foe: Unit = null
@@ -239,8 +239,6 @@ static func after_move(s: GameState, u: Unit) -> void:
 	EnemyAbilities.knockback(s, foe, dir, 1)
 	GearFx._suppress(s, u, foe)
 	_gear(s, u, "exo_frame", foe)
-	if _m2(u, "exo_frame") and foe.is_alive():
-		Rules.deal_damage(s, foe, 2, u)
 
 
 # --- Turn flow ------------------------------------------------------------------------------
@@ -250,7 +248,7 @@ static func on_reload(s: GameState, u: Unit) -> void:
 	if not _has(u, "extended_mag") or _busy:
 		return
 	_busy = true
-	var shots: int = 2 if _m2(u, "extended_mag") else 1
+	var shots := 2 if _rule(u, "extended_mag") else 1
 	for o in GearLinks._nearest_visible(s, u, 9, 99):
 		if shots <= 0 or not Ammo.can_fire(u) or not u.is_alive():
 			break

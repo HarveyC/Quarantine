@@ -611,9 +611,13 @@ func _autoplay_advance(u: Unit) -> Dictionary:
 	var goals: Array = foes.map(func(e: Unit) -> Vector2i: return e.pos)
 	if Objectives.is_civilian(u):   # a civilian only ever heads for the way out
 		goals = state.grid.marker("evac" if str(state.grid.objective) == "escort" else "exit")
-	elif goals.is_empty():   # nobody left to fight: walk to the objective (the squad then escorts the civilians)
-		goals = state.grid.marker({"rescue": "exit", "escort": "evac", "extract": "evac", "hold": "beacon"}.get(str(state.grid.objective), ""))
-	if goals.is_empty():
+	elif goals.is_empty():   # nobody left to fight: walk to the objective (the civilians walk themselves out)
+		goals = state.grid.marker({"extract": "evac", "hold": "beacon"}.get(str(state.grid.objective), ""))
+	# Ground that has to be stood on (an exit, an evac zone) is a cell to end on, not one to stop beside.
+	var stand := Objectives.is_civilian(u) or foes.is_empty()
+	if stand:
+		goals = goals.filter(func(g: Vector2i) -> bool: return g == u.pos or state.unit_at(g) == null)
+	if goals.is_empty() or (stand and goals.has(u.pos)):
 		return {}
 	# Walk the real way round walls and through doorways: head for the goal nearest by path, and take
 	# the cell in range that is closest to it by path (straight-line distance dead-ends against a wall).
@@ -634,7 +638,7 @@ func _autoplay_advance(u: Unit) -> Dictionary:
 		if d < best_path:
 			best_path = d
 			best = c
-	if best == u.pos or best == goal:
+	if best == u.pos or (best == goal and not stand):
 		return {}
 	var move := {"type": Types.MOVE, "unit": u.id, "to": best}
 	return move if Rules.validate(state, move) == "" else {}
