@@ -135,7 +135,7 @@ func run_fight(kinds: PackedStringArray, act: int, node: String, outbreak: int, 
 				if not stats.has(src):
 					stats[src] = {"dealt": 0, "taken": 0}
 				stats[src].dealt += int(ev.amount)
-		elif ev.type == "lapsed":
+		elif ev.type == "lapse":
 			counter.lapses += 1
 		elif ev.type == "explosion":
 			counter.explosions += 1
@@ -249,6 +249,7 @@ func run_act(kinds: PackedStringArray, act: int, seed: int, rank: int, tag: Stri
 	for r in records:
 		carry.append({"hp": 99, "infection": int(r.get("infection", 0))})
 	var fights: Array = []
+	var revives := 1
 	var result := "win"
 	for f in ACT_SKIRMISHES + 1:
 		var boss := f == ACT_SKIRMISHES
@@ -262,9 +263,10 @@ func run_act(kinds: PackedStringArray, act: int, seed: int, rank: int, tag: Stri
 		for sd in res.soldiers:
 			taken += int(sd.taken)
 			pool += int(sd.max_hp)
-		fights.append({"node": "boss" if boss else "skirmish", "result": res.result, "turns": res.turns, "taken": taken, "pool": pool,
+		fights.append({"node": "boss" if boss else "skirmish", "result": res.result, "turns": res.turns, "taken": taken, "pool": pool, "lapses": res.lapses,
+			"dealt": res.soldiers.reduce(func(a, sd): return a + int(sd.dealt), 0),
 			"hp_start": res.hp_start, "boss_acts": res.boss_acts})
-		if res.result != "win":
+		if res.result != "win":   # a wipe ends the run, Revive charges or not
 			result = res.result
 			break
 		var next: Array = []
@@ -272,8 +274,27 @@ func run_act(kinds: PackedStringArray, act: int, seed: int, rank: int, tag: Stri
 			if sd.slot >= 0 and sd.hp > 0 and not sd.turned:
 				var i: int = alive[sd.slot]
 				carry[i] = {"hp": mini(int(sd.max_hp), int(sd.hp) + ceili(int(sd.max_hp) * RunRules.HEAL_AFTER_FIGHT)),
-					"infection": int(sd.infection)}
+					"infection": RunRules.after_decon(records[i], int(sd.infection)) if records[i].has("prog") else maxi(0, int(sd.infection) - RunRules.DECON_AFTER_FIGHT)}
 				next.append(i)
+		# What a run gives back between fights: one Revive charge an act.
+		if revives > 0:
+			for i in kinds.size():
+				if not next.has(i) and revives > 0:
+					revives -= 1
+					var top := int(res.soldiers.filter(func(sd): return sd.slot == alive.find(i)).map(func(sd): return sd.max_hp).max()) if alive.has(i) else 10
+					carry[i] = {"hp": ceili(top * RunRules.REVIVE_HP), "infection": mini(int(records[i].get("infection", 0)) + RunRules.REVIVE_INFECTION, 90)}
+					next.append(i)
+			next.sort()
+		if f == ACT_SKIRMISHES - 1:   # every act has a Field hospital before its boss: one treatment each
+			for i in next:
+				var top := 10 + 1 * (rank - 1)
+				for sd in res.soldiers:
+					if sd.slot >= 0 and alive[sd.slot] == i:
+						top = int(sd.max_hp)
+				if int(carry[i].hp) * 2 < top and int(carry[i].infection) < 70:
+					carry[i].hp = top
+				elif int(carry[i].infection) >= 30:
+					carry[i].infection = maxi(0, int(carry[i].infection) - FieldHospital.PURGE_AMOUNT)
 		alive = next
 		if alive.is_empty():
 			result = "loss"

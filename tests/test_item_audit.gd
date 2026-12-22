@@ -355,7 +355,7 @@ func _probes() -> Dictionary:
 		x.foe.status["tagged"] = Combat.phase_index(x.s) + 2
 		x.near.status["tagged"] = Combat.phase_index(x.s) + 2
 		GearFx.after_shot(x.s, x.u, x.foe, true, false, 3)
-		return _expect(x.near.hp == x.near.max_hp - 1, "other Marked enemy untouched")
+		return _expect(x.near.hp == x.near.max_hp - 1 - Combat.MARK_DAMAGE, "other Marked enemy untouched")
 	p["cinder_lens"] = func(x):
 		GearFx.ignite(x.s, x.u, x.foe, 2)
 		return _expect(GearFx.is_marked(x.s, x.foe), "burning enemy not Marked")
@@ -398,7 +398,7 @@ func _probes() -> Dictionary:
 		x.near.pos = x.foe.pos + Vector2i(0, 1)
 		x.foe.status["burning"] = 2
 		GearFx.after_shot(x.s, x.u, x.foe, true, false, 3)
-		return _expect(x.near.hp == x.near.max_hp - 2, "burst missed the neighbour")
+		return _expect(x.near.hp == x.near.max_hp - GearLinks.SPORE_DAMAGE, "burst missed the neighbour")
 	p["signal_drum"] = func(x):
 		x.u.status["ammo"] = 1
 		Rules.apply(x.s, {"type": Types.RELOAD, "unit": x.u.id})
@@ -473,7 +473,7 @@ func _probes() -> Dictionary:
 	p["headhunter"] = func(x):
 		x.foe.status["tagged"] = Combat.phase_index(x.s) + 2
 		_hit(x, x.foe)
-		return _expect(x.foe.hp == x.foe.max_hp - 3 and not GearFx.is_marked(x.s, x.foe), "the hit didn't land twice")
+		return _expect(x.foe.hp == x.foe.max_hp - 3 - Combat.MARK_DAMAGE and not GearFx.is_marked(x.s, x.foe), "the hit didn't land twice")
 	p["breach_and_clear"] = func(x):
 		x.foe.status["suppressed"] = Combat.phase_index(x.s) + 2
 		_hit(x, x.foe)
@@ -520,7 +520,7 @@ func _probes() -> Dictionary:
 		x.foe.status["tagged"] = Combat.phase_index(x.s) + 2
 		x.foe.status["burning"] = 2
 		_hit(x, x.foe)
-		return _expect(x.foe.hp == x.foe.max_hp - 3, "two statuses and one landing")
+		return _expect(x.foe.hp == x.foe.max_hp - 3 - Combat.MARK_DAMAGE, "two statuses and one landing")
 	p["reaper_blade"] = func(x): return _expect(x.u.abilities.has("lunge"), "Lunge not granted")
 	p["trench_maul"] = func(x): return _expect(x.u.abilities.has("bash"), "Bash not granted")
 	p["targeting_optic"] = func(x):

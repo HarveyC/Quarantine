@@ -54,7 +54,7 @@ static func bone_shot(s: GameState, u: Unit) -> void:
 	u.status.erase("k_bone_shot")
 	if tracked(u) and int(u.status["ammo"]) <= 0 and Kit.awake(u, "bone_magazine"):
 		u.status["k_bone_shot"] = true   # Kit.shot_damage reads it
-		Infection.add(s, u, BONE_SHOT_INFECTION)
+		Infection.strain(s, u, BONE_SHOT_INFECTION)
 		s.emit({"type": "perk", "unit": u.id, "perk": "bone_magazine"})
 
 

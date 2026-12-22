@@ -29,7 +29,7 @@ const HIVE_HP := {1: 6, 2: 8, 3: 10, 4: 12}
 ## Regular enemy health by act. Soldiers carry a build into act 3 and the enemies meet it there: a
 ## common enemy takes one more hit than it did in act 1, so the damage and extra shots a build adds
 ## decide how many fights a squad can take. Bosses, nests and static emplacements keep their own HP.
-const ACT_ENEMY_HP := {1: 0.8, 2: 1.0, 3: 1.4}
+const ACT_ENEMY_HP := {1: 0.8, 2: 1.0, 3: 1.0}
 const ELITE_HP_SQUAD := {1: 0.6, 2: 0.75, 3: 0.9, 4: 1.0}
 const NEST_SPAWN_EVERY_EXTRA := {1: 2, 2: 2, 3: 1, 4: 0}
 const HIDDEN_REVEAL_RANGE := 4

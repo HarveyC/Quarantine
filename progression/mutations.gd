@@ -165,7 +165,7 @@ static func apply(s: GameState, u: Unit, action: Dictionary) -> void:
 			s.emit(ev)
 			_seize(s, t)
 	if cost > 0 and u.is_alive():
-		Infection.add(s, u, cost)
+		Infection.strain(s, u, cost)
 
 
 static func _melee(s: GameState, u: Unit, t: Unit) -> int:
@@ -182,7 +182,7 @@ static func _leech(s: GameState, u: Unit, t: Unit) -> void:
 	if dmg > 0 and u.is_alive():
 		Kit._cleanse(s, u, dmg * MutationData.LEECH_CURE)
 	if EnemyRoster.infects(t) and u.is_alive():
-		Infection.add(s, u, LEECH_INFECTED_EXTRA)
+		Infection.strain(s, u, LEECH_INFECTED_EXTRA)
 
 
 static func _rampage(s: GameState, u: Unit, cell: Vector2i, ev: Dictionary) -> void:

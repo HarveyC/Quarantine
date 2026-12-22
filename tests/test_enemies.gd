@@ -448,7 +448,7 @@ func test_fight_builder_respects_budget_cap_and_pool() -> void:
 			for outbreak in [0, 4, 7, 10, 14]:
 				var f := FightBuilder.build({"act": act, "node": "skirmish", "objective": "rescue", "outbreak": outbreak, "seed": seed})
 				var n: int = f.enemies.size()
-				assert_true(n >= 3 and n <= FightBuilder.ENEMY_CAP, "3-5 enemies (act %d, %d)" % [act, n])
+				assert_true(n >= 3 and n <= FightBuilder.crowd_cap(act, 4), "3 to the act's cap (act %d, %d)" % [act, n])
 				for e in f.enemies:
 					var p := EnemyRoster.parse(e)
 					if not p.elite:
@@ -473,7 +473,7 @@ func test_fight_builder_outbreak_stages() -> void:
 	assert_true(calm.encounter.waves.is_empty(), "no waves when contained")
 	var rampant := FightBuilder.build({"act": 1, "node": "skirmish", "outbreak": 7, "seed": 3})
 	assert_eq(rampant.encounter.waves.size(), 1, "wave at Rampant")
-	assert_eq(rampant.encounter.infect_bonus, 5, "+5 infection at Rampant")
+	assert_eq(rampant.encounter.infect_bonus, 3, "+3 infection at Rampant")
 	var collapse := FightBuilder.build({"act": 3, "node": "skirmish", "outbreak": 15, "seed": 3})
 	assert_eq(collapse.encounter.start_infection, 10, "Collapse start infection")
 	assert_eq(int(collapse.encounter.waves[0].every), 3, "reinforcements every 3 turns")
@@ -1137,7 +1137,7 @@ func test_fights_are_mostly_melee_with_runners_the_staple() -> void:
 					counts[k] = counts.get(k, 0) + 1
 					if EnemyRoster.is_ranged(k):
 						n += 1
-				var cap := mini(FightBuilder.ENEMY_CAP, squad + 1)
+				var cap := FightBuilder.crowd_cap(act, squad)
 				assert_true(n <= FightBuilder.ranged_limit(cap), "at most %d ranged (act %d, squad %d)" % [FightBuilder.ranged_limit(cap), act, squad])
 				for w in f.encounter.waves:
 					for k in w.kinds:

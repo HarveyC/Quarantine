@@ -159,22 +159,44 @@ func test_surge_happy_once_per_turn_and_penalty() -> void:
 	assert_eq(sol.actions_left, 1, "drawback: only 1 action next turn")
 
 
-func test_mutation_can_turn() -> void:
+func test_own_mutations_never_turn_but_the_infected_do() -> void:
 	var d := _setup()
 	var s: GameState = d.s
 	var sol: Unit = d.sol
 	_graft(sol, {"exposed": "adrenal_surge"})
 	Infection.add(s, sol, 97)
 	assert_true(_mutate(s, sol, "adrenal_surge"), "surge ok")
-	assert_eq(sol.team, Types.Team.ENEMY, "turned by mutation cost")
+	assert_eq(sol.infection, 98, "their own mutation stops short of Turning")
+	assert_eq(sol.team, Types.Team.PLAYER, "still ours")
+	Infection.add(s, sol, 10)
+	assert_eq(sol.team, Types.Team.ENEMY, "turned by the next bite")
 	assert_eq(sol.actions_left, 0, "turned unit loses its team-phase actions")
+
+
+func test_critical_climbs_at_half_speed() -> void:
+	var sol: Unit
+	var d := _setup()
+	sol = d.sol
+	Infection.add(d.s, sol, 74)
+	Infection.add(d.s, sol, 6)
+	assert_eq(sol.infection, 80, "full gain up to Critical")
+	Infection.add(d.s, sol, 6)
+	assert_eq(sol.infection, 83, "then half")
+
+
+func test_a_won_fight_washes_infection_off() -> void:
+	assert_eq(RunRules.after_decon({"kind": "trooper"}, 25), 15, "10 off")
+	assert_eq(RunRules.after_decon({"kind": "trooper"}, 4), 0, "never below 0")
+	var rec := {"kind": "trooper", "prog": {"mutations": {"mutating": "leech_bite"}}}
+	assert_eq(RunRules.after_decon(rec, 55), 50, "a Mutating mutation stays awake")
+	assert_eq(RunRules.after_decon(rec, 40), 40, "one that sleeps already is left alone")
 
 
 func test_lapse_chance() -> void:
 	assert_eq(Infection.lapse_chance(0), 0.0, "clean")
 	assert_eq(Infection.lapse_chance(40), 0.0, "exposed")
-	assert_eq(Infection.lapse_chance(50), 0.10, "mutating")
-	assert_eq(Infection.lapse_chance(80), 0.30, "critical")
+	assert_eq(Infection.lapse_chance(50), 0.05, "mutating")
+	assert_eq(Infection.lapse_chance(80), 0.15, "critical")
 
 
 func test_lapse_and_recover() -> void:
@@ -182,7 +204,7 @@ func test_lapse_and_recover() -> void:
 	var s: GameState = d.s
 	var sol: Unit = d.sol
 	Infection.add(s, sol, 80)
-	s.rng.seed = _seed_for(0.30, true)
+	s.rng.seed = _seed_for(0.15, true)
 	Infection.on_team_phase_start(s)
 	assert_true(Infection.is_lapsed(sol), "lapsed")
 	assert_true(sol.ai_controlled, "ai controlled")
@@ -191,7 +213,7 @@ func test_lapse_and_recover() -> void:
 	assert_true(sol.is_enemy_of(d.foe) and d.foe.is_enemy_of(sol), "hostile to all")
 	# Next phase: recovers and cannot lapse again even with a roll that would succeed.
 	s.turn = 2
-	s.rng.seed = _seed_for(0.30, true)
+	s.rng.seed = _seed_for(0.15, true)
 	Infection.on_team_phase_start(s)
 	assert_true(not Infection.is_lapsed(sol), "recovered")
 	assert_true(not sol.ai_controlled, "control returned")
@@ -199,7 +221,7 @@ func test_lapse_and_recover() -> void:
 	assert_eq(_events(s, "lapse").size(), 1, "no second lapse")
 	# Phase after: rolls again; a failing roll keeps the soldier.
 	s.turn = 3
-	s.rng.seed = _seed_for(0.30, false)
+	s.rng.seed = _seed_for(0.15, false)
 	Infection.on_team_phase_start(s)
 	assert_true(not Infection.is_lapsed(sol), "roll failed, not lapsed")
 

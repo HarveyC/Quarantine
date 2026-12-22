@@ -338,7 +338,8 @@ func test_fights_scale_with_squad_size() -> void:
 			var spec := {"act": act, "row": 2, "node": "skirmish", "objective": "extract", "outbreak": 4, "seed": seed}
 			var full: Dictionary = FightBuilder.build(spec.merged({"squad": 4}))
 			var duo: Dictionary = FightBuilder.build(spec.merged({"squad": 2}))
-			assert_true(duo.enemies.size() <= 3, "a duo faces at most 3 at the start")
+			assert_true(duo.enemies.size() <= FightBuilder.crowd_cap(act, 2), "a duo faces its own cap at the start")
+			assert_true(act == 1 or FightBuilder.crowd_cap(act, 2) > FightBuilder.crowd_cap(act - 1, 2), "later acts bring crowds")
 			assert_true(duo.enemies.size() <= full.enemies.size(), "never more than a full squad")
 	var boss: Dictionary = FightBuilder.build({"act": 1, "node": "boss", "objective": "boss", "seed": 3, "squad": 2, "boss": "brood_mother"})
 	assert_eq(boss.encounter.get("boss_health_mult", 1.0), BroodMother.HEALTH[2] * FightBuilder.act_boss_scale(1, 2), "smaller squads face a weaker Brood Mother")

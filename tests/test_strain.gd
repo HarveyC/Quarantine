@@ -179,7 +179,7 @@ func test_bloom_splashes_and_passes_statuses_on() -> void:
 	var other := _foe(s, Vector2i(0, 1))
 	GearFx._mark(s, biter, 3, u)
 	Rules.deal_damage(s, u, 2, biter)
-	assert_eq(other.hp, 30 - MutationData.BLOOM_SPLASH, "3 to everyone adjacent")
+	assert_eq(other.hp, 30 - MutationData.BLOOM_SPLASH - Combat.MARK_DAMAGE, "3 to everyone adjacent, 2 more for the Mark it just got")
 	assert_true(GearFx.is_marked(s, other), "and the attacker's Mark")
 
 
@@ -192,7 +192,7 @@ func test_flies_hit_marked_harder_and_move_on() -> void:
 	assert_eq(a.hp, 27, "plain hit")
 	GearFx._mark(s, a, 3, u)
 	Rules.deal_damage(s, a, 3, u)
-	assert_eq(a.hp, 27 - 3 - MutationData.FLIES_BONUS, "2 more on a Marked enemy")
+	assert_eq(a.hp, 27 - 3 - Combat.MARK_DAMAGE - MutationData.FLIES_BONUS, "the Mark, and 2 more")
 	Rules.deal_damage(s, a, 50, u)
 	assert_true(GearFx.is_marked(s, b), "the Mark moves on")
 

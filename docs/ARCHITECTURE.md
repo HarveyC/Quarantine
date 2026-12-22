@@ -141,7 +141,11 @@ New event types are fine; add them to this table.
 - **Cure**: lowering infection is `Infection.add(s, u, -amount)` (Medic stim: -15). Passives revert automatically.
 - **Hive Sense** (legacy MVP mutation, no longer grantable): `unit.status["hive_sense"] = <turn>` still makes
   Combat treat the target's cover as NONE. Mutations are now carried per soldier, see "Ranks, overclocks and mutations".
-- **Lapse**: rolled in `Infection.on_team_phase_start` (MUTATING 10%, CRITICAL 30%, `Infection.lapse_chance(value)`).
+- **Climbing**: at Critical every gain is halved (`CRITICAL_GAIN`). Infection from a soldier's own gear and mutations goes
+  through `Infection.strain`, which never Turns them. A won fight washes off `RunRules.DECON_AFTER_FIGHT`, never below what
+  their mutations need to stay awake.
+- **Marked** enemies take `Combat.MARK_DAMAGE` more from every squad source (`Kit.modify_incoming`).
+- **Lapse**: rolled in `Infection.on_team_phase_start` (MUTATING 5%, CRITICAL 15%, `Infection.lapse_chance(value)`).
   A soldier lapsed at the previous phase start recovers (`recover` event) and does not roll again that phase.
 - **Infection from damage**: `Rules.deal_damage` calls `Infection.on_damaged(s, target, source, amount)`.
 - **Enemy activation** (owned by `EnemyAI`): Infected start dormant. `unit.status["alerted"] = true` once a
@@ -1132,7 +1136,7 @@ kind) and `view/intent_overlay.gd` (`MissionView.intents`, refreshed when the ev
 - **Outbreak budget** (`FightBuilder.outbreak_budget`): regular fights get 2 budget per 3 Outbreak
   points (cap 6 at 9+), so every point counts; bosses get +1 add from Rampant instead.
 - **Outbreak stages** (`FightBuilder.stage`): Spreading a spore patch;
-  Rampant a wave on turn 4, +5 Infection on infected hits; Critical a skirmish elite (50%),
+  Rampant a wave on turn 4, +3 Infection on infected hits; Critical a skirmish elite (50%),
   2 patches, 2 elite affixes in nests; Collapse +10 starting Infection and waves every 3 turns.
   Budget past the 5-enemy cap buys affixes or an earlier wave. Objective pressure: Hold gets a wave
   every turn from 2 sides, Extract 2 enemies every 2 turns, Purge 3 spore nests on `markers.nest`.

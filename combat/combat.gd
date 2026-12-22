@@ -17,6 +17,7 @@ const COVER_FULL := 40
 ## Close range for passives like Point Blank. Range aim terms are per weapon (Weapons).
 const CLOSE_RANGE := 3.0
 const TAG_BONUS := 15
+const MARK_DAMAGE := 2   # more damage a Marked enemy takes from everything the squad does (Kit.modify_incoming)
 const SUPPRESS_PENALTY := 30
 const REACTION_PENALTY := 15
 const MIN_CHANCE := 5

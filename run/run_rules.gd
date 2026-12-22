@@ -21,6 +21,8 @@ const REVIVE_HP := 0.5
 const REVIVE_INFECTION := 20
 const RESERVE_CLASSES: Array[String] = ["trooper", "medic", "breacher", "hazmat"]
 const HEAL_AFTER_FIGHT := 0.35
+## Infection a soldier washes off after a won fight, never below what their mutations need to stay awake.
+const DECON_AFTER_FIGHT := 10
 const BOSS_OUTBREAK_DROP := 2
 ## How a fight moves Outbreak (fight_outbreak): a won nest and a won Purge each
 ## push it back; every soldier who Turns spreads it.
@@ -448,6 +450,7 @@ static func _end_fight(run: RunState, outcome: Dictionary) -> void:
 	for r in run.squad():
 		if fought.has(r.id):
 			r.hp = mini(r.max_hp, r.hp + ceili(r.max_hp * heal) + extra_hp)
+			r.infection = after_decon(r, r.infection)
 	var income: Dictionary = INCOME.get(kind, INCOME[RunMap.SKIRMISH])
 	add_supplies(run, Severity.income(run, income.supplies) + (BONUS_SUPPLIES if outcome.bonus else 0), kind)
 	if int(outcome.get("loot", 0)) > 0:
@@ -462,6 +465,14 @@ static func _end_fight(run: RunState, outcome: Dictionary) -> void:
 				add_serum(run, p, SERUM_CACHE * run.soldiers_of(p).size(), "Serum cache")
 	RunHooks.call_static("GearRun", "on_fight_won", [run, RunMap.SKIRMISH if kind == RunMap.AMBUSH else kind])
 	_advance(run)
+
+
+## A soldier's Infection once the squad has cleaned up after a won fight.
+static func after_decon(record: Dictionary, infection: int) -> int:
+	var tier := 0
+	for id in Progression.mutations_of(record):
+		tier = maxi(tier, MutationData.awake_at(id))
+	return maxi(mini(infection, Infection.THRESHOLDS[tier]), infection - DECON_AFTER_FIGHT)
 
 
 ## A dead or turned soldier is replaced by a recruit from the shared reserve, if it has one.

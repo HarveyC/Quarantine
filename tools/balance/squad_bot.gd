@@ -52,10 +52,17 @@ static func choose(s: GameState, u: Unit) -> Dictionary:
 	var reload := {"type": Types.RELOAD, "unit": u.id}
 	if Ammo.tracked(u) and Ammo.rounds(u) == 0 and _ok(s, reload):
 		return reload   # a dry gun reloads before anything else
+	if danger_cells(s).has(u.pos):   # out of the way first: everything else can happen from the next cell
+		var dodge := _best_move(s, u, hostiles, {}, true)
+		if not dodge.is_empty() and not danger_cells(s).has(dodge.to):
+			return dodge
 	var a := _support(s, u)
 	if not a.is_empty():
 		return a
 	a = _gear_use(s, u)
+	if not a.is_empty():
+		return a
+	a = _mutation_use(s, u)
 	if not a.is_empty():
 		return a
 	a = _class_attack(s, u)
@@ -64,11 +71,6 @@ static func choose(s: GameState, u: Unit) -> Dictionary:
 	a = _barrel(s, u)
 	if not a.is_empty():
 		return a
-	var danger := danger_cells(s)
-	if danger.has(u.pos):
-		var dodge := _best_move(s, u, hostiles, {}, true)
-		if not dodge.is_empty():
-			return dodge
 	var shot := _best_shot(s, u, u.pos)
 	if Ammo.tracked(u) and Ammo.rounds(u) <= 1 and u.actions_left >= 2 and (shot.is_empty() or shot.hit < 60) and _ok(s, reload):
 		return reload   # last round and no sure shot: reload now, shoot with the second action
@@ -219,11 +221,65 @@ static func _gear_use(s: GameState, u: Unit) -> Dictionary:
 	return {}
 
 
+## Active mutations, while the soldier can take the Infection: bite what is adjacent, spit before
+## shooting, seize the biggest enemy, rampage through a crowd.
+static func _mutation_use(s: GameState, u: Unit) -> Dictionary:
+	if skip_gear:
+		return {}
+	var foes := _hostiles(s, u).filter(func(t: Unit) -> bool: return EnemyAI.is_alerted(t) and not _immune(s, t))
+	if foes.is_empty():
+		return {}
+	for m in Infection.available_mutations(s, u):
+		if not m.ready or u.infection + int(m.cost) >= 72:   # one bad bite from Turning is no trade
+			continue
+		var base := {"type": Types.MUTATION, "unit": u.id, "mutation": m.id}
+		var spare: bool = u.actions_left - int(m.actions) >= 1   # a shot can still follow
+		match m.id:
+			"leech_bite", "acid_spit", "hollow_voice":
+				if m.id == "acid_spit" and not spare:
+					continue
+				var best := {}
+				var best_v := 0.0
+				for t in foes:
+					var a := base.merged({"target": t.id})
+					if not _ok(s, a):
+						continue
+					var v := float(mini(t.hp, 4 + 2 * GearFx.status_count(s, t))) if m.id == "leech_bite" else float(mini(t.hp, 3) + 1)
+					if m.id == "hollow_voice":
+						v = float(t.hp) if t.hp >= 6 else 0.0
+					elif m.id == "acid_spit" and GearFx.is_suppressed(s, t):
+						v -= 1.0
+					if v > best_v:
+						best_v = v
+						best = a
+				if not best.is_empty():
+					return best
+			"rampage":
+				var best := {}
+				var best_n := 1
+				for c in Rules.move_range(s, u):
+					var n: int = foes.filter(func(t: Unit) -> bool: return Kit.cheb(t.pos, c) == 1).size()
+					if n > best_n and _ok(s, base.merged({"cell": c})):
+						best_n = n
+						best = base.merged({"cell": c})
+				if not best.is_empty():
+					return best
+	return {}
+
+
 ## Rank 2 signatures (Signatures): fired as soon as they are ready and clearly useful.
 static func _signature(s: GameState, u: Unit) -> Dictionary:
-	var id := Signatures.for_class(u.kind)
-	if skip_signatures or id == "" or not u.abilities.has(id) or int(u.cooldowns.get(id, 0)) > 0:
+	if skip_signatures:
 		return {}
+	for id in Signatures.TAGS:   # the class's own, or one a rig grants
+		if u.abilities.has(id) and int(u.cooldowns.get(id, 0)) <= 0:
+			var a := _use_signature(s, u, id)
+			if not a.is_empty():
+				return a
+	return {}
+
+
+static func _use_signature(s: GameState, u: Unit, id: String) -> Dictionary:
 	var hostiles := _hostiles(s, u)
 	var base := {"type": Types.ABILITY, "unit": u.id, "ability": id}
 	match id:
@@ -365,8 +421,12 @@ static func _shot_value(s: GameState, u: Unit, t: Unit, from: Vector2i) -> float
 	elif u.damage.y >= t.hp:
 		v += p * 1.5
 	v *= 1.0 + 0.4 * _primed(s, u, t)
+	if Kit.cheb(from, t.pos) <= 3 and ["choke", "slug_rounds", "flash_fry"].any(func(id): return GearFx.has(u, id)):
+		v *= 1.4   # gear that only works up close
 	if _immune(s, t):
 		return 0.01
+	if t.status.get("shield", false) and _shielded(s, t, u, from):
+		return 0.02   # a riot shield stops everything from the front: walk round it
 	if t.status.has("pinning"):
 		v = v * 2.0 + 2.0   # any hit frees the pinned squadmate
 	elif _is_tether(s, t):
@@ -376,6 +436,14 @@ static func _shot_value(s: GameState, u: Unit, t: Unit, from: Vector2i) -> float
 	elif EnemyRoster.is_static(t):
 		v *= 0.6
 	return v
+
+
+static func _shielded(s: GameState, t: Unit, u: Unit, from: Vector2i) -> bool:
+	var at := u.pos
+	u.pos = from
+	var covered := EnemyBehaviours.plate_covers(s, t, u)
+	u.pos = at
+	return covered
 
 
 ## Bosses and Tethered enemies take no damage while their tether kind lives.
@@ -408,7 +476,7 @@ static func _best_move(s: GameState, u: Unit, hostiles: Array[Unit], shot_here: 
 	var best_cell := u.pos
 	var best := here
 	for c in reach:
-		var score: float = _cell_score(s, u, c, hostiles, awake, field, false) - int(reach[c]) * 0.02
+		var score: float = _cell_score(s, u, c, hostiles, awake, field, false) - int(reach[c]) * 0.02 + _move_gear(s, u, c, int(reach[c]), awake)
 		if score > best:
 			best = score
 			best_cell = c
@@ -418,6 +486,18 @@ static func _best_move(s: GameState, u: Unit, hostiles: Array[Unit], shot_here: 
 	if _in_melee_reach(s, u) and Kit.cheb(u.pos, best_cell) <= PartingBlow.CAREFUL_RANGE:
 		a["careful"] = true
 	return a
+
+
+## What the walk itself is worth to gear that reads it: a long one for Slipstream, one that ends on an enemy
+## for the Exo frame and Hydraulic legs.
+static func _move_gear(s: GameState, u: Unit, c: Vector2i, steps: int, awake: Array[Unit]) -> float:
+	var v := 0.0
+	if steps >= 4 and GearFx.has(u, "light_harness") and not awake.is_empty():
+		v += 1.5
+	var lands: bool = GearFx.has(u, "exo_frame") or (steps >= 4 and Grafts.active(s, u, "hydraulic_legs"))
+	if lands and u.hp * 2 > u.max_hp and awake.any(func(h: Unit) -> bool: return Kit.cheb(h.pos, c) == 1):
+		v += 4.0
+	return v
 
 
 static func _in_melee_reach(s: GameState, u: Unit) -> bool:
@@ -454,6 +534,10 @@ static func danger_cells(s: GameState) -> Dictionary:
 static func _cell_score(s: GameState, u: Unit, c: Vector2i, hostiles: Array[Unit], awake: Array[Unit],
 		field: Dictionary, here: bool) -> float:
 	var score := -float(_danger_cache(s).get(c, 0)) * 2.0
+	match str(Hazards.at(s, c).get("kind", "")):   # nobody chooses to end a turn in fire, acid or spores
+		"fire": score -= 0.0 if GearFx.has(u, "flame_coat") else 6.0
+		"acid": score -= 4.0
+		"spore": score -= 2.0 + u.infection * 0.08
 	# Offence: the best expected shot from this cell (the soldier has one action left after moving).
 	var best_ev := 0.0
 	if not UnitData.is_melee_only(u.kind):

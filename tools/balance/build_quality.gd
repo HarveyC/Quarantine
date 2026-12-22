@@ -8,8 +8,7 @@ extends RefCounted
 ##   lane       each piece plugs into at least one other
 ##   full       each piece is the best-connected one on offer, best rarity first, Mk II upgrades
 ##              and, in Act 3, a Keystone that reads what the build makes
-## Nothing here ships in the game. The bot does not fire active mutations, so those read lower than
-## they play.
+## Nothing here ships in the game.
 
 const LEVELS: Array[String] = ["none", "scattered", "lane", "full"]
 
@@ -150,7 +149,10 @@ static func _fit(id: String, have: Dictionary, worn: Array, level: String) -> fl
 	var it: Dictionary = GearData.ITEMS[id]
 	if it.role == "payoff":
 		var fed: bool = it.takes.all(func(l): return have.makes.has(l) or GearTags.LOOSE.has(l))
-		n = n + 1.0 if fed else 0.0
+		n = minf(n, 2.0) + 1.5 if fed else 0.0
+	n = minf(n, 3.5)   # a fifth way to feed the same thing is worth nothing new
+	if it.makes.has("Shot") and (it.role != "payoff" or n > 0.0):
+		n += 2.5   # anyone would take another shot a turn
 	return n + 0.4 * RARITY_ORDER[it.rarity]
 
 
