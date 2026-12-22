@@ -197,7 +197,7 @@ func _build_model() -> void:
 		_skin.setup(_model, not soldier_body)
 		if ModelKit.AIM_BONE.get(kind, "x") == "":
 			_aim_local = ModelKit.bounds(_model, _rig).get_center()
-		_skin.speed = {"broodling": 1.4, "brood_mother": 0.7, "carapace": 0.8, "sapper": 1.3}.get(kind, 1.0)
+		_skin.speed = {"brood_mother": 0.7}.get(kind, 1.0)
 	else:
 		_prop = ModelKit.find(_model, "body")
 		_prop_y = _prop.position.y if _prop != null else 0.0
@@ -695,8 +695,6 @@ func tick(delta: float) -> void:
 	elif _prop != null:
 		var b := 1.0 + sin(_time * 1.6 + unit_id) * 0.035 + _aim * 0.08 - _recoil * 0.12 + _hit * 0.1
 		_prop.scale = Vector3(b, 2.0 - b, b)
-		if kind == "drifter":
-			_prop.position.y = _prop_y + sin(_time * 1.1 + unit_id) * 0.08
 
 
 ## Skinned characters: pick the looping clip from the animation state; knockback and
@@ -960,8 +958,6 @@ func _animate_rupture() -> void:
 		var e := 1.0 - pow(1.0 - w, 3.0)
 		s = Vector3(lerpf(1.2, 1.18, e), lerpf(1.2, 0.32, e), lerpf(1.2, 1.18, e))
 	_model.scale = s * base
-	if _prop != null and kind == "drifter":   # the floating sac drops to the floor
-		_prop.position.y = lerpf(_prop_y, 0.1, clampf((t - swell) / 0.3, 0.0, 1.0))
 
 
 func pulse_infection(t: float) -> void:

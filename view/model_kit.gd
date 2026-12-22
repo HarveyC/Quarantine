@@ -14,7 +14,6 @@ const MeleeKit := preload("res://view/melee_kit.gd")
 const EnemyKit := preload("res://view/enemy_kit.gd")
 
 const MODELS := {
-	"drifter": preload("res://assets/models/drifter.glb"),
 	"hive_node": preload("res://assets/models/hive_node.glb"),
 	"egg_sac": preload("res://assets/models/egg_sac.glb"),
 	"spore_nest": preload("res://assets/models/spore_nest.glb"),
@@ -42,7 +41,7 @@ const CHARACTERS := {
 	"leaper": preload("res://assets/characters/sculpt/leaper.glb"),
 	"shrieker": preload("res://assets/characters/sculpt/shrieker.glb"),
 	"wailer": preload("res://assets/characters/shrieker.glb"),   # the old Shrieker body, for variants dressed over it
-	"broodling": preload("res://assets/characters/broodling.glb"),
+	"broodling": preload("res://assets/characters/sculpt/broodling.glb"),
 	"brute": preload("res://assets/characters/sculpt/brute.glb"),
 	"hulk": preload("res://assets/characters/hulk.glb"),   # the old infected Brute body, worn by the heavy variants
 	"bloater": preload("res://assets/characters/sculpt/bloater.glb"),
@@ -50,29 +49,33 @@ const CHARACTERS := {
 	"fallen": preload("res://assets/characters/fallen.glb"),
 	"sharpshooter": preload("res://assets/characters/sharpshooter.glb"),
 	"colonel_hale": preload("res://assets/characters/colonel_hale.glb"),
-	"lurker": preload("res://assets/characters/lurker.glb"),
-	"burrower": preload("res://assets/characters/burrower.glb"),
+	"lurker": preload("res://assets/characters/sculpt/lurker.glb"),
+	"burrower": preload("res://assets/characters/sculpt/burrower.glb"),
 	"hound": preload("res://assets/characters/hound.glb"),
-	"hooker": preload("res://assets/characters/hooker.glb"),
-	"stalker": preload("res://assets/characters/stalker.glb"),
+	"hooker": preload("res://assets/characters/sculpt/hooker.glb"),
+	"stalker": preload("res://assets/characters/sculpt/stalker.glb"),
 	"cutter": preload("res://assets/characters/cutter.glb"),
-	"hush": preload("res://assets/characters/hush.glb"),
+	"hush": preload("res://assets/characters/sculpt/hush.glb"),
+	"sapper": preload("res://assets/characters/sculpt/sapper.glb"),
+	"carapace": preload("res://assets/characters/sculpt/carapace.glb"),
+	"weaver": preload("res://assets/characters/sculpt/weaver.glb"),
+	"drifter": preload("res://assets/characters/sculpt/drifter.glb"),
 	"loader": preload("res://assets/characters/loader.glb"),
 	"sterilizer": preload("res://assets/characters/sterilizer.glb"),
 	"lantern_echoes": preload("res://assets/characters/trooper.glb"),   # the Last Echo wears a soldier's body
 }
 ## Body size per kind (the characters share one skeleton; bosses and brutes read bigger).
 const SIZE := {
-	"broodling": 1.0, "hulk": 1.32, "wailer": 1.1, "brood_mother": 1.85,
-	"colonel_hale": 1.05, "lantern_echoes": 1.2, "stalker": 1.0, "loader": 0.8,
+	"hulk": 1.32, "wailer": 1.1, "brood_mother": 1.85,
+	"colonel_hale": 1.05, "lantern_echoes": 1.2, "loader": 0.8,
 }
 ## Bone shots aim at on creature rigs that have no "spine_03" or "Thorax"; "" means the middle of the
-## mesh (rigs whose bones carry scale-compensation, like the Stalker's).
-const AIM_BONE := {"stalker": "", "cutter": "", "hush": "", "loader": "", "sterilizer": "", "hound": "Torso2", "hooker": "Neck", "broodling": "Torso"}
+## mesh (rigs whose bones carry scale-compensation, like the Loader's).
+const AIM_BONE := {"cutter": "", "loader": "", "sterilizer": "", "hound": "Torso2"}
 ## Creature rigs with no death clip: they topple over (see UnitView._death_topple).
 ## Creature rigs with no clips at all (rest pose, moved by the unit view).
 const NO_CLIPS := ["cutter"]
-const NO_DEATH_CLIP := ["hooker", "stalker", "cutter", "hush", "loader", "sterilizer"]
+const NO_DEATH_CLIP := ["cutter", "loader", "sterilizer"]
 const BODY_TEX := {
 	"male": [preload("res://assets/characters/textures/male_albedo.jpg"), preload("res://assets/characters/textures/male_normal.png")],
 	"female": [preload("res://assets/characters/textures/female_albedo.jpg"), preload("res://assets/characters/textures/female_normal.png")],

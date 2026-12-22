@@ -683,12 +683,6 @@ def build_infected(kind, out=None):
             a = (i - 3) * 0.35
             r.add("Head", G.shard((math.sin(a) * 0.08, 0.04, 1.73), (math.sin(a) * 1.2, 0.5, 1.0), 0.22 + (3 - abs(i - 3)) * 0.04, 0.02), "glow", "crest")
         crystals(r, "spine_03", (0, 0.12, 1.33), 5, 0.18, rnd, up=(0, 1, 0.6))
-    elif kind == "broodling":
-        infected(r, rags=False, claws=True)
-        for bone, c in (("spine_03", (0, 0.14, 1.32)), ("spine_02", (0.1, -0.12, 1.15)), ("Head", (0.05, 0.02, 1.76)),
-                        ("upperarm_l", (0.32, 0.06, 1.47)), ("thigh_r", (-0.13, 0.0, 0.7))):
-            blisters(r, bone, c, 6, 0.05, rnd, spread=0.08)
-        crystals(r, "spine_03", (0, 0.15, 1.36), 6, 0.2, rnd, up=(0, 1, 0.9))
     elif kind == "brute":
         infected(r, rags=False)
         r.clothe("rags", lambda p: 0.55 < p.z < 1.05 and _h(p, 5) != 0, 0.015, "rags", wrinkle=0.012)
@@ -780,7 +774,6 @@ def build_civilian():
 
 # --- creatures on their own rigs -----------------------------------------------------------
 
-SPIDER = "Quaternius_AnimatedEnemies_polypizza_glb/Spider.glb"
 
 
 class Creature(Rig):
@@ -886,34 +879,10 @@ class Creature(Rig):
 
 def build_creature(kind):
     rnd = random.Random(sum(map(ord, kind)))
-    if kind == "lurker":
-        r = Creature(kind, SPIDER, 1.7)
-        ab, th, hd = r.at("Abdomen"), r.at("Thorax"), r.at("Head")
-        crystals(r, "Abdomen", ab + Vector((0, 0.18, 0.2)), 7, 0.26, rnd, up=(0, 0.6, 1))
-        blisters(r, "Abdomen", ab + Vector((0, 0.25, 0.05)), 8, 0.05, rnd, spread=0.14)
-        blisters(r, "Head", hd + Vector((0, -0.05, 0.05)), 4, 0.03, rnd, spread=0.05)
-        crystals(r, "Thorax", th + Vector((0, 0, 0.12)), 3, 0.14, rnd, up=(0, 0.2, 1))
-    elif kind in CREATURES:
-        CREATURES[kind](rnd)
-        return
-    else:   # burrower: bigger, armoured, ridged for digging
-        r = Creature(kind, SPIDER, 2.2)
-        ab, th, hd = r.at("Abdomen"), r.at("Thorax"), r.at("Head")
-        bm = G.sphere(0.42, tuple(ab + Vector((0, 0.15, 0.12))), (1.0, 1.25, 0.6), segs=16, rings=10)
-        G.bend_noise(bm, 0.04, seed=8)
-        r.add("Abdomen", bm, "chitin")
-        for i in range(6):
-            p = ab + Vector((0, -0.2 + i * 0.13, 0.32 - abs(i - 2.5) * 0.04))
-            r.add("Abdomen", G.shard(tuple(p), (0, 0.4, 1), 0.24 - abs(i - 2.5) * 0.03, 0.04), "glow")
-        for s in (-1, 1):
-            r.add("Head", G.shard(tuple(hd + Vector((0.08 * s, -0.12, -0.05))), (0.4 * s, -1, -0.3), 0.3, 0.04), "chitin", "mandibles")
-        blisters(r, "Thorax", th + Vector((0, 0, 0.15)), 6, 0.05, rnd, spread=0.12)
-    r.export()
+    CREATURES[kind](rnd)
 
 
 WOLF = "Quaternius_AnimatedAnimalPack_polypizza_glb/Wolf.glb"
-SNAKE = "Quaternius_AnimatedEnemies_polypizza_glb/Snake.glb"
-RAT = "Quaternius_AnimatedEnemies_polypizza_glb/Rat.glb"
 
 
 def _hound(rnd):
@@ -927,37 +896,6 @@ def _hound(rnd):
     r.export()
 
 
-def _hooker(rnd):
-    """Hooker: a snake body (coil, strike, lunge) with a barbed spine and glowing sacs."""
-    r = Creature("hooker", SNAKE, 1.7, roles={"DarkGreen": "flesh", "LightGreen": "skin", "Red": "flesh_raw", "Teeth": "chitin",
-                                              "Purple": "flesh_raw", "Yellow": "chitin", "DarkRed": "flesh_raw"},
-                 keep_actions=lambda n: "|" in n)
-    ch, hd = r.at("Chest"), r.at("Head")
-    crystals(r, "Chest", ch + Vector((0, 0.12, 0.06)), 6, 0.2, rnd, up=(0, 0.5, 1))
-    blisters(r, "Body", r.at("Body") + Vector((0, 0.05, 0.08)), 6, 0.05, rnd, spread=0.1)
-    for s_ in (-1, 1):
-        r.add("Head", G.shard(tuple(hd + Vector((0.05 * s_, -0.08, 0.02))), (0.5 * s_, -1, 0.2), 0.22, 0.03), "chitin", "barbs")
-    r.export()
-
-
-def _broodling(rnd):
-    """Broodling: a rat-sized scurrying thing, bare flesh with a spore sac on its back."""
-    r = Creature("broodling", RAT, 0.8, roles={"Grey": "flesh", "Pink": "flesh_raw"}, keep_actions=lambda n: "|" in n)
-    to = r.at("Torso")
-    blisters(r, "Torso", to + Vector((0, 0.04, 0.1)), 4, 0.04, rnd, spread=0.06)
-    crystals(r, "Back", r.at("Back") + Vector((0, 0.0, 0.08)), 3, 0.1, rnd, up=(0, 0.3, 1))
-    r.export()
-
-
-def _stalker(rnd):
-    """Stalker: a tall teal-black predator on its own rig (Alien Ninja Creature, CC BY, Jungle Jim)
-    with its own idle, walk, run and strike clips."""
-    r = Creature("stalker", "sk/stalker_src.glb", 1.4, tex_role="body",
-                 renames={"A_walk_F": "Stalker_Idle", "A_run_F": "Stalker_Walk", "A_atk_01": "Stalker_Attack", "A_defence": "Stalker_Hitreact"},
-                 keep_actions=lambda n: n.startswith("Stalker_"))
-    r.export()
-
-
 def _sk_body(kind, src, height, keep=None, slices=None, renames=None):
     """A textured Sketchfab humanoid or creature, scaled to `height` metres, all its own clips kept."""
     Creature(kind, "sk/%s.glb" % src, 0, tex_role="body", height=height, keep_actions=keep, slices=slices, renames=renames).export()
@@ -966,12 +904,11 @@ def _sk_body(kind, src, height, keep=None, slices=None, renames=None):
 # One-clip Sketchfab bodies: the clip serves as idle and walk, the game adds procedural lunge,
 # stagger and topple (see SkinnedBody.creature_clips).
 CREATURES = {"cutter": lambda rnd: _sk_body("cutter", "axe_brute", 1.9, keep=lambda n: False),
-             "hush": lambda rnd: _sk_body("hush", "numen_drone", 1.9, slices={"Hush_Walk": (1, 29)}),
              "loader": lambda rnd: _sk_body("loader", "mech_drone", 2.1, renames={"Take 001": "Loader_Idle"}),
              "sterilizer": lambda rnd: _sk_body("sterilizer", "hazmat_zombie", 1.9, renames={
                  "Zombie_Idle": "Sterilizer_Idle", "Zombie_Walk_Root": "Sterilizer_Walk", "Zombie_Skill": "Sterilizer_Attack",
                  "Zombie_EnemySpotted": "Sterilizer_Hitreact"}),
-             "hound": _hound, "hooker": _hooker, "broodling": _broodling, "stalker": _stalker}
+             "hound": _hound}
 
 NAMES = {
     "anims": lambda: (build_anims(UAL1, CLIPS_UAL1, "anims_ual1"), build_anims(UAL2, CLIPS_UAL2, "anims_ual2")),
@@ -985,7 +922,7 @@ NAMES = {
 }
 for _k in ("runner", "shrieker", "brood_mother"):
     NAMES[_k] = (lambda k: lambda: build_infected(k))(_k)
-for _k in ("lurker", "burrower", "hound", "hooker", "broodling", "stalker", "cutter", "hush", "loader", "sterilizer"):
+for _k in ("hound", "cutter", "loader", "sterilizer"):
     NAMES[_k] = (lambda k: lambda: build_creature(k))(_k)
 NAMES["hulk"] = lambda: build_infected("brute", out="hulk")
 for _k in ("fallen", "sharpshooter", "colonel_hale"):
