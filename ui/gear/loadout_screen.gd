@@ -1,10 +1,12 @@
 extends Control
-## Loadout screen (from the map, or during REWARD): squad bar, the selected soldier as a silhouette between two slot
-## columns (gear on the left, guns and what hangs on them on the right; spare guns ride in the stash), pockets, the Build column (roles, and what the gear makes and reads), and the shared
-## 4-item stash, and the soldier's three mutation slots. Drag a stash item onto a slot to equip it (the old item swaps into the stash),
-## drag a slot onto the stash to store it, or click a stash item then a slot. While dragging or
-## hovering a stash item, the tag strip previews the change (2→3 in gold) and the slots that
-## feed that tag light up. Only soldiers a local player controls can be changed.
+## Loadout screen (from the map, or during REWARD): squad bar, the selected soldier's slots in two
+## columns (worn gear on the left, guns and what hangs on them on the right; spare guns ride in the
+## stash), then a side column with the build at a glance (roles, and what the gear makes and reads),
+## the three mutation slots and the pockets, and along the bottom the shared 4-item stash. Every
+## tile leads with the item's art. Drag a stash item onto a slot to equip it (the old item swaps
+## into the stash), drag a slot onto the stash to store it, or click a stash item. While dragging or
+## hovering a stash item, the slot it goes to and the slots sharing its tag light up. Only soldiers
+## a local player controls can be changed.
 
 signal closed
 
@@ -12,10 +14,16 @@ const Tips := preload("res://ui/tips/tips.gd")
 const UI := preload("res://ui/gear/gear_ui.gd")
 const Styles := preload("res://ui/styles.gd")
 const W := preload("res://ui/widgets.gd")
+const IconArt := preload("res://ui/icon_art.gd")
+const Icons := preload("res://ui/icons.gd")
+const Backdrop := preload("res://ui/backdrop.gd")
+
+## Tile height of a gear slot, and of the smaller mutation tiles beside them.
+const SLOT_H := 82.0
+const MUT_H := 64.0
 
 const LEFT_SLOTS: Array[String] = ["head", "body", "offhand", "utility", "utility2"]
 const RIGHT_SLOTS: Array[String] = ["gun", "weapon", "ammo", "melee", "keystone"]
-const PARTS := {"head": ["head"], "body": ["body"], "arms": ["offhand", "melee", "gun", "weapon", "ammo"], "legs": ["utility", "utility2"]}
 
 var run: RunState
 var session
@@ -32,9 +40,9 @@ var _name: Label
 var _sub: Label
 var _col_l: VBoxContainer
 var _col_r: VBoxContainer
-var _figure: Control
-var _muts: HBoxContainer      # the three mutation slots
-var _pockets: HBoxContainer
+var _portrait: W.Portrait
+var _muts: VBoxContainer      # the three mutation slots
+var _pockets: HFlowContainer
 var _tags: VBoxContainer
 var _stash_row: HBoxContainer
 var _stash_title: Label
@@ -66,11 +74,11 @@ func setup(r: RunState, s) -> void:
 static func open_over(host: Control, r: RunState, s, sid := -1) -> Control:
 	var scr: Control = load("res://ui/gear/loadout_screen.gd").new()
 	scr.name = "LoadoutOverlay"
+	scr.add_to_group("loadout_overlay")   # the pick under it leaves the keys alone
 	# Above everything on the host, lifted reward cards included, on a solid backdrop.
 	scr.z_index = 10
 	host.add_child(scr)
 	scr.setup(r, s)
-	(scr.get_child(0) as ColorRect).color.a = 1.0
 	if sid != -1 and not r.get_soldier(sid).is_empty():
 		scr.focus(sid)
 	scr.closed.connect(scr.queue_free)
@@ -121,14 +129,19 @@ func _queue_refresh() -> void:
 
 # --- Layout ----------------------------------------------------------------------------
 
+## A small caption over a group in the side column.
+func _heading(text: String) -> Control:
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_top", 8)
+	m.add_child(UI.caps(text, 15, UI.DIM))
+	return m
+
+
 func _build() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	theme = preload("res://ui/styles.gd").make_theme()
-	var bg := ColorRect.new()
-	bg.color = Color(UI.BG, 0.96)
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
+	add_child(Backdrop.make(UI.AMBER, Vector2(0.3, 0.0), 0.12))
 	_fit = W.FitBox.new()
 	_fit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_fit)
@@ -154,7 +167,7 @@ func _build() -> void:
 	_supplies = UI.mono("", 16, UI.AMBER)
 	_supplies.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(_supplies)
-	var back := UI.button("Close" if fight != null else "Back", true, "Esc")
+	var back := UI.button("CLOSE" if fight != null else "BACK", true, "Esc")
 	_back = back
 	back.pressed.connect(_close)
 	head.add_child(back)
@@ -168,45 +181,44 @@ func _build() -> void:
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(body)
 	var left := VBoxContainer.new()
-	left.add_theme_constant_override("separation", 10)
+	left.add_theme_constant_override("separation", 16)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(left)
+	var who := HBoxContainer.new()
+	who.add_theme_constant_override("separation", 18)
+	_portrait = W.Portrait.new(84)
+	who.add_child(_portrait)
+	var who_text := VBoxContainer.new()
+	who_text.add_theme_constant_override("separation", 0)
+	who_text.alignment = BoxContainer.ALIGNMENT_CENTER
+	who_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	who.add_child(who_text)
+	left.add_child(who)
 	var name_row := HBoxContainer.new()
 	name_row.add_theme_constant_override("separation", 14)
-	_name = UI.caps("", 44)
+	_name = UI.caps("", 40)
 	name_row.add_child(_name)
-	_sub = UI.caps("", 15, UI.DIM)
-	_sub.size_flags_vertical = Control.SIZE_SHRINK_END
+	_sub = UI.caps("", 16, UI.DIM)
+	_sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	name_row.add_child(_sub)
-	left.add_child(name_row)
+	who_text.add_child(name_row)
 	_passive_box = VBoxContainer.new()
-	left.add_child(_passive_box)
-	# The soldier between two slot columns: head, body, offhand and utility on the left, the
-	# guns and what hangs on them on the right.
+	who_text.add_child(_passive_box)
+	# Two slot columns: head, body, offhand and utility on the left, the guns and what hangs on
+	# them on the right.
 	var sil := HBoxContainer.new()
-	sil.add_theme_constant_override("separation", 14)
+	sil.add_theme_constant_override("separation", 12)
 	_col_l = VBoxContainer.new()
 	_col_l.add_theme_constant_override("separation", 8)
 	_col_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sil.add_child(_col_l)
-	_figure = preload("res://ui/gear/soldier_silhouette.gd").new()
-	sil.add_child(_figure)
 	_col_r = VBoxContainer.new()
 	_col_r.add_theme_constant_override("separation", 8)
 	_col_r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sil.add_child(_col_r)
 	left.add_child(sil)
-	_muts = HBoxContainer.new()
-	_muts.add_theme_constant_override("separation", 10)
-	left.add_child(_muts)
-	left.add_child(UI.caps("Pockets", 13, UI.DIM))
-	_pockets = HBoxContainer.new()
-	_pockets.add_theme_constant_override("separation", 10)
-	left.add_child(_pockets)
-	_build_box = VBoxContainer.new()
-	_build_box.add_theme_constant_override("separation", 4)
-	left.add_child(_build_box)
 	_toast = UI.label("", 15, UI.AMBER, "bold")
+	_toast.modulate.a = 0.0
 	left.add_child(_toast)
 	var tag_panel := PanelContainer.new()
 	tag_panel.custom_minimum_size = Vector2(470, 0)
@@ -219,7 +231,22 @@ func _build() -> void:
 	tag_panel.add_theme_stylebox_override("panel", tag_sb)
 	_tags = VBoxContainer.new()
 	_tags.add_theme_constant_override("separation", 2)
-	tag_panel.add_child(_tags)
+	var side_col := VBoxContainer.new()
+	side_col.add_theme_constant_override("separation", 10)
+	tag_panel.add_child(side_col)
+	side_col.add_child(_tags)
+	side_col.add_child(_heading("Mutations"))
+	_muts = VBoxContainer.new()
+	_muts.add_theme_constant_override("separation", 8)
+	side_col.add_child(_muts)
+	side_col.add_child(_heading("Pockets"))
+	_pockets = HFlowContainer.new()
+	_pockets.add_theme_constant_override("h_separation", 26)
+	_pockets.add_theme_constant_override("v_separation", 8)
+	side_col.add_child(_pockets)
+	_build_box = VBoxContainer.new()
+	_build_box.add_theme_constant_override("separation", 4)
+	side_col.add_child(_build_box)
 	body.add_child(tag_panel)
 	# Stash.
 	var st := VBoxContainer.new()
@@ -227,12 +254,12 @@ func _build() -> void:
 	st.visible = fight == null
 	st.add_theme_constant_override("separation", 8)
 	var st_head := HBoxContainer.new()
-	_stash_title = UI.caps("", 13, UI.DIM)
+	_stash_title = UI.caps("", 15, UI.DIM)
 	st_head.add_child(_stash_title)
 	var sp2 := Control.new()
 	sp2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	st_head.add_child(sp2)
-	st_head.add_child(UI.label("Click a stash item to equip it, or drag gear between a soldier and the stash. Anyone in the squad can take from it.", 13, UI.FAINT))
+	st_head.add_child(UI.label("Click to equip, or drag to and from a slot", 15, UI.FAINT))
 	st.add_child(st_head)
 	_stash_row = HBoxContainer.new()
 	_stash_row.add_theme_constant_override("separation", 12)
@@ -271,8 +298,8 @@ func _refresh() -> void:
 	if not pas.is_empty():
 		var line := HBoxContainer.new()
 		line.add_theme_constant_override("separation", 10)
-		line.add_child(UI.label(str(pas.name), 14, UI.TEXT, "bold"))
-		line.add_child(UI.text(str(pas.desc), 14, UI.DIM, 560))
+		line.add_child(UI.label(str(pas.name), 16, UI.TEXT, "bold"))
+		line.add_child(UI.text(str(pas.desc), 16, UI.DIM, 640))
 		_passive_box.add_child(line)
 	_name.text = UI.short_name(r).to_upper()
 	var rank = r.get("prog", {}).get("rank", null) if r.get("prog") is Dictionary else null
@@ -286,7 +313,7 @@ func _refresh() -> void:
 		_col_r.add_child(_slot_tile(r, slot, feeding))
 	for slot in MutationData.SLOTS:
 		_muts.add_child(_mutation_tile(r, slot))
-	_figure.setup(_lit_parts(r))
+	_portrait.setup(str(r.kind), UI.player_color(r.owner), int(r.get("infection", 0)))
 	var ps := Loadout.pockets(r)
 	for i in ps.size():
 		_pockets.add_child(_pocket_tile(ps[i]))
@@ -312,17 +339,6 @@ func _live(r: Dictionary) -> Dictionary:
 ## Slot tiles on screen, in no particular order (the tests and the drop checks walk them).
 func slot_tiles() -> Array:
 	return (_col_l.get_children() + _col_r.get_children()).filter(func(c): return c is DropTile)
-
-
-## Which body parts of the figure have something on them.
-func _lit_parts(r: Dictionary) -> Dictionary:
-	var out := {}
-	for part in PARTS:
-		out[part] = PARTS[part].any(func(slot): return Loadout.item_at(r, slot) != null)
-	var grafts := Grafts.of(r)
-	out["arms"] = out.arms or grafts.has("arm")
-	out["legs"] = out.legs or grafts.has("legs")
-	return out
 
 
 func _player_name(p: int) -> String:
@@ -393,7 +409,7 @@ func _preview_tags() -> Array:
 func _slot_tile(r: Dictionary, slot: String, feeding: Array) -> Control:
 	var it = Loadout.item_at(r, slot)
 	var t := DropTile.new()
-	t.custom_minimum_size = Vector2(0, 84)
+	t.custom_minimum_size = Vector2(0, SLOT_H)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var target_slot := _preview_id != "" and GearData.slots_for(GearData.slot_of(_preview_id)).has(slot)
 	var feeds := it != null and GearData.tags_of(it.id).any(func(x): return feeding.has(x))
@@ -404,47 +420,27 @@ func _slot_tile(r: Dictionary, slot: String, feeding: Array) -> Control:
 		bg = UI.HELD
 	elif feeds:
 		border = GearData.tag_color(feeding[0])
-	var sb := UI.box(bg, border, 2 if target_slot else 1, 0, 14)
+	if it == null and not target_slot:   # an open slot is an outline, so what is worn stands out
+		bg = Color(UI.PANEL_SOFT, 0.25)
+		border = Styles.BORDER_SOFT
+	var sb := UI.box(bg, border, 2 if target_slot else 1, 0, 10)
 	if it != null and GearData.rarity_of(it.id) == "keystone":
 		sb.border_color = UI.AMBER if target_slot else UI.rarity_color("keystone")
 		sb.set_border_width_all(2)
 	t.add_theme_stylebox_override("panel", sb)
 	if _preview_id != "" and not target_slot and not feeds:
 		t.modulate.a = 0.55
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
-	var head := HBoxContainer.new()
-	head.add_child(UI.label(GearData.SLOT_NAMES[slot].to_upper(), 11, UI.FAINT, "mono"))
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(sp)
-	if it != null:
-		var rar := GearData.rarity_of(it.id)
-		head.add_child(UI.caps(_rarity_text(it), 12, UI.rarity_color(rar)))
-	v.add_child(head)
 	if it == null:
-		v.add_child(UI.caps("Empty", 20, UI.FAINT))
-		if target_slot:
-			v.add_child(UI.label("Drop to equip " + GearData.item_name(_preview_id), 13, UI.AMBER))
+		t.add_child(_face("", UI.SLOT_ICONS[slot], UI.FAINT, GearData.SLOT_NAMES[slot], "", "", UI.FAINT, []))
 	else:
-		v.add_child(UI.wrap(UI.caps(GearData.item_name(it.id), 20), 260))
-		if target_slot:
-			v.add_child(UI.label("Drop to swap. %s goes to the stash." % GearData.item_name(it.id), 13, UI.AMBER))
-		var tags := HBoxContainer.new()
-		tags.add_theme_constant_override("separation", 4)
-		for tg in GearData.tags_of(it.id):
-			tags.add_child(UI.tag_chip(tg))
-		v.add_child(tags)
+		var extra: Array = GearData.tags_of(it.id).map(func(tg): return UI.tag_chip(tg))
 		if slot == "gun":
-			v.add_child(UI.mag_row(Weapons.mag_for(it.id, str(r.kind)), 11.0))
+			extra.append(UI.mag_row(Weapons.mag_for(it.id, str(r.kind)), 12.0))
 			t.tooltip_text = "%s\nMagazine: %d rounds\n%s" % [GearData.item_name(it.id), Weapons.mag_for(it.id, str(r.kind)), GearData.desc(it.id)]
 		else:
 			t.tooltip_text = "%s\n%s" % [_full_name(it), GearData.desc(it.id, int(it.get("oc", 0)))]
+		t.add_child(_item_face(it, slot, extra))
 		_tag_terms(t, r, GearData.tags_of(it.id))
-	for n in v.find_children("*", "Control", true, false):
-		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	t.add_child(v)
 	var editable := _can_edit(r)
 	var sid: int = r.id
 	if editable and it != null and slot != "gun":
@@ -466,6 +462,49 @@ func _slot_tile(r: Dictionary, slot: String, feeding: Array) -> Control:
 	return t
 
 
+## What every tile shows: the art at the left, then the slot (with a note at the far end), the name
+## and a row of small parts (tags, a magazine). An open slot has only its glyph and the slot name.
+func _face(art: String, glyph: String, col: Color, slot: String, title: String, note: String, note_col: Color, extra: Array, art_w := 92.0) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 14)
+	var pic := TileArt.new()
+	pic.art = art
+	pic.glyph = glyph
+	pic.color = col
+	pic.custom_minimum_size = Vector2(art_w, 0)
+	h.add_child(pic)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(v)
+	if title == "":
+		v.add_child(UI.caps(slot, 16, UI.FAINT))
+	else:
+		var head := HBoxContainer.new()
+		var cap := UI.caps(slot, 13, UI.FAINT)
+		cap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(cap)
+		head.add_child(UI.caps(note, 13, note_col))
+		v.add_child(head)
+		v.add_child(UI.wrap(UI.caps(title, 20), 150))
+	if not extra.is_empty():
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		for e in extra:
+			row.add_child(e)
+		v.add_child(row)
+	for n in h.find_children("*", "Control", true, false):
+		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return h
+
+
+func _item_face(it: Dictionary, slot: String, extra: Array) -> Control:
+	var rar := UI.rarity_color(GearData.rarity_of(it.id))
+	return _face("items/" + str(it.id), UI.SLOT_ICONS.get(slot, "gadget"), rar, GearData.SLOT_NAMES[slot], GearData.item_name(it.id), _rarity_text(it), rar, extra)
+
+
 ## The overclock's name for a tile header, else the item's rarity.
 func _rarity_text(it: Dictionary) -> String:
 	var oc := Overclock.branch_name(it.id, int(it.get("oc", 0)))
@@ -482,24 +521,29 @@ func _can_hold(r: Dictionary, id: String) -> bool:
 	return not Weapons.is_item(id) or Weapons.can_carry(str(r.get("kind", "")), id)
 
 
+## A pocket: the item's art, its name and how many are left. No box, they are small things.
 func _pocket_tile(p) -> Control:
-	var t := PanelContainer.new()
-	t.custom_minimum_size = Vector2(150, 74)
-	t.add_theme_stylebox_override("panel", UI.box(UI.PANEL_SOFT, UI.BORDER, 1, 0, 10))
-	var v := VBoxContainer.new()
-	v.add_child(UI.label("POCKET", 11, UI.FAINT, "mono"))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	var pic := TileArt.new()
+	pic.custom_minimum_size = Vector2(40, 44)
+	pic.glyph = "consumable"
+	pic.color = UI.FAINT
+	h.add_child(pic)
 	if p == null:
-		v.add_child(UI.caps("Empty", 16, UI.FAINT))
+		h.add_child(UI.caps("Open", 16, UI.FAINT))
 	else:
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 8)
-		h.add_child(UI.caps(GearData.item_name(p.id), 17))
-		h.add_child(UI.mono("×%d" % int(p.charges), 13, UI.DIM))
-		v.add_child(h)
-		t.tooltip_text = GearData.desc(p.id)
-	Tips.term(t, "pocket")
-	t.add_child(v)
-	return t
+		pic.art = "items/" + str(p.id)
+		pic.color = UI.TEXT
+		h.add_child(UI.caps(GearData.item_name(p.id), 16))
+		h.add_child(UI.mono("×%d" % int(p.charges), 16, UI.DIM))
+		h.tooltip_text = GearData.desc(p.id)
+	for n in h.get_children():
+		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		n.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.mouse_filter = Control.MOUSE_FILTER_PASS
+	Tips.term(h, "pocket")
+	return h
 
 
 ## Hover card for a gear tile: the item text, then its tag with this soldier's count.
@@ -513,7 +557,7 @@ func _tag_terms(t: Control, r: Dictionary, tags: Array) -> void:
 
 ## The build at a glance: what the soldier wears in each role, then the statuses their gear makes and reads.
 func _build_tags(r: Dictionary) -> void:
-	_tags.add_child(UI.caps("Build · " + UI.short_name(r), 13, UI.DIM))
+	_tags.add_child(UI.caps("Build", 15, UI.DIM))
 	var by := BuildRead.by_role(r)
 	var new_role := GearData.role_of(_preview_id)
 	for role in GearData.ROLES:
@@ -527,7 +571,7 @@ func _build_tags(r: Dictionary) -> void:
 func _role_row(role: String, ids: Array, preview: String) -> Control:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 12)
-	h.custom_minimum_size.y = 46
+	h.custom_minimum_size.y = 32
 	var head := RoleMark.labelled(role, UI.TEXT if not ids.is_empty() or preview != "" else UI.FAINT)
 	head.custom_minimum_size.x = 104
 	h.add_child(head)
@@ -538,9 +582,9 @@ func _role_row(role: String, ids: Array, preview: String) -> Control:
 	flow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for id in ids:
 		if id != preview:
-			flow.add_child(UI.caps(GearData.item_name(id), 14, GearData.tag_color(GearData.ITEMS[id].tag)))
+			flow.add_child(UI.caps(GearData.item_name(id), 15, GearData.tag_color(GearData.ITEMS[id].tag)))
 	if preview != "":
-		flow.add_child(UI.caps(GearData.item_name(preview), 14, UI.AMBER))
+		flow.add_child(UI.caps(GearData.item_name(preview), 15, UI.AMBER))
 	h.add_child(flow)
 	return h
 
@@ -548,7 +592,7 @@ func _role_row(role: String, ids: Array, preview: String) -> Control:
 func _link_line(title: String, links: Array, side: String) -> Control:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 12)
-	var cap := UI.caps(title, 12, UI.FAINT)
+	var cap := UI.caps(title, 14, UI.FAINT)
 	cap.custom_minimum_size.x = 104
 	h.add_child(cap)
 	var flow := HFlowContainer.new()
@@ -557,9 +601,9 @@ func _link_line(title: String, links: Array, side: String) -> Control:
 	flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var coming: Array = GearData.get_item(_preview_id).get(side, []) if _preview_id != "" else []
 	for l in BuildRead.shown(links + coming):
-		flow.add_child(UI.caps(BuildRead.link_name(l), 14, BuildRead.link_color(l) if links.has(l) else UI.AMBER))
+		flow.add_child(UI.caps(BuildRead.link_name(l), 15, BuildRead.link_color(l) if links.has(l) else UI.AMBER))
 	if flow.get_child_count() == 0:
-		flow.add_child(UI.caps("Nothing yet", 14, UI.FAINT))
+		flow.add_child(UI.caps("Nothing yet", 15, UI.FAINT))
 	h.add_child(flow)
 	return h
 
@@ -568,8 +612,8 @@ func _build_summary(_r: Dictionary) -> void:
 	var d: Array = run.modifiers.get("doctrines", [])
 	if not d.is_empty():
 		var names := d.map(func(id): return GearData.DOCTRINES.get(id, {}).get("name", id))
-		_build_box.add_child(UI.caps("Squad Doctrines", 13, UI.DIM))
-		_build_box.add_child(UI.label(", ".join(names), 14, UI.TEXT))
+		_build_box.add_child(UI.caps("Squad Doctrines", 15, UI.DIM))
+		_build_box.add_child(UI.label(", ".join(names), 16, UI.TEXT))
 
 
 ## One mutation slot: the tier it wakes at, and what grows (or is bolted on) there. Bright while
@@ -580,67 +624,31 @@ func _mutation_tile(r: Dictionary, slot: String) -> Control:
 	var awake := id != "" and Infection.tier(int(r.get("infection", 0))) >= MutationData.awake_at(id)
 	var col := UI.FAINT if id == "" else (Styles.STEEL if machine else (UI.TEAL if awake else Styles.TEAL_DIM))
 	var t := PanelContainer.new()
-	t.custom_minimum_size = Vector2(0, 84)
+	t.custom_minimum_size = Vector2(0, MUT_H)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	t.add_theme_stylebox_override("panel", UI.box(UI.PANEL_SOFT, UI.BORDER, 1, 0, 14))
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
-	var head := HBoxContainer.new()
-	head.add_child(UI.label(slot.to_upper(), 11, UI.FAINT, "mono"))
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(sp)
-	if id != "":
-		head.add_child(UI.caps("Machine" if machine else ("Awake" if awake else "Dormant"), 12, col))
-	v.add_child(head)
-	v.add_child(UI.caps(MutationData.get_def(id).name if id != "" else "Empty", 20, col))
+	var worn := id != ""
+	t.add_theme_stylebox_override("panel", UI.box(UI.PANEL_SOFT if worn else Color(UI.PANEL_SOFT, 0.25), UI.BORDER if worn else Styles.BORDER_SOFT, 1, 0, 8))
+	t.add_child(_face("", MutationBrief.mutation(id).icon if worn else "mutation", col, slot, MutationData.get_def(id).name if worn else "",
+		"Machine" if machine else ("Awake" if awake else "Asleep"), col, [], 56.0))
 	if id != "":
 		t.tooltip_text = "%s\n%s Drawback: %s" % [MutationData.get_def(id).name, MutationData.get_def(id).desc, MutationData.get_def(id).drawback]
 	Tips.term(t, "machine_part" if machine else "mutation", {"value": int(r.get("infection", 0))})
-	for n in v.find_children("*", "Control", true, false):
-		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	t.add_child(v)
 	return t
-
-
-func _bonus_line(text: String, col: Color) -> Control:
-	var l := UI.text(text, 13, col, 420)
-	var m := MarginContainer.new()
-	m.add_theme_constant_override("margin_left", 30)
-	m.add_theme_constant_override("margin_bottom", 4)
-	m.add_child(l)
-	return m
 
 
 func _build_stash(r: Dictionary) -> void:
 	var st := Loadout.stash(run)
-	_stash_title.text = "SHARED STASH · %d / %d" % [st.size(), GearData.STASH_SIZE]
+	_stash_title.text = "SHARED STASH  %d / %d" % [st.size(), GearData.STASH_SIZE]
 	var editable := _can_edit(r)
 	for i in GearData.STASH_SIZE:
 		var t := DropTile.new()
-		t.custom_minimum_size = Vector2(0, 96)
+		t.custom_minimum_size = Vector2(0, SLOT_H)
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 4)
 		if i < st.size():
 			var it: Dictionary = st[i]
-			var rar := GearData.rarity_of(it.id)
 			var held := i == _held
 			t.add_theme_stylebox_override("panel", UI.box(UI.HELD if held else UI.PANEL_SOFT, UI.AMBER if held else UI.BORDER, 2 if held else 1, 0, 10))
-			var head := HBoxContainer.new()
-			head.add_child(UI.label(GearData.SLOT_NAMES[GearData.slot_of(it.id)].to_upper(), 11, UI.FAINT, "mono"))
-			var sp := Control.new()
-			sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			head.add_child(sp)
-			head.add_child(UI.caps(_rarity_text(it), 12, UI.rarity_color(rar)))
-			v.add_child(head)
-			v.add_child(UI.caps(GearData.item_name(it.id), 19))
-			var tags := HBoxContainer.new()
-			tags.add_theme_constant_override("separation", 4)
-			for tg in GearData.tags_of(it.id):
-				tags.add_child(UI.tag_chip(tg))
-			v.add_child(tags)
+			t.add_child(_item_face(it, GearData.slot_of(it.id), GearData.tags_of(it.id).map(func(tg): return UI.tag_chip(tg))))
 			t.tooltip_text = "%s\n%s" % [_full_name(it), GearData.desc(it.id, int(it.get("oc", 0)))]
 			# The stash is shared: viewing a teammate's soldier you can still pick from it. A click
 			# equips straight onto the soldier on screen (the old item swaps into the stash); from a
@@ -674,13 +682,7 @@ func _build_stash(r: Dictionary) -> void:
 				Tips.compare(t, func() -> Dictionary: return GearCompare.compare(run, who, card), UI.player_color(who.owner),
 					"Click to equip on %s." % UI.short_name(who))
 		else:
-			t.add_theme_stylebox_override("panel", UI.box(Color(0, 0, 0, 0), UI.BORDER, 1, 0, 10))
-			t.modulate.a = 0.5
-			v.add_child(UI.label("EMPTY", 11, UI.FAINT, "mono"))
-		for n in v.find_children("*", "Control", true, false):
-			n.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		t.add_child(v)
+			t.add_theme_stylebox_override("panel", UI.box(Color(UI.PANEL_SOFT, 0.25), Styles.BORDER_SOFT, 1, 0, 10))
 		t.can_drop = func(d) -> bool:
 			return editable and d is Dictionary and d.get("from") == "slot" and st.size() < GearData.STASH_SIZE
 		t.dropped = func(d) -> void: _unequip(str(d.slot))
@@ -762,6 +764,21 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 	if visible and ev.pressed and not ev.echo and ev.keycode == KEY_ESCAPE:
 		_close()
 		get_viewport().set_input_as_handled()
+
+
+## A tile's picture: generated item art tinted in its rarity colour, or a UI glyph.
+class TileArt:
+	extends Control
+
+	var art := ""
+	var glyph := ""
+	var color := Color.WHITE
+
+	func _draw() -> void:
+		if art != "" and IconArt.draw(self, art, Rect2(Vector2.ZERO, size), color):
+			return
+		var px := minf(minf(size.x, size.y), 40.0)
+		Icons.draw(self, glyph, Rect2((size - Vector2(px, px)) * 0.5, Vector2(px, px)), color, 2.0)
 
 
 ## A panel that can be dragged from and dropped onto, wired with callables.

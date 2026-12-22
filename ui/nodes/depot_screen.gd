@@ -25,6 +25,7 @@ func _build(into: VBoxContainer) -> void:
 		into.add_child(header("Supply depot · Act %d" % run.act, "Armorer: pick an overclock", NodeUi.AMBER, wallet(), "rank"))
 		var ctl: Control = Progression.pick_screen().new()
 		ctl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ctl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		ctl.custom_minimum_size = Vector2(0, 560)
 		into.add_child(ctl)
 		ctl.setup(run, session)

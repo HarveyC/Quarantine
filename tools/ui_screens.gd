@@ -23,7 +23,7 @@ const KEEP := ["SettingsHost", "Soundscape", "UiFeel", "Platform", "TermTips", "
 
 static func _screens() -> Array[String]:
 	var out: Array[String] = ["title", "lobby", "solo-lobby", "hotseat-lobby", "sound", "map", "map_start", "event", "depot", "depot_sell", "hospital",
-		"reward", "loadout", "doctrine", "kit", "rankup", "rankup_reward", "hud", "aim", "quick", "debrief", "lost",
+		"reward", "loadout", "doctrine", "kit", "rankup", "rankup_reward", "hospital_train", "depot_overclock", "hud", "aim", "quick", "debrief", "lost",
 		"runend", "pause", "settings_graphics", "settings_audio", "settings_gameplay", "settings_accessibility",
 		"settings_controls", "depot_mutated", "hospital_mutated", "reward_mutated", "loadout_mutated", "hq_unlocks", "hq_severity", "hq_record", "hq_achievements", "archive", "story",
 		"ending_vote", "offer_training", "reward_compare", "mutation_compare", "guns_compare", "kit_compare", "reward_loadout", "depot_compare",
@@ -227,6 +227,24 @@ static func build(tree: SceneTree, screen: String, players := 2) -> void:
 			GearRun.state(run).offers.clear()
 			var ctl: Control = GearRun.reward_screen().new() if screen == "rankup_reward" else Progression.pick_screen().new()
 			_full_screen(root, ctl, run)
+		"hospital_train", "depot_overclock":
+			# The overclock pick as the node hosts it, right after the Train or Armorer buy.
+			var run := RunRules.new_run(players, 31)
+			GearRun.init_run(run)
+			RunRules.start_run(run)
+			run.phase = RunState.Phase.NODE
+			for id in ["incendiary_rounds", "kevlar_vest", "laser_sight"]:
+				Loadout.equip(run, run.squad()[0], id)
+			var kind := "hospital" if screen == "hospital_train" else "depot"
+			NodeRules.enter(run, kind, "")
+			Progression.grant_pick(run, run.squad()[0])
+			if kind == "hospital":
+				run.node_state.treated[run.squad()[0].id] = "train"
+			else:
+				run.node_state.stock[-1].type = "service"
+				run.node_state.stock[-1].id = "armorer"
+				run.node_state.stock[-1].sold = true
+			_full_screen(root, NodeRules.screen(kind).new(), run)
 		"hud", "aim", "quick", "debrief", "lost", "pause":
 			await _mission(tree, screen, players)
 		"hq_unlocks", "hq_severity", "hq_record", "hq_achievements":
