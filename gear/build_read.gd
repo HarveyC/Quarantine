@@ -5,7 +5,7 @@ extends RefCounted
 ## together: players find the combinations. Data only, no UI.
 
 const ROLE_LINES := {
-	"source": "Makes a status: a {tag_mark|Mark}, {burning|Burning}, {suppressed|Suppressed} and so on.",
+	"source": "Makes a status: a {tag_mark|Mark}, {burning|Burning}, {suppress|Suppressed} and so on.",
 	"relay": "Passes a status on: spreads it, or turns it into another one.",
 	"payoff": "Cashes a status in. Does nothing for a soldier who never makes one.",
 	"bend": "Changes a rule: reloading, cooldowns, or what ends your turn.",
