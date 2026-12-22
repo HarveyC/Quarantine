@@ -9,13 +9,19 @@ const W := preload("res://ui/widgets.gd")
 const Feel := preload("res://ui/ui_feel.gd")
 const SquadPanel := preload("res://ui/nodes/squad_panel.gd")
 const Tips := preload("res://ui/tips/tips.gd")
+const Backdrop := preload("res://ui/backdrop.gd")
+const SceneArt := preload("res://ui/scene_art.gd")
 const LoadoutScreen := preload("res://ui/gear/loadout_screen.gd")
 
 var run: RunState
 var session
 var _dirty := false
 var _body: VBoxContainer
-var _scroll: ScrollContainer
+## Menus never scroll: a crowded screen zooms out to fit instead.
+var _fit: W.FitBox
+var _backdrop: Control
+## The scene drawn behind the choices; art_window() makes the free area it shows through.
+var _art: SceneArt
 ## The squad column beside the choices, on screens that call with_squad() (else null).
 var squad_panel: SquadPanel
 ## The loadout opened over this screen (L or the header button), or null.
@@ -28,21 +34,19 @@ func setup(r: RunState, s) -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	theme = Styles.make_theme()
-	var bg := ColorRect.new()
-	bg.color = NodeUi.BG
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
+	_backdrop = Backdrop.make(NodeUi.DIM, Vector2(0.4, 0.3), 0.2)
+	add_child(_backdrop)
+	_art = SceneArt.new()
+	add_child(_art)
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 56 if side in ["left", "right"] else (18 if side == "top" else 12))
+		margin.add_theme_constant_override("margin_" + side, 56 if side in ["left", "right"] else (22 if side == "top" else 26))
 	add_child(margin)
-	_scroll = ScrollContainer.new()
-	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	margin.add_child(_scroll)
-	_body = NodeUi.vbox(14)
-	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_scroll.add_child(_body)
+	_fit = W.FitBox.new()
+	margin.add_child(_fit)
+	_body = NodeUi.vbox(16)
+	_fit.add_child(_body)
 	run.event.connect(_on_run_event)
 	rebuild()
 	if is_inside_tree():
@@ -70,14 +74,35 @@ func _rebuild_later() -> void:
 func rebuild() -> void:
 	NodeUi.clear(_body)
 	squad_panel = null
+	_art.window = null
 	if run.node_state.is_empty():
 		return
 	_build(_body)
+	_fit.refit()
 
 
 ## Subclasses fill the screen.
 func _build(_into: VBoxContainer) -> void:
 	pass
+
+
+## The screen's light and scene: `scene` is an id in assets/scenes, drawn in `col`.
+func set_scene(scene: String, col: Color, at := Vector2(0.4, 0.3), how := 0.22) -> void:
+	_backdrop.set_mood(col, at, how)
+	if _art.id != scene:
+		_art.show_scene(scene, col)
+
+
+## An empty stretch of the layout that takes whatever room is left and shows the scene.
+func art_window(min_h := 0.0) -> Control:
+	var c := Control.new()
+	c.name = "ArtWindow"
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.custom_minimum_size.y = min_h
+	c.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_art.window = c
+	return c
 
 
 func ns() -> Dictionary:
@@ -146,6 +171,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 ## next to that state. Hook choices to it with squad_panel.hook().
 func with_squad(main: Control) -> Control:
 	var row := NodeUi.hbox(28)
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	main.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(main)
 	squad_panel = SquadPanel.new()
@@ -204,12 +230,7 @@ func footer(note: String, can_leave := true, leave_text := "Leave") -> Control:
 		b.custom_minimum_size = Vector2(220, 50)
 		b.pressed.connect(submit.bind({"type": "node_leave", "player": p}))
 		row.add_child(b)
-	# The scroll box clips, so keep the leave buttons' glow clear of its right and bottom edges.
-	var pad := MarginContainer.new()
-	pad.add_theme_constant_override("margin_right", 22)
-	pad.add_theme_constant_override("margin_bottom", 22)
-	pad.add_child(row)
-	return pad
+	return row
 
 
 ## A teammate's state in the footer: their colour, name and a check once they're done.

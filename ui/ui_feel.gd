@@ -25,6 +25,24 @@ func _on_node_added(n: Node) -> void:
 	b.mouse_entered.connect(marks.hover.bind(true))
 	b.mouse_exited.connect(marks.hover.bind(false))
 	b.button_down.connect(_flash.bind(b))
+	b.resized.connect(fit_pill.bind(b))
+
+
+## A pill's two corners on one side must not quite meet, or the antialiasing doubles where they
+## touch and leaves a bright speck at the middle of each end. Gives pill styles the real radius.
+static func fit_pill(b: Control) -> void:
+	var r := maxi(1, ceili(b.size.y * 0.5) - 1)
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var sb := b.get_theme_stylebox(state) as StyleBoxFlat
+		if sb == null or sb.corner_radius_top_left == r:
+			continue
+		if sb.corner_radius_top_left < Styles.PILL and not sb.has_meta("pill"):
+			continue
+		if not b.has_theme_stylebox_override(state):
+			sb = sb.duplicate()   # shared through the theme
+			b.add_theme_stylebox_override(state, sb)
+		sb.set_corner_radius_all(r)
+		sb.set_meta("pill", true)
 
 
 static func _flash(b: BaseButton) -> void:

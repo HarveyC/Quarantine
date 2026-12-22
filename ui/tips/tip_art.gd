@@ -79,7 +79,7 @@ func _icon(id: String, c: Vector2, px: float, col: Color, width := 1.6) -> void:
 
 
 func _soldier(c: Vector2, col: Color, r := 6.0) -> void:
-	draw_circle(c + Vector2(0, -r * 1.7), r * 0.62, col)
+	draw_circle(c + Vector2(0, -r * 1.7), r * 0.62, col, true, -1.0, true)
 	draw_rect(Rect2(c.x - r * 0.6, c.y - r * 1.05, r * 1.2, r * 1.6), col)
 
 
@@ -194,18 +194,18 @@ func _flank() -> void:
 	var tc := o + (t + Vector2(0.5, 0.5)) * cell
 	draw_rect(Rect2(o + Vector2(t.x, t.y) * cell - Vector2(3, 0), Vector2(3, cell * 1.0)), Styles.TEXT.darkened(0.2))
 	draw_rect(Rect2(o + Vector2(t.x - 1, t.y) * cell, Vector2(3, cell)), Styles.TEXT.darkened(0.2))
-	draw_circle(tc, 4.5, Styles.DANGER_TEXT)
+	draw_circle(tc, 4.5, Styles.DANGER_TEXT, true, -1.0, true)
 	var blocked := o + Vector2(0.5, 1.5) * cell
-	draw_circle(blocked, 4.5, Styles.MUTED)
+	draw_circle(blocked, 4.5, Styles.MUTED, true, -1.0, true)
 	_dashed(blocked, tc - Vector2(8, 0), Styles.MUTED, 3.0, 1.2)
 	var flanker := o + Vector2(4.5, 4.5) * cell
-	draw_circle(flanker, 4.5, Styles.AMBER)
+	draw_circle(flanker, 4.5, Styles.AMBER, true, -1.0, true)
 	draw_line(flanker, tc + Vector2(0, 7), Styles.AMBER, 1.5)
 	_arrow_head(tc + Vector2(0, 6), Vector2(0, -1), Styles.AMBER)
 	var tx := o.x + cols * cell + 14
-	draw_circle(Vector2(tx + 4, 17), 4, Styles.MUTED)
+	draw_circle(Vector2(tx + 4, 17), 4, Styles.MUTED, true, -1.0, true)
 	_text(Vector2(tx + 14, 21), "front: wall in the way", 10, Styles.MUTED)
-	draw_circle(Vector2(tx + 4, 51), 4, Styles.AMBER)
+	draw_circle(Vector2(tx + 4, 51), 4, Styles.AMBER, true, -1.0, true)
 	_text(Vector2(tx + 14, 55), "side: open, flanked", 10, Styles.AMBER)
 
 
@@ -259,7 +259,7 @@ func _overwatch() -> void:
 	var e0 := c + Vector2(76, -40)
 	var e1 := c + Vector2(70, -14)
 	_dashed(e0, e1, Styles.DANGER_TEXT, 3.0, 1.2)
-	draw_circle(e1, 4.5, Styles.DANGER_TEXT)
+	draw_circle(e1, 4.5, Styles.DANGER_TEXT, true, -1.0, true)
 	draw_line(c + Vector2(6, -4), e1 - Vector2(5, -1), Styles.AMBER, 1.5)
 	_arrow_head(e1 - Vector2(5, -1), e1 - c, Styles.AMBER, 5)
 	_text(Vector2(118, 30), "enemy phase", 10, Styles.MUTED)
@@ -309,7 +309,7 @@ func _set_pips() -> void:
 	for i in n:
 		var c := Vector2(10 + i * step, 13)
 		if i < have:
-			draw_circle(c, 9 if i < need else 7, col)
+			draw_circle(c, 9 if i < need else 7, col, true, -1.0, true)
 		else:
 			draw_arc(c, 8.5 if i < need else 6.5, 0, TAU, 28, Color(col, 0.6), 1.5, true)
 	var x := n * step + 4
@@ -391,7 +391,7 @@ func _rank() -> void:
 		if up:
 			_icon("perk", c, 16, Styles.AMBER)
 		else:
-			draw_circle(c, 3.0, Styles.MUTED)
+			draw_circle(c, 3.0, Styles.MUTED, true, -1.0, true)
 		_num(Vector2(c.x, y + 22), str(i + 1), 9, Styles.AMBER if up else Styles.MUTED, HORIZONTAL_ALIGNMENT_CENTER, 20)
 	_text(Vector2(size.x, y + 22), "", 9)
 

@@ -14,6 +14,7 @@ const KIND_ICON := {"vote": "vote", "secret": "lock", "per_player": "solo", "vol
 
 func _build(into: VBoxContainer) -> void:
 	var s := ns()
+	set_scene(s.event, NodeUi.AMBER)
 	into.add_child(header("Event · Act %d" % run.act, EventRules.title(s), NodeUi.DIM, wallet(), "event"))
 	var main := NodeUi.vbox(22)
 	into.add_child(with_squad(main))
@@ -21,6 +22,7 @@ func _build(into: VBoxContainer) -> void:
 	var text := NodeUi.label(EventRules.scene(run, s), 19, NodeUi.TEXT, true)
 	text.custom_minimum_size.x = 520
 	scene.add_child(text)
+	main.add_child(art_window())
 	main.add_child(scene)
 	if not s.results.is_empty():
 		var res := NodeUi.vbox(8)
@@ -66,7 +68,8 @@ func _choice() -> Control:
 	head.add_child(status)
 	box.add_child(head)
 	var deciders := EventRules.deciders(run, s)
-	var cols := HFlowContainer.new()
+	var cols := GridContainer.new()
+	cols.columns = 2 if deciders.size() > 1 else 1
 	cols.add_theme_constant_override("h_separation", 18)
 	cols.add_theme_constant_override("v_separation", 18)
 	var any := false
@@ -127,7 +130,8 @@ func _player_options(p: int) -> Control:
 	# One box per player when several decide side by side; alone, the rows need no box at all.
 	var many := run.present_players().size() > 1
 	var card := NodeUi.panel(NodeUi.player_color(p)) if many else NodeUi.bare()
-	card.custom_minimum_size.x = 560
+	card.custom_minimum_size.x = 420
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var v := NodeUi.vbox(12)
 	card.add_child(v)
 	if many:
@@ -157,7 +161,13 @@ func _player_options(p: int) -> Control:
 			why.add_child(NodeUi.label(o.reason, 13, NodeUi.BAD))
 			act.add_child(why)
 		elif o.target == "own_soldier":
-			for rec in _eligible(p, o.id):
+			var picks := GridContainer.new()
+			picks.add_theme_constant_override("h_separation", 8)
+			picks.add_theme_constant_override("v_separation", 8)
+			var able := _eligible(p, o.id)
+			picks.columns = 2 if able.size() > 2 and not many else 1
+			act.add_child(picks)
+			for rec in able:
 				var b := NodeUi.button(rec.name, true, false, NodeUi.soldier_title(rec), Icons.for_class(rec.kind))
 				b.custom_minimum_size.x = 170
 				b.pressed.connect(submit.bind({"type": "node_choose", "player": p, "option": o.id, "soldier": rec.id}))
@@ -167,7 +177,7 @@ func _player_options(p: int) -> Control:
 					var item: String = o.id
 					Tips.compare(b, func() -> Dictionary: return GearCompare.compare(run, who, {"kind": "gear", "id": item}),
 						NodeUi.player_color(rec.owner))
-				act.add_child(b)
+				picks.add_child(b)
 		else:
 			var voted: bool = step.kind == "vote" and s.choices.get(p, {}).get("option", "") == o.id
 			var b := NodeUi.button("Voted" if voted else ("Vote" if step.kind == "vote" else "Choose"), not voted, false, "",

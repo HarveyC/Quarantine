@@ -142,20 +142,20 @@ static func draw_swatch(ci: CanvasItem, r: Rect2, key: String) -> void:
 				for ix in int(ceilf(r.size.x / step)):
 					var p := r.position + Vector2((ix + 0.5 + 0.5 * (iy % 2)) * step, (iy + 0.5) * step)
 					if r.has_point(p):
-						ci.draw_circle(p, step * 0.2, col)
+						ci.draw_circle(p, step * 0.2, col, true, -1.0, true)
 			ci.draw_rect(r.grow(-1), Color(col, 0.7), false, 1.5)
 		"puddle":
 			ci.draw_rect(r, Color(col, 0.14))
 			ci.draw_set_transform(r.position + r.size * Vector2(0.34, 0.45), 0.0, Vector2(1.4, 1.0))
-			ci.draw_circle(Vector2.ZERO, r.size.y * 0.22, Color(col, 0.75))
+			ci.draw_circle(Vector2.ZERO, r.size.y * 0.22, Color(col, 0.75), true, -1.0, true)
 			ci.draw_set_transform(r.position + r.size * Vector2(0.72, 0.62), 0.0, Vector2(1.3, 1.0))
-			ci.draw_circle(Vector2.ZERO, r.size.y * 0.15, Color(col, 0.75))
+			ci.draw_circle(Vector2.ZERO, r.size.y * 0.15, Color(col, 0.75), true, -1.0, true)
 			ci.draw_set_transform(Vector2.ZERO)
 			ci.draw_rect(r.grow(-1), Color(col, 0.7), false, 1.5)
 		"haze":
 			ci.draw_rect(r, Color(col, 0.18))
 			for b in [[0.3, 0.55, 0.32], [0.62, 0.4, 0.38], [0.8, 0.68, 0.26]]:
-				ci.draw_circle(r.position + r.size * Vector2(b[0], b[1]), r.size.y * b[2], Color(col, 0.28))
+				ci.draw_circle(r.position + r.size * Vector2(b[0], b[1]), r.size.y * b[2], Color(col, 0.28), true, -1.0, true)
 		"brackets":
 			ci.draw_rect(r, Color(col, 0.18))
 			var k := minf(r.size.x, r.size.y) * 0.32

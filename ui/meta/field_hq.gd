@@ -7,6 +7,8 @@ signal closed
 
 const Styles := preload("res://ui/styles.gd")
 const Widgets := preload("res://ui/widgets.gd")
+const Backdrop := preload("res://ui/backdrop.gd")
+const SceneArt := preload("res://ui/scene_art.gd")
 const Frame := preload("res://ui/frame.gd")
 const Icons := preload("res://ui/icons.gd")
 const Tips := preload("res://ui/tips/tips.gd")
@@ -14,6 +16,8 @@ const Tips := preload("res://ui/tips/tips.gd")
 const TABS := {"unlocks": "Unlocks", "severity": "Severity", "record": "Record", "achievements": "Achievements"}
 const PACK_ICON := {"gear": "depot", "doctrine": "flag", "mutation": "mutation"}
 const PERK_ICON := {"field_kit": "ability", "serum_reserve": "serum"}
+## Runs the Record tab lists; more would not fit the page.
+const RECENT := 8
 const OWNED := Styles.HP
 ## How each locked class unlocks, unless Progression publishes CLASS_UNLOCK_HINTS.
 const CLASS_HINTS := {
@@ -24,6 +28,7 @@ const CLASS_HINTS := {
 var tab := "unlocks"
 var _body: VBoxContainer
 var _fd: Label
+var _art: SceneArt
 var _tab_buttons := {}
 
 
@@ -34,17 +39,16 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	theme = Styles.make_theme()
-	var bg := ColorRect.new()
-	bg.color = Color(Styles.GROUND, 0.97)
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
+	add_child(Backdrop.make(Styles.AMBER, Vector2(0.85, 0.05), 0.14))
+	_art = SceneArt.new("source_signal")
+	add_child(_art)
 	var fit := Widgets.FitBox.new()
 	fit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_fit = fit
 	add_child(fit)
 	var margin := MarginContainer.new()
 	for side in ["left", "right"]:
-		margin.add_theme_constant_override("margin_" + side, 48)
+		margin.add_theme_constant_override("margin_" + side, 56)
 	margin.add_theme_constant_override("margin_top", 28)
 	margin.add_theme_constant_override("margin_bottom", 28)
 	fit.add_child(margin)
@@ -63,13 +67,9 @@ func _ready() -> void:
 		b.pressed.connect(show_tab.bind(id))
 		tabs.add_child(b)
 		_tab_buttons[id] = b
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	root.add_child(scroll)
 	_body = Styles.vbox(14)
-	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_body)
+	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.add_child(_body)
 	show_tab(tab)
 
 
@@ -91,6 +91,7 @@ func show_tab(id: String) -> void:
 	for c in _body.get_children():
 		_body.remove_child(c)
 		c.queue_free()
+	_art.window = null
 	_fd.text = str(Profile.field_data())
 	match id:
 		"unlocks": _build_unlocks()
@@ -108,11 +109,14 @@ func _header() -> Control:
 	titles.add_child(Styles.caps("Lantern Company · between runs", 14, Styles.MUTED, false))
 	row.add_child(titles)
 	row.add_child(Styles.spacer())
-	var fd := Frame.new(Vector4(16, 8, 18, 8))
-	fd.set_look(Styles.BG_SOFT, Styles.BORDER)
+	var fd := MarginContainer.new()
+	fd.mouse_filter = Control.MOUSE_FILTER_PASS
+	fd.add_theme_constant_override("margin_right", 16)
 	var fd_row := Styles.hbox(10)
 	fd.add_child(fd_row)
-	fd_row.add_child(_icon_tile("intel", Styles.AMBER, 40))
+	var fd_icon := Widgets.Icon.new("intel", Styles.AMBER, 38, 1.9)
+	fd_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	fd_row.add_child(fd_icon)
 	var fd_text := Styles.vbox(-4)
 	_fd = Styles.mono("0", 28, Styles.AMBER)
 	fd_text.add_child(_fd)
@@ -120,11 +124,8 @@ func _header() -> Control:
 	fd_row.add_child(fd_text)
 	Tips.term(fd, "field_data")
 	row.add_child(fd)
-	var back := Button.new()
-	back.text = "BACK"
-	back.focus_mode = Control.FOCUS_NONE
-	back.custom_minimum_size = Vector2(120, 52)
-	back.add_theme_font_size_override("font_size", 18)
+	var back := Styles.icon_button("Back", "close", "secondary", 16, 46)
+	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	back.pressed.connect(close)
 	row.add_child(back)
 	return row
@@ -135,6 +136,7 @@ func _header() -> Control:
 func _build_unlocks() -> void:
 	_section("Field Data unlocks", "Earned every run, win or lose. In co-op, everyone plays with the host's unlocks.")
 	var grid := GridContainer.new()
+	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 12)
@@ -143,13 +145,6 @@ func _build_unlocks() -> void:
 	var fd := Profile.field_data()
 	for id in MetaUnlocks.ORDER:
 		grid.add_child(_pack_card(id, have, fd))
-	_section("Classes", "Unlocked by play, not Field Data.")
-	var classes := Styles.hbox(12)
-	_body.add_child(classes)
-	var open := Progression.unlocked_classes(Profile.meta())
-	for kind in UnitData.SOLDIERS:
-		classes.add_child(_class_card(kind, open.has(kind)))
-	_section("Loadout", "")
 	var all := CheckBox.new()
 	all.text = "Show all gear tags"
 	all.focus_mode = Control.FOCUS_NONE
@@ -157,15 +152,23 @@ func _build_unlocks() -> void:
 	all.disabled = Profile.stat("runs") > 0   # after a first run every tag shows anyway
 	all.toggled.connect(func(on: bool) -> void: Profile.set_show_all_tags(on))
 	Tips.term(all, "gear_tag")
-	_body.add_child(all)
+	_section("Classes", "Unlocked by play, not Field Data.", null if all.disabled else all)
+	if all.disabled:
+		all.free()
+	var classes := Styles.hbox(12)
+	_body.add_child(classes)
+	var open := Progression.unlocked_classes(Profile.meta())
+	for kind in UnitData.SOLDIERS:
+		classes.add_child(_class_card(kind, open.has(kind)))
 
 
 func _pack_card(id: String, have: Array, fd: int) -> Control:
 	var p: Dictionary = MetaUnlocks.PACKS[id]
 	var owned := have.has(id)
 	var why := MetaUnlocks.can_buy(have, fd, id)
-	var card := Frame.new(Vector4(14, 12, 14, 12))
-	card.custom_minimum_size = Vector2(0, 200)
+	var card := Frame.new(Vector4(18, 16, 18, 14))
+	card.custom_minimum_size = Vector2(0, 188)
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.set_look(Styles.BG_SOFT, OWNED.darkened(0.45) if owned else Styles.BORDER, Styles.AMBER if why == "" else Styles.BORDER_STRONG, not owned)
 	var box := Styles.vbox(8)
@@ -173,15 +176,17 @@ func _pack_card(id: String, have: Array, fd: int) -> Control:
 	var top := Styles.hbox(10)
 	box.add_child(top)
 	var icon: String = PERK_ICON.get(id, PACK_ICON.get(p.kind, "ability"))
-	top.add_child(_icon_tile(icon, OWNED if owned else (Styles.AMBER if why == "" else Styles.DIM), 44))
+	var ic := Widgets.Icon.new(icon, OWNED if owned else (Styles.AMBER if why == "" else Styles.DIM), 40, 1.9)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	top.add_child(ic)
 	var names := Styles.vbox(0)
 	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	names.add_child(Styles.caps(p.short, 20, Styles.TEXT))
-	names.add_child(Tips.text(p.about, 13, Styles.DIM))
+	names.add_child(Tips.text(p.about, 14, Styles.DIM))
 	top.add_child(names)
 	var chips := HFlowContainer.new()
-	chips.add_theme_constant_override("h_separation", 5)
-	chips.add_theme_constant_override("v_separation", 5)
+	chips.add_theme_constant_override("h_separation", 14)
+	chips.add_theme_constant_override("v_separation", 3)
 	chips.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(chips)
 	for c in p.content:
@@ -234,23 +239,18 @@ func _content_chip(kind: String, id: String) -> Control:
 			tip = str(MutationData.get_def(id).get("desc", ""))
 			col = Styles.TEAL_DIM
 			terms.append("mutation")
-	var p := PanelContainer.new()
-	var sb := Styles.panel_box(Color(col, 0.12), Color(col, 0.7))
-	sb.content_margin_left = 7
-	sb.content_margin_right = 7
-	sb.content_margin_top = 1
-	sb.content_margin_bottom = 1
-	p.add_theme_stylebox_override("panel", sb)
-	p.mouse_filter = Control.MOUSE_FILTER_IGNORE if tip == "" else Control.MOUSE_FILTER_PASS
-	p.tooltip_text = tip
-	Tips.terms(p, terms)
-	p.add_child(Styles.label(text, 12, Styles.TEXT))
-	return p
+	# Just the name in its tag colour: the card round it is box enough.
+	var l := Styles.label(text, 14, col.lerp(Styles.TEXT, 0.35))
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE if tip == "" else Control.MOUSE_FILTER_PASS
+	l.tooltip_text = tip
+	Tips.terms(l, terms)
+	return l
 
 
 func _class_card(kind: String, open: bool) -> Control:
-	var card := Frame.new(Vector4(10, 10, 12, 10))
+	var card := Frame.new(Vector4(14, 12, 14, 12))
 	card.custom_minimum_size = Vector2(178, 0)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.set_look(Styles.BG_SOFT, Styles.BORDER, Styles.AMBER, open)
 	var row := Styles.hbox(10)
 	card.add_child(row)
@@ -263,7 +263,7 @@ func _class_card(kind: String, open: bool) -> Control:
 	if open:
 		box.add_child(Styles.caps("Ready", 12, OWNED))
 	else:
-		box.add_child(Tips.text(_class_hint(kind), 12, Styles.DIM, 110))
+		box.add_child(Tips.text(_class_hint(kind), 13, Styles.DIM, 120))
 	row.add_child(box)
 	return card
 
@@ -303,14 +303,19 @@ func _build_severity() -> void:
 	for i in pick:
 		var lv: Dictionary = Severity.LEVELS[i]
 		var row := Styles.hbox(12)
-		row.add_child(Styles.mono("%2d" % (i + 1), 16, Styles.MUTED))
+		row.add_child(Styles.mono("%2d" % (i + 1), 18, Styles.MUTED))
 		row.add_child(Widgets.Icon.new(lv.icon, Styles.DANGER_TEXT, 22))
-		var name := Styles.caps(lv.name, 16, Styles.TEXT)
-		name.custom_minimum_size = Vector2(170, 0)
+		var name := Styles.caps(lv.name, 18, Styles.TEXT)
+		name.custom_minimum_size = Vector2(210, 0)
 		row.add_child(name)
-		row.add_child(Tips.text(lv.rule, 16, Styles.DIM))
+		row.add_child(Tips.text(lv.rule, 18, Styles.DIM))
 		Tips.terms(row, Glossary.scan(lv.rule))
 		box.add_child(row)
+	var free := Control.new()
+	free.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	free.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_body.add_child(free)
+	_art.window = free
 	if top < Severity.MAX:
 		box.add_child(Styles.label("Win a run at Severity %d to unlock Severity %d." % [top, top + 1], 14, Styles.MUTED))
 
@@ -324,6 +329,11 @@ func _severity_step(n: int, pick: int, top: int) -> Control:
 	b.focus_mode = Control.FOCUS_NONE
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.custom_minimum_size = Vector2(0, 116)
+	b.set_meta("no_feel", true)
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var sb := get_theme_stylebox(state, "Button").duplicate() as StyleBoxFlat
+		sb.set_corner_radius_all(Styles.RADIUS)
+		b.add_theme_stylebox_override(state, sb)
 	b.pressed.connect(func() -> void:
 		Profile.set_severity(n)
 		show_tab("severity"))
@@ -340,7 +350,7 @@ func _severity_step(n: int, pick: int, top: int) -> Control:
 	var icon := Widgets.Icon.new(Severity.LEVELS[n - 1].icon if n > 0 else "check", col if open else Color("2f3a4c"), 20)
 	icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(icon)
-	var name := Styles.keep_words(Styles.caps(Severity.LEVELS[n - 1].name if n > 0 else "Standard", 11, col if open else Color("39465a")))
+	var name := Styles.keep_words(Styles.caps(Severity.LEVELS[n - 1].name if n > 0 else "Standard", 13, col if open else Color("39465a")))
 	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(name)
@@ -368,7 +378,7 @@ func _build_record() -> void:
 	var log := Profile.run_log()
 	if log.is_empty():
 		_body.add_child(Styles.label("No runs yet. Finished runs show up here, newest first.", 16, Styles.DIM))
-	for e in log:
+	for e in log.slice(0, RECENT):
 		_body.add_child(_run_row(e))
 
 
@@ -388,7 +398,7 @@ func _stat_tile(label: String, value: String, icon: String) -> Control:
 
 func _run_row(e: Dictionary) -> Control:
 	var won: bool = e.get("won", false)
-	var f := Frame.new(Vector4(16, 8, 16, 8))
+	var f := Frame.new(Vector4(20, 12, 20, 12))
 	f.set_look(Styles.BG_SOFT, Styles.BORDER, Styles.AMBER, false)
 	f.stripe = OWNED if won else Styles.DANGER
 	var row := Styles.hbox(16)
@@ -454,7 +464,7 @@ class RunTrack extends Control:
 				var col := Styles.HP if won else (Styles.AMBER if done else Styles.HP_OFF)
 				if not won and a == act and r == row:
 					col = Styles.DANGER
-				draw_rect(Rect2(x, y, 9, 8), col)
+				Widgets.Draw.capsule(self, Rect2(x, y, 9, 8), col)
 				x += 11
 			x += 8
 
@@ -466,6 +476,7 @@ func _build_achievements() -> void:
 	_section("Achievements  %d / %d" % [have.size(), Achievements.DEFS.size()], "")
 	var grid := GridContainer.new()
 	grid.columns = 4
+	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 12)
 	_body.add_child(grid)
@@ -474,42 +485,38 @@ func _build_achievements() -> void:
 	for id in Achievements.DEFS:
 		var d: Dictionary = Achievements.DEFS[id]
 		var got := have.has(id)
-		var f := Frame.new(Vector4(12, 12, 12, 12))
+		var f := Frame.new(Vector4(18, 14, 18, 14))
+		f.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		f.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		f.set_look(Styles.BG_SOFT if got else Color(Styles.BG, 0.6), Styles.BORDER if got else Styles.BORDER_SOFT, Styles.AMBER, got)
 		var row := Styles.hbox(12)
 		f.add_child(row)
-		row.add_child(_icon_tile(d.icon, Styles.AMBER if got else Color("39465a"), 52))
+		var ic := Widgets.Icon.new(d.icon, Styles.AMBER if got else Color("4a586e"), 48, 1.9)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(ic)
 		var box := Styles.vbox(2)
 		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		box.add_child(Styles.caps(d.name, 17, Styles.TEXT if got else Styles.MUTED))
-		box.add_child(Tips.text(d.desc, 13, Styles.DIM if got else Color("6b6e60")))
+		box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		box.add_child(Styles.caps(d.name, 18, Styles.TEXT if got else Styles.MUTED))
+		box.add_child(Tips.text(d.desc, 15, Styles.DIM if got else Styles.MUTED))
 		if got:
 			var t := int(cf.get_value("achievements", id, 0))
-			box.add_child(Styles.mono(Time.get_date_string_from_unix_time(t), 11, Styles.MUTED))
+			box.add_child(Styles.mono(Time.get_date_string_from_unix_time(t), 12, Styles.MUTED))
 		row.add_child(box)
 		grid.add_child(f)
 
 
 # --- helpers --------------------------------------------------------------------------------
 
-func _section(title: String, sub: String) -> void:
+func _section(title: String, sub: String, right: Control = null) -> void:
+	var row := Styles.hbox(16)
 	var box := Styles.vbox(2)
+	row.add_child(box)
 	box.add_child(Styles.caps(title, 20, Styles.TEXT))
 	if sub != "":
-		box.add_child(Styles.label(sub, 14, Styles.MUTED))
-	_body.add_child(box)
-
-
-func _icon_tile(id: String, col: Color, px: float) -> Control:
-	var p := PanelContainer.new()
-	var sb := Styles.panel_box(Styles.BG_RAISED, Color(col, 0.5), Styles.PILL)
-	sb.set_content_margin_all(0)
-	p.add_theme_stylebox_override("panel", sb)
-	p.custom_minimum_size = Vector2(px, px)
-	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var ic := Widgets.Icon.new(id, col, px * 0.55, 1.8)
-	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	p.add_child(ic)
-	return p
+		box.add_child(Styles.label(sub, 15, Styles.DIM))
+	if right != null:
+		row.add_child(Styles.spacer())
+		right.size_flags_vertical = Control.SIZE_SHRINK_END
+		row.add_child(right)
+	_body.add_child(row)

@@ -51,9 +51,8 @@ func _row(p: int) -> Row:
 	var r := Row.new()
 	r.player = p
 	r.add_theme_constant_override("separation", 10)
-	var sw := ColorRect.new()
-	sw.color = Styles.player_color(p)
-	sw.custom_minimum_size = Vector2(10, 10)
+	var sw := W.Pill.new(Styles.player_color(p))
+	sw.custom_minimum_size = Vector2(4, 20)
 	sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	r.add_child(sw)
 	r._name = Styles.bold("", 16)
@@ -98,7 +97,7 @@ func refresh(view: MissionView, can_act: bool) -> void:
 		(r._ap as W.Diamonds).set_values(total, mini(left, total))
 		r._ap.visible = not is_ready
 		r._btn.set_pressed_no_signal(is_ready)
-		r._btn.text = "No soldiers" if total == 0 else "Ready" if is_ready else ("Set ready" if mine else "Planning")
+		r._btn.text = "No soldiers" if total == 0 else "Ready" if is_ready else ("Ready up" if mine else "Planning")
 		r._btn.disabled = not can_act or not mine or total == 0   # nobody left: ready automatically
 		for k in ["font_color", "font_pressed_color", "font_hover_pressed_color"]:
 			r._btn.add_theme_color_override(k, Styles.HP if is_ready else Styles.player_color(p))

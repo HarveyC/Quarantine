@@ -236,24 +236,17 @@ func _gear_row() -> Control:
 	return flow
 
 
+## An equipped item: its slot icon in its rarity colour, no pill round it.
 func _gear_chip(slot: String, text: String, col: Color, tip: String) -> Control:
-	var p := PanelContainer.new()
-	var sb := Styles.panel_box(Color(col, 0.08), Color(col, 0.4), Styles.PILL)
-	sb.content_margin_left = 7
-	sb.content_margin_right = 7 if text == "" else 9
-	sb.content_margin_top = 3
-	sb.content_margin_bottom = 3
-	p.add_theme_stylebox_override("panel", sb)
-	p.tooltip_text = tip
-	p.mouse_filter = Control.MOUSE_FILTER_PASS
-	var row := Styles.hbox(4)
-	var ic := W.Icon.new(slot, col, 15, 1.7)
+	var row := Styles.hbox(3)
+	row.tooltip_text = tip
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	var ic := W.Icon.new(slot, col, 19, 1.7)
 	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(ic)
 	if text != "":
 		row.add_child(Styles.mono(text, 11, col))
-	p.add_child(row)
-	return p
+	return row
 
 
 ## Injuries, benched fights, perk picks and anything else the preview adds.

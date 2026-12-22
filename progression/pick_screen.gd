@@ -25,6 +25,7 @@ const STRIP_GLOW := 24
 var run: RunState
 var session
 var _list: VBoxContainer
+var _fit: W.FitBox
 ## sid -> partner sid picked for a Bonded card
 var _partner := {}
 ## The soldier whose cards are on screen.
@@ -41,14 +42,13 @@ func setup(p_run: RunState, p_session) -> void:
 	session = p_session
 	theme = Styles.make_theme()
 	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	add_child(scroll)
+	_fit = W.FitBox.new()   # menus never scroll
+	_fit.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	add_child(_fit)
 	_list = VBoxContainer.new()
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override("separation", 16)
-	scroll.add_child(_list)
+	_fit.add_child(_list)
 	if run.has_signal("event"):
 		run.event.connect(func(_ev): rebuild())
 	rebuild()

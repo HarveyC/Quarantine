@@ -43,7 +43,6 @@ var _take: Button
 var _squad: VBoxContainer
 var _cards: Array = []
 var _prog_box: Control
-var _backdrop: Control
 var _fit: Container
 var _loadout_btn: Button
 var _compare: VBoxContainer   # the compare column's content (null when no offer is shown)
@@ -74,13 +73,7 @@ func _build() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	theme = preload("res://ui/styles.gd").make_theme()
-	var bg := ColorRect.new()
-	bg.color = Color(UI.BG, 0.93)
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
-	_backdrop = DropZone.new()
-	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(_backdrop)
+	add_child(preload("res://ui/backdrop.gd").make(UI.AMBER, Vector2(0.5, 0.0), 0.2))
 	_fit = W.FitBox.new()
 	_fit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_fit)
@@ -198,7 +191,6 @@ func _refresh() -> void:
 	_sub.text = (HEADERS.get(source, HEADERS.skirmish) % run.act).to_upper()
 	_sub.add_theme_color_override("font_color", UI.AMBER if kit else UI.GOOD)
 	_title.text = "DEPLOYMENT ORDERS" if kit else "CHOOSE YOUR GEAR"
-	_backdrop.visible = kit
 	_build_tabs()
 	_build_squad()
 	for c in _center.get_children():
@@ -596,30 +588,3 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 		_:
 			return
 	get_viewport().set_input_as_handled()
-
-
-## Behind the deployment orders: a faint landing grid and a drop-zone ring, so the run-start
-## pick reads as its own moment rather than another reward.
-class DropZone:
-	extends Control
-
-	func _ready() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	func _draw() -> void:
-		var g := Color(UI.AMBER, 0.035)
-		var step := 48.0
-		var x := fmod(size.x / 2, step)
-		while x < size.x:
-			draw_line(Vector2(x, 0), Vector2(x, size.y), g)
-			x += step
-		var y := fmod(size.y / 2, step)
-		while y < size.y:
-			draw_line(Vector2(0, y), Vector2(size.x, y), g)
-			y += step
-		var c := size / 2 + Vector2(0, size.y * 0.1)
-		var r := minf(size.x, size.y) * 0.36
-		for i in 3:
-			draw_arc(c, r * (1.0 - i * 0.28), 0, TAU, 96, Color(UI.AMBER, 0.07 - i * 0.015), 2.0, true)
-		for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-			draw_line(c + d * r * 1.04, c + d * r * 1.14, Color(UI.AMBER, 0.12), 2.0, true)

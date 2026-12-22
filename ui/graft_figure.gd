@@ -72,8 +72,8 @@ func _draw() -> void:
 	var limb := func(from: Vector2, to: Vector2, col: Color, w: float, filled: bool) -> void:
 		if filled:
 			draw_line(from, to, Color(col, a), w * k, true)
-			draw_circle(from, w * k * 0.5, Color(col, a))
-			draw_circle(to, w * k * 0.5, Color(col, a))
+			draw_circle(from, w * k * 0.5, Color(col, a), true, -1.0, true)
+			draw_circle(to, w * k * 0.5, Color(col, a), true, -1.0, true)
 		else:
 			var d := (to - from).normalized().orthogonal() * w * k * 0.5
 			draw_polyline(PackedVector2Array([from + d, to + d, to - d, from - d, from + d]), Color(col, a), 1.4, true)
@@ -83,7 +83,7 @@ func _draw() -> void:
 		match slot:
 			"head":
 				if filled:
-					draw_circle(P.call(30, 11), 8.5 * k, Color(col, a))
+					draw_circle(P.call(30, 11), 8.5 * k, Color(col, a), true, -1.0, true)
 				else:
 					draw_arc(P.call(30, 11), 8.5 * k, 0, TAU, 28, Color(col, a), 1.4, true)
 			"chest":

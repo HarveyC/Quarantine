@@ -266,7 +266,7 @@ static func effect_row(desc: String, size := 15) -> Control:
 
 ## A square-ish button with a big icon over a caps title and an optional line under it (a cost
 ## chip, an effect). Used for treatments and other "pick one" tiles.
-static func tile_button(icon: String, title_text: String, col: Color, under: Control = null, enabled := true, tip := "") -> Button:
+static func tile_button(icon: String, title_text: String, col: Color, under: Control = null, enabled := true, tip := "", icon_px := 30.0, title_px := 15) -> Button:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
 	b.disabled = not enabled
@@ -278,10 +278,10 @@ static func tile_button(icon: String, title_text: String, col: Color, under: Con
 	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	var c := col if enabled else Color(Styles.MUTED, 0.5)
-	var ic := W.Icon.new(icon, c, 30, 1.9)
+	var ic := W.Icon.new(icon, c, icon_px, 1.9)
 	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(ic)
-	var l := Styles.caps(title_text, 15, TEXT if enabled else Color(Styles.MUTED, 0.6))
+	var l := Styles.caps(title_text, title_px, TEXT if enabled else Color(Styles.MUTED, 0.6))
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(l)
 	if under != null:
