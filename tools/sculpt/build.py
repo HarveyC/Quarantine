@@ -29,6 +29,8 @@ class Part:
     bones   a bone name (rigid), or a list of bone names it bends with
     mirror  built once on the left (+X, bones *_l) and copied to the right with the same UVs
     mesh    "" for the skinned body, else a separate mesh node of that name on bone `bones`
+    ao      False: casts and takes no shade from the model; "own": only from parts whose mesh name starts the
+            same ("look__bone"), for a file that holds many things modelled in one place
     detail  fn(P) -> height in metres, baked to the normal map only
     drop    fn(P, N) -> True for faces nobody will see (the lining of clothes)
     res     sculpt voxel size; tris  triangle budget; uv  texel density multiplier"""
@@ -355,6 +357,10 @@ def _occlusion(P, N, vol, lo, vx, dirs, dist, out):
         out[n] = s / tot
 
 
+def family(p):
+    return p.mesh.split("__")[0] if p.ao == "own" else ""
+
+
 def field(parts, vx=0.012):
     """The whole model's distance field on a coarse grid, for ambient occlusion."""
     lo = np.min([p.node.bb[0] for p in parts], 0) - 0.1
@@ -411,7 +417,7 @@ def _bake_job(job):
     d0 = fn(P)
     cv = sum(fn(P + (s * e).astype(F)) for s in (s1, -s1, s2, -s2)) / 4 - d0
     ao = np.empty(len(P), F)
-    _occlusion(P + base.astype(F) * F(0.006), base.astype(F), *b["field"], b["dirs"], F([0.02, 0.05, 0.1, 0.17]), ao)
+    _occlusion(P + base.astype(F) * F(0.006), base.astype(F), *b["fields"][family(p)], b["dirs"], F([0.02, 0.05, 0.1, 0.17]), ao)
     c = Ctx(P, g, ao, cv / (e * 0.45), p)
     p.mat(c)
     nm = np.stack([np.einsum("ij,ij->i", g, a) for a in (tn, bt, n)], 1)
@@ -465,7 +471,7 @@ def build(name, parts, skel, out_glb, out_tex, size=2048, clips=(), empties=(), 
     rng = np.random.default_rng(1)
     dirs = rng.normal(size=(14, 3))
     dirs /= np.linalg.norm(dirs, axis=1, keepdims=True)
-    _BAKE = dict(ff=FF, vv=V, N=NN, T=TT, yx=yx, tid=tid, bary=bary, dirs=dirs.astype(F), field=field(parts))
+    _BAKE = dict(ff=FF, vv=V, N=NN, T=TT, yx=yx, tid=tid, bary=bary, dirs=dirs.astype(F), fields={k: field([p for p in parts if family(p) == k], 0.008 if k else 0.012) for k in {family(p) for p in parts}})
     jobs = []
     for i, (a, b) in enumerate(spans):
         sel = np.nonzero((t >= a) & (t < b))[0]
@@ -641,7 +647,7 @@ def write_model(name, parts, data, sk, path, clips=(), empties=()):
             tan = T.copy()
             tan[:, 0] *= -1
             tan[:, 3] *= -1
-            nm = p.mesh.replace("_l", "_r") if p.mesh.endswith("_l") else p.mesh
+            nm = p.mesh[:-2] + "_r" if p.mesh.endswith("_l") else p.mesh
             groups.setdefault((nm, q.bones if p.mesh else ""), []).append((vv * m, f[:, ::-1], uv, N * m, tan, j2, w2))
     for (mesh, bone), items in groups.items():
         off, idx = 0, []

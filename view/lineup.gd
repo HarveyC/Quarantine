@@ -218,10 +218,7 @@ func _process(delta: float) -> void:
 			else:
 				uv.set_lunge(0.6)
 		if mode == "melee" and _frames == 5:
-			if uv.kind == "warden" and i % 2 == 1:
-				uv.set_guard(true)
-			else:
-				uv.set_lunge(0.6)
+			uv.set_lunge(0.6)
 		if mode == "hit" and _frames == 5:
 			uv.hit_react(uv.position + Vector3(0, 0, 3), 1.0)
 		uv.tick(delta)

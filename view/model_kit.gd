@@ -100,16 +100,15 @@ const VEINABLE := ["body", "chitin", "cloth_team", "armor_team", "cloak_team", "
 
 ## Model for `kind`; kinds without one borrow the Trooper's body (squad) or the Runner's.
 static func instantiate(kind: String, is_soldier: bool) -> Node3D:
-	if MeleeKit.is_melee(kind):   # borrowed body, melee props and a sidearm
-		var b: Node3D = CHARACTERS[MeleeKit.body_of(kind)].instantiate()
-		MeleeKit.dress(b, kind)
-		return b
 	var m: Node3D
 	if CHARACTERS.has(kind):
 		m = CHARACTERS[kind].instantiate()
 	else:
 		m = (CHARACTERS.trooper if is_soldier else CHARACTERS.runner).instantiate()
-	GunModels.swap(m, kind)   # everyone with hands for one carries a sculpted gun
+	if MeleeKit.is_melee(kind):
+		MeleeKit.dress(m, kind)
+	else:
+		GunModels.swap(m, kind)   # everyone with hands for one carries a sculpted gun
 	return m
 
 
@@ -167,7 +166,7 @@ static func _sculpted(role: String, player: int, is_soldier: bool) -> ShaderMate
 ## Bloom painted in and needs few more; guns, machines and people who are not infected have none.
 static func vein_share(role: String, is_soldier: bool) -> float:
 	if role.begins_with("sculpt_"):
-		return 0.0 if role == "sculpt_guns" or not UnitData.ENEMIES.get(role.trim_prefix("sculpt_"), {}).get("infects", true) else (1.0 if is_soldier else 0.5)
+		return 0.0 if role == "sculpt_guns" or role.begins_with("sculpt_worn") or not UnitData.ENEMIES.get(role.trim_prefix("sculpt_"), {}).get("infects", true) else (0.65 if is_soldier else 0.5)
 	if not role in VEINABLE:
 		return 0.0
 	# bare infected skin carries fewer veins than the cloth so they don't read as camo

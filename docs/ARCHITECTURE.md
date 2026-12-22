@@ -231,12 +231,11 @@ Run events: `overclock` (`sid`, `key`), `graft` (`sid`, `mutation`), `cured` (`s
 **Looks.** `view/mutation_kit.gd` draws a growth set per mutation; one with a `part` wears that body part from
 `view/graft_kit.gd` instead (`--lineup-mode=grafts` renders them). tests/test_strain.gd runs the effects.
 
-- Soldier bodies show their loadout: `view/gear_kit.gd` (armour, gadget and loaded pockets from `unit.status` "gear" and
+- Soldier bodies show their loadout, sculpted (`tools/sculpt/worn_*.py`, hung by `view/worn_parts.gd`): `view/gear_kit.gd` (armour, gadget, melee weapon and loaded pockets from `unit.status` "gear" and
   "pockets") and `view/mutation_kit.gd` (one growth set per mutation in `status["mutations"]`, drawn dull and unlit by
   `UnitView._refresh_mutations` while Infection is below the mutation's tier). All of it is read from replicated unit
   state in `UnitView.build`, so every peer draws the same body; a used pocket item comes off through `spend_pocket`.
-  A new armour or gadget needs an `ARMOR_LOOK`/`GADGET_LOOK` entry and a new mutation needs `_parts` (test_view
-  fails otherwise). Weapon mods and ammo are not drawn. `--lineup-spec="trooper:armor=plated_rig;mut=bloom;inf=90|..."`
+  A new item or mutation needs a look of its own id in `tools/sculpt/worn_*.py` (test_view fails otherwise). Weapon mods and ammo are not drawn. `--lineup-spec="trooper:armor=plated_rig;mut=bloom;inf=90|..."`
   renders any mix (keys: inf, armor, gadget, pocket, mut, graft; `--lineup-cam=z,y`, `--lineup-yaw=deg`).
 
 ## Equipment (gear/)

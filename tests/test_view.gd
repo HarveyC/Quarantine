@@ -623,8 +623,7 @@ func _melee_view(kind: String) -> Node3D:
 	return uv
 
 
-## Reaper and Warden borrow a body, hold melee props instead of a rifle, and draw the
-## sidearm only to shoot; the Warden's Guard stance raises the shield.
+## The Reaper holds its cleaver instead of a rifle and draws the sidearm only to shoot.
 func test_melee_classes_hold_melee_props_and_draw_the_sidearm() -> void:
 	var MeleeKit := preload("res://view/melee_kit.gd")
 	for kind in ["reaper"]:
@@ -1000,7 +999,7 @@ func test_grafted_soldiers_wear_their_parts() -> void:
 	var uv = preload("res://view/unit_view.gd").new()
 	uv.build(u)
 	var props: Array[String] = GraftKit.props(uv._model)
-	for p in ["graft_head", "graft_arm", "graft_claw", "graft_chest", "graft_thigh_l", "graft_calf_r"]:
+	for p in ["graft_targeting_optic_Head", "graft_bloom_limb_lowerarm_r", "graft_bloom_limb_hand_r", "graft_plated_ribs_spine_03", "graft_runner_legs_thigh_l", "graft_runner_legs_calf_r"]:
 		assert_true(props.has(p), "%s worn" % p)
 	uv.free()
 	var bare = preload("res://view/unit_view.gd").new()
@@ -1009,22 +1008,20 @@ func test_grafted_soldiers_wear_their_parts() -> void:
 	bare.free()
 
 
-## Every armour, gadget and pocket item, and every mutation, has a look on the body.
+## Every armour, gadget, melee weapon and pocket item, every mutation and every body part has a look.
 func test_every_item_and_mutation_has_a_look() -> void:
-	var GearKit := preload("res://view/gear_kit.gd")
-	var MutationKit := preload("res://view/mutation_kit.gd")
+	var WornParts := preload("res://view/worn_parts.gd")
 	var items := GearData.ITEMS.duplicate()
 	items.merge(GearData.KEYSTONES)
 	for id in items:
-		match str(items[id].slot):
-			"body", "head", "offhand":
-				assert_true(GearKit.ARMOR_LOOK.has(id), "armour %s has a look" % id)
-			"utility":
-				assert_true(GearKit.GADGET_LOOK.has(id), "gadget %s has a look" % id)
+		if str(items[id].slot) in ["body", "head", "offhand", "utility", "melee"]:
+			assert_true(WornParts.has(id), "item %s has a look" % id)
 	for id in GearData.CONSUMABLES:
-		assert_true(not GearKit._pocket(id, 0).is_empty() and GearKit.POCKET_LOOKS.has(id), "pocket item %s has a look" % id)
+		assert_eq(WornParts.bones(id).keys(), ["spine_03"], "pocket item %s has a look, modelled to be hung in any pocket" % id)
 	for id in MutationData.MUTATIONS:
-		assert_true(not MutationKit._parts(id).is_empty() or GraftData.PARTS.has(MutationData.get_def(id).get("part", "")), "mutation %s shows on the body" % id)
+		assert_true(WornParts.has(id) or WornParts.has(str(MutationData.get_def(id).get("part", ""))), "mutation %s shows on the body" % id)
+	for id in GraftData.PARTS:
+		assert_true(WornParts.has(id), "body part %s has a look" % id)
 
 
 ## A soldier wears the armour, gadget and loaded pockets in their replicated state, and the
@@ -1038,7 +1035,7 @@ func test_soldiers_wear_their_gear() -> void:
 	var uv = preload("res://view/unit_view.gd").new()
 	uv.build(u)
 	var props: Array[String] = GearKit.props(uv._model)
-	for p in ["gear_rig", "gear_paul_l", "gear_guard_r", "gear_sentry", "pocket_0_item"]:
+	for p in ["gear_plated_rig_spine_03", "gear_plated_rig_upperarm_l", "gear_plated_rig_thigh_r", "gear_sentry_turret_spine_03", "pocket_0_item"]:
 		assert_true(props.has(p), "%s worn" % p)
 	uv.spend_pocket("medkit")
 	assert_true(not (uv._model.find_child("pocket_0_item", true, false) as Node3D).visible, "the empty pouch comes off")
