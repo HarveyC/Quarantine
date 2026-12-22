@@ -388,7 +388,7 @@ func test_depot_duplicate_upgrades_and_stash() -> void:
 	Loadout.equip(run, rec, "laser_sight")
 	Loadout.equip(run, rec, "laser_sight")
 	assert_eq(rec.gear.slots.weapon.mk, 2, "duplicate -> Mk II")
-	Loadout.equip(run, rec, "smart_link")
+	Loadout.equip(run, rec, "echo_array")
 	assert_eq(Loadout.stash(run).map(func(e): return e.id), ["laser_sight"], "old item to stash")
 
 

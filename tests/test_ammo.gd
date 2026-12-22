@@ -172,20 +172,6 @@ func test_shell_game_reload_is_always_free() -> void:
 	assert_eq(u.actions_left, 2, "no action spent")
 
 
-func test_scavenger_rounds_give_one_back_on_a_kill() -> void:
-	var s := _state()
-	var u := _soldier(s)
-	_geared(u, ["scavenger_rounds"])
-	var foe := _foe(s)
-	foe.hp = 1
-	foe.max_hp = 1
-	u.aim = 500   # sure hit
-	var before := Ammo.rounds(u)
-	assert_true(_shoot(s, u, foe), "shot")
-	assert_true(not foe.is_alive(), "dead")
-	assert_eq(Ammo.rounds(u), before, "spent one, got one back")
-
-
 func test_bone_magazine_shoots_empty_for_infection() -> void:
 	var s := _state()
 	var u := _soldier(s)

@@ -2,7 +2,7 @@ class_name Loadout
 extends RefCounted
 ## A soldier's equipment, kept on their run record as `record.gear` (plain data, so it
 ## serializes for saves and network sync):
-##   {"slots": {"head", "body", "offhand", "melee", "gun", "weapon", "ammo", "utility", "utility2": {"id", "mk"} | null},
+##   {"slots": {"head", "body", "offhand", "melee", "gun", "weapon", "ammo", "utility", "utility2", "keystone": {"id", "mk"} | null},
 ##    "pockets": [{"id", "charges"} | null, ...], "primary": bool (ranged soldiers: found their class gun)}
 ## Guns live in combat/weapons.gd and are gear: the one in the Gun slot is the one fired, spares
 ## ride in the stash, and a gun's tag counts like a gear item's.
@@ -43,6 +43,10 @@ static func _migrate(g: Dictionary) -> void:
 			g.slots.gun = {"id": old, "mk": 1}
 		g.erase("gun")
 		g.erase("guns")
+	# Items cut from the game since the save was made leave an empty slot.
+	for slot in g.slots:
+		if g.slots[slot] != null and not GearData.exists(str(g.slots[slot].id)):
+			g.slots[slot] = null
 	for old in ["armor", "gadget"]:
 		if not g.slots.has(old):
 			continue
@@ -91,8 +95,8 @@ static func mk_of(record, id: String) -> int:
 	return 0
 
 
-## Tag counts from gear alone ({"Mark": 2, ...}). Prototypes count for both tags, the gun
-## being carried counts for its tag.
+## Tag counts from gear alone ({"Mark": 2, ...}). The gun being carried counts for its
+## tag.
 static func gear_tags(record) -> Dictionary:
 	var out := {}
 	for e in equipped(record):
@@ -198,7 +202,7 @@ static func preview_equip(record, id: String) -> Dictionary:
 	for slot in options:
 		var held = item_at(record, slot)
 		if held != null and held.id == id:
-			return {"mode": "upgrade" if held.mk < 2 and slot != "gun" else "stash", "slot": slot}
+			return {"mode": "upgrade" if held.mk < 2 and slot != "gun" and slot != "keystone" else "stash", "slot": slot}
 	for slot in options:
 		if item_at(record, slot) == null:
 			return {"mode": "equip", "slot": slot}
@@ -210,8 +214,6 @@ static func preview_equip(record, id: String) -> Dictionary:
 ## {"mode", "slot", "displaced": {id, mk} or null, "scrapped": bool}.
 static func equip(run, record, id: String, mk: int = 1) -> Dictionary:
 	assert(GearData.exists(id), "unknown item %s" % id)
-	if GearData.PROTOTYPES.has(id):
-		mk = 2
 	var p := preview_equip(record, id)
 	var g := of(record)
 	if id == Weapons.id_for(str(record.get("kind", ""))):
@@ -250,7 +252,7 @@ static func unequip(run, record, slot: String) -> bool:
 ## Armorer / reward upgrade of the item in `slot` to Mk II. False if empty or already Mk II.
 static func upgrade(record, slot: String) -> bool:
 	var it = item_at(record, slot)
-	if it == null or it.mk >= 2 or slot == "gun":
+	if it == null or it.mk >= 2 or slot in ["gun", "keystone"]:
 		return false
 	var hp_before := gear_max_hp(record)
 	it.mk = 2

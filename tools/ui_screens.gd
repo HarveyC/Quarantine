@@ -164,7 +164,7 @@ static func build(tree: SceneTree, screen: String, players := 2) -> void:
 			var ctl: Control = (GearRun.loadout_screen() if screen.begins_with("loadout") else GearRun.reward_screen()).new()
 			_full_screen(root, ctl, run)
 		"reward_compare", "mutation_compare", "guns_compare", "kit_compare", "reward_loadout":
-			# The compare column with a card hovered (the Marksman's set-completing flare
+			# The compare column with a card hovered (a flare
 			# launcher, a gun, a deployment order), or the loadout opened over the pick.
 			var run := GearDemo.make_run(screen.trim_suffix("_compare").replace("reward_loadout", "reward").replace("mutation", "reward"))
 			var ctl: Control = GearRun.reward_screen().new()

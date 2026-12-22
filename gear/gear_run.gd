@@ -247,18 +247,19 @@ static func _resolve_doctrine_vote(run) -> void:
 		run.emit({"type": "doctrine", "doctrine": best, "votes": v.votes.duplicate()})
 
 
-## Three cards for one soldier. Gear is weighted to their tags; from the second fight every
-## offer has a card in their lead tag and one outside their top two tags (the pivot).
+## Three cards for one soldier. Gear is weighted by role for the act and toward pieces that plug into what
+## they carry; every offer has one that does and one that doesn't (the pivot). The Act 2 boss pays Keystones.
 static func roll_offer(run, record, fight_kind: String) -> Array:
 	var rng := _rng(run)
 	var gs := state(run)
 	var act := int(_rget(run, "act", 1))
-	var counts := GearTags.counts(record)
-	var ranked := GearTags.ranked(counts)
+	var have := GearTags.links(record)
 	var player := owner_of(record)
 	var prog = GearTags.progression()
 	var vector: bool = GearTags.provides(prog, "is_vector") and prog.is_vector(record)
 	var exclude := _maxed_items(record)
+	if fight_kind == "boss" and act == GearDraw.KEYSTONE_ACT:
+		return _keystone_offer(rng, record)
 	var cards: Array = []
 	var mutation_cards := 0
 	for i in 3:
@@ -295,15 +296,16 @@ static func roll_offer(run, record, fight_kind: String) -> Array:
 		if card.is_empty():
 			if rarity == "":
 				rarity = GearDraw.roll_rarity(rng, act, gs.pity.get(player, 0))
-			var only: Array = [ranked[0]] if fight_kind == "nest" and i == 0 and not ranked.is_empty() else []
-			card = _draw_gear_card(rng, counts, rarity, exclude + _ids(cards), only)
+			card = _draw_gear_card(rng, record, have, act, rarity, exclude + _ids(cards), "on" if fight_kind == "nest" and i == 0 else "")
+			if fight_kind == "nest" and i == 0 and card.get("rarity", "") != rarity:   # nothing Rare plugs in: any Rare
+				card = _draw_gear_card(rng, record, have, act, rarity, exclude + _ids(cards))
 			if card.is_empty():
 				card = {"kind": "cache", "supplies": CACHE_SUPPLIES}
 			else:
 				_track_pity(gs, player, card.rarity)
 		cards.append(card)
-	if gs.fights_won >= 2 and not ranked.is_empty() and fight_kind != "boss":
-		_ensure_on_and_off(rng, cards, counts, ranked, act, exclude)
+	if fight_kind != "boss":
+		_ensure_on_and_off(rng, cards, record, have, act, exclude)
 	_offer_primary(rng, gs, record, cards)
 	if fight_kind == "boss" and not cards.any(func(c): return c.get("kind") == "gun"):
 		# Bosses always drop a gun: the last card becomes one, Rare when there is one left.
@@ -341,13 +343,26 @@ static func gun_card(rng: RandomNumberGenerator, record, rarity: String, exclude
 	return {"kind": "gun", "id": id, "rarity": Weapons.rarity_of(id), "tags": [Weapons.tag_of(id)]}
 
 
-static func _draw_gear_card(rng: RandomNumberGenerator, counts: Dictionary, rarity: String, exclude: Array, only: Array = []) -> Dictionary:
-	if rarity == "rare" and rng.randi_range(1, 100) <= GearDraw.PROTOTYPE_CHANCE:
-		var proto := GearDraw.draw_prototype(rng, counts, exclude)
-		if proto != "":
-			return _gear_card(proto)
-	var id := GearDraw.draw_item(rng, counts, rarity, exclude, only)
+static func _draw_gear_card(rng: RandomNumberGenerator, record, have: Dictionary, act: int, rarity: String, exclude: Array, fit := "") -> Dictionary:
+	if rarity == "rare" and act >= GearDraw.KEYSTONE_ACT and Loadout.item_at(record, "keystone") == null \
+			and rng.randi_range(1, 100) <= GearDraw.KEYSTONE_CHANCE:
+		var key := GearDraw.draw_keystone(rng, exclude)
+		if key != "":
+			return _gear_card(key)
+	var id := GearDraw.draw_item(rng, have, rarity, exclude, [], act, fit)
 	return {} if id == "" else _gear_card(id)
+
+
+## Three different Keystones, not counting the one the soldier wears.
+static func _keystone_offer(rng: RandomNumberGenerator, record) -> Array:
+	var worn = Loadout.item_at(record, "keystone")
+	var out: Array = []
+	while out.size() < 3:
+		var id := GearDraw.draw_keystone(rng, _ids(out) + ([] if worn == null else [worn.id]))
+		if id == "":
+			break
+		out.append(_gear_card(id))
+	return out
 
 
 static func _gear_card(id: String) -> Dictionary:
@@ -357,7 +372,7 @@ static func _gear_card(id: String) -> Dictionary:
 static func _track_pity(gs: Dictionary, player: int, rarity: String) -> void:
 	if rarity == "common":
 		gs.pity[player] = gs.pity.get(player, 0) + GearDraw.PITY_STEP
-	elif rarity == "rare" or rarity == "prototype":
+	elif rarity == "rare" or rarity == "keystone":
 		gs.pity[player] = 0
 
 
@@ -374,25 +389,22 @@ static func _ids(cards: Array) -> Array:
 
 ## Items the soldier already holds at Mk II (a duplicate would do nothing).
 static func _maxed_items(record) -> Array:
-	return Loadout.equipped(record).filter(func(e): return e.mk >= 2).map(func(e): return e.id)
+	return Loadout.equipped(record).filter(func(e): return e.mk >= 2 or GearData.is_keystone(e.id)).map(func(e): return e.id)
 
 
-static func _ensure_on_and_off(rng: RandomNumberGenerator, cards: Array, counts: Dictionary, ranked: Array, act: int, exclude: Array) -> void:
-	var lead: String = ranked[0]
-	var top2: Array = ranked.slice(0, 2)
-	var on := cards.find_custom(func(c): return card_tags(c).has(lead))
+static func _ensure_on_and_off(rng: RandomNumberGenerator, cards: Array, record, have: Dictionary, act: int, exclude: Array) -> void:
+	var is_gear := func(c): return c.get("kind") == "gear"
+	var on := cards.find_custom(func(c): return is_gear.call(c) and GearTags.connects(c.id, have))
 	if on == -1:
 		on = _replace_index(cards, -1)
-		var c := _draw_gear_card(rng, counts, GearDraw.roll_rarity(rng, act), exclude + _ids(cards), [lead])
+		var c := _draw_gear_card(rng, record, have, act, GearDraw.roll_rarity(rng, act), exclude + _ids(cards), "on")
 		if not c.is_empty():
 			cards[on] = c
-	var off := cards.find_custom(func(c): return not card_tags(c).is_empty() and card_tags(c).all(func(t): return not top2.has(t)))
-	if off == -1:
-		off = _replace_index(cards, on)
-		var others := GearData.TAGS.filter(func(t): return not top2.has(t))
-		var id := GearDraw.draw_item(rng, counts, GearDraw.roll_rarity(rng, act), exclude + _ids(cards), others)
-		if id != "":
-			cards[off] = _gear_card(id)
+	if cards.any(func(c): return is_gear.call(c) and not GearTags.connects(c.id, have)):
+		return
+	var id := GearDraw.draw_item(rng, have, GearDraw.roll_rarity(rng, act), exclude + _ids(cards), [], act, "off")
+	if id != "":
+		cards[_replace_index(cards, on)] = _gear_card(id)
 
 
 ## Which card to overwrite: prefer untagged filler (cache, consumable), never `keep`.
@@ -524,7 +536,7 @@ static func _grant(run, r, card: Dictionary, to_stash: bool) -> void:
 	match card.kind:
 		"gear":
 			if to_stash:
-				Loadout.stash_add(run, card.id, 2 if card.rarity == "prototype" else 1)
+				Loadout.stash_add(run, card.id)
 			else:
 				Loadout.equip(run, r, card.id)
 		"perk", "mutation", "graft":
@@ -586,16 +598,6 @@ static func absorb(record, u: Unit) -> void:
 static func sync_from_unit(u: Unit, record) -> void:
 	if u.status.has("pockets"):
 		Loadout.of(record).pockets = u.status.pockets.duplicate(true)
-
-
-## Combined tag counts of the squad (for the depot's weighted slot).
-static func squad_counts(run) -> Dictionary:
-	var out := {}
-	for r in soldiers(run):
-		var c := GearTags.counts(r)
-		for t in c:
-			out[t] = out.get(t, 0) + c[t]
-	return out
 
 
 # --- Screens ---------------------------------------------------------------------------

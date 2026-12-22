@@ -37,7 +37,7 @@ func _ready() -> void:
 		if _shot != "":
 			ctl.call_deferred("_select", 1)
 	if screen == "reward" or screen == "guns":
-		ctl._sid = run.squad()[1].id   # open on the Marksman, whose offer shows each card state
+		ctl._sid = run.squad()[1].id   # open on the second soldier, whose offer shows each card state
 		ctl._refresh()
 		if _shot != "":
 			ctl.call_deferred("_select", 0)
@@ -54,8 +54,8 @@ static func make_run(screen: String) -> RunState:
 		r.phase = RunState.Phase.REWARD
 		return r
 	var sq := r.squad()
-	var kits := [["kevlar_vest", "compensator", "shock_rounds"], ["laser_sight", "tracer_rounds", "light_harness"],
-		["med_injector", "hazard_liner"], ["slug_rounds", "light_harness", "choke"]]
+	var kits := [["kevlar_vest", "pressure_nozzle", "shock_rounds"], ["laser_sight", "chain_link", "light_harness"],
+		["rig_stim", "hazard_liner"], ["slug_rounds", "light_harness", "choke"]]
 	for i in sq.size():
 		for id in kits[i]:
 			Loadout.equip(r, sq[i], id)
@@ -68,7 +68,7 @@ static func make_run(screen: String) -> RunState:
 	Loadout.add_consumable(sq[2], "suppressant_shot", 2)
 	Loadout.stash_add(r, "bipod")
 	Loadout.stash_add(r, "incendiary_rounds")
-	Loadout.stash_add(r, "concussion_launcher")
+	Loadout.stash_add(r, "flare_launcher")
 	r.act = 2
 	r.supplies = 140
 	r.gear.fights_won = 3
@@ -80,14 +80,14 @@ static func make_run(screen: String) -> RunState:
 	elif screen == "reward" or screen == "guns" or screen == "reward_grafts":
 		r.phase = RunState.Phase.REWARD
 		GearRun.on_fight_won(r, "skirmish")
-		# Make the Marksman's offer show a set completion, an upgrade and a Prototype (or guns).
-		r.gear.offers[sq[1].id].cards = [GearRun._gear_card("flare_launcher"), GearRun._gear_card("tracer_rounds"),
-			GearRun._gear_card("killbox")]
+		# Make the second soldier's offer show a link, an upgrade and a Keystone (or guns).
+		r.gear.offers[sq[1].id].cards = [GearRun._gear_card("flare_launcher"), GearRun._gear_card("chain_link"),
+			GearRun._gear_card("ks_warrant")]
 		if screen == "guns":
 			r.gear.offers[sq[1].id].cards = [{"kind": "gun", "id": "flechette_smg", "rarity": "uncommon", "tags": ["Suppress"]}, GearRun._gear_card("flare_launcher"),
 				{"kind": "gun", "id": "scout_carbine", "rarity": "uncommon", "tags": ["Close"]}]
 		if screen == "reward_grafts":   # the Bloom card a Critical soldier is offered
-			r.gear.offers[sq[1].id].cards[2] = Grafts.card_for(sq[1], "lattice_sight")
+			r.gear.offers[sq[1].id].cards[2] = Grafts.card_for(sq[1], "runner_legs")
 			r.gear.offers[sq[0].id].cards[2] = Grafts.card_for(sq[0], "bloom_limb")
 		var first: Dictionary = r.gear.offers[sq[1].id]
 		r.gear.offers.erase(sq[1].id)
@@ -105,7 +105,7 @@ static func _graft_squad(sq: Array) -> void:
 		rec.prog.rank = maxi(int(rec.prog.get("rank", 1)), GraftData.FROM_RANK)
 	sq[0].prog.grafts = {"head": "targeting_optic", "legs": "runner_legs"}
 	if sq.size() > 2:
-		sq[2].prog.grafts = {"chest": "heart_knot"}
+		sq[2].prog.grafts = {"arm": "bloom_limb"}
 	for rec in sq:
 		rec.infection = maxi(int(rec.infection), Grafts.record_floor(rec))
 

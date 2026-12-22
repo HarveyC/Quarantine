@@ -2,7 +2,7 @@ class_name DeployOrders
 extends RefCounted
 ## Deployment orders: the run-start pick. Before the first fight each soldier takes one order,
 ## a build-defining bundle that is stronger than a post-fight reward. Some orders are clean,
-## others trade starting Infection for power (a Rare, a Prototype, an awake mutation).
+## others trade starting Infection for power (a Rare or two, an awake mutation).
 ##
 ## An order card is {"kind": "order", "id", "name", "desc", "infection", "contents": [cards]}.
 ## Contents are ordinary reward cards (gear, mutation) that GearRun grants one by one;
@@ -20,8 +20,8 @@ const ORDERS := {
 		"desc": "A Rare item."},
 	"early_graft": {"name": "Early graft", "risk": true, "infection": 25,
 		"desc": "An awake mutation."},
-	"prototype_trial": {"name": "Prototype trial", "risk": true, "infection": 35,
-		"desc": "A Prototype."},
+	"deep_cache": {"name": "Deep cache", "risk": true, "infection": 35,
+		"desc": "Two Rare items."},
 }
 
 
@@ -77,10 +77,8 @@ static func build(rng: RandomNumberGenerator, record, id: String) -> Dictionary:
 				if not pool.is_empty():
 					pool.sort()
 					contents = [prog.mutation_card_for(pool[rng.randi_range(0, pool.size() - 1)])]
-		"prototype_trial":
-			var proto := _prototype(rng, lanes)
-			if proto != "":
-				contents = [GearRun._gear_card(proto)]
+		"deep_cache":
+			contents = _items(rng, ["rare", "rare"], lanes)
 	if contents.is_empty():
 		return {}
 	return {"kind": "order", "id": id, "name": o.name, "desc": o.desc, "infection": int(o.infection),
@@ -97,7 +95,7 @@ static func _items(rng: RandomNumberGenerator, rarities: Array, lanes: Array) ->
 		var allowed := GearData.TAGS.filter(func(t): return not used_tags.has(t) and (i > 0 or lanes.is_empty() or lanes.has(t)))
 		var id := ""
 		for _try in 6:
-			id = GearDraw.draw_item(rng, {}, rarities[i], exclude, allowed)
+			id = GearDraw.draw_item(rng, {}, rarities[i], exclude, allowed, 1)
 			if id == "" or not used_slots.has(GearData.slot_of(id)):
 				break
 			exclude.append(id)
@@ -109,12 +107,3 @@ static func _items(rng: RandomNumberGenerator, rarities: Array, lanes: Array) ->
 		exclude.append(id)
 		out.append(GearRun._gear_card(id))
 	return out
-
-
-## A Prototype that shares a tag with the class lanes (any Prototype if none does).
-static func _prototype(rng: RandomNumberGenerator, lanes: Array) -> String:
-	var all := GearData.PROTOTYPES.keys().filter(func(p): return not GearFx.is_pending(p) and not MetaUnlocks.is_locked(p))
-	all.sort()
-	var lane := all.filter(func(p): return GearData.PROTOTYPES[p].tags.any(func(t): return lanes.has(t)))
-	var pool: Array = lane if not lane.is_empty() else all
-	return "" if pool.is_empty() else pool[rng.randi_range(0, pool.size() - 1)]

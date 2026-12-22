@@ -5,18 +5,15 @@ extends RefCounted
 ##
 ## Status keys owned here (in `unit.status`):
 ##   "burning": int        Burning ticks left (2 damage at each team phase start)
-##   "burn_source": int    unit id that set it Burning (Burn set spread, Spotter flare)
-##   "gear_fire_mobility": int mobility currently added by Flame-retardant coat
-##   "suppress_extra": int extra aim penalty on a Suppressed unit (Compensator, Shock rounds Mk II)
-##   "contained": int      phase index until which the unit gains no Infection (Containment emitter)
+##   "burn_source": int    unit id that set it Burning (Wildfire)
+##   "suppress_extra": int extra aim penalty on a Suppressed unit (Shock rounds Mk II)
+##   "contained": int      phase index until which the unit gains no Infection (Breather mask)
 ##   "restrained": int     phase index a Containment foam restraint ends on
-##   "suppressed_by": int  unit id whose Suppress is on it (Suppress set free shot)
+##   "suppressed_by": int  unit id whose Suppress is on it (Crossfire keystone)
 ##   "gear_uses": {ability id: uses this fight}
-##   "gear_refund_turn": int  turn a Close-set kill last refunded a move
-##   "gear_moved_turn": int   turn the unit last moved (Bipod)
-##   "gear_set_mobility": int mobility currently added by the Close set bonus
-##   "warrant": bool       the Mark on this enemy came from a Warrant capstone (never expires, +20 aim for all)
-##   "warrant_turn": int   turn a Warrant kill last refunded an action
+##   "gear_moved_turn": int   turn the unit last moved (Slipstream, Steady hands)
+##   "warrant": bool       the Mark on this enemy came from a Warrant keystone (never runs out)
+##   "warrant_turn": int   turn a Warrant kill last gave an action back
 ##   "aegis_turn": int     turn Aegis last held a soldier at 1 HP (view beat only)
 ##   "ignore_armour": bool set only while Wildfire fire damage is being dealt
 ##
@@ -35,19 +32,14 @@ const PENDING: Array[String] = []
 ## Containment foam: phases a Lapsed or Turned soldier stays restrained (2 turns), and its reach.
 const FOAM_PHASES := 4
 const FOAM_RANGE := 4.0
-## Fire tiles gear makes: Thermite line length per Mk, and how long each kind of fire lasts.
-const THERMITE_LENGTH := [3, 5]
-const THERMITE_TURNS := 2
-const BURN_SET_FIRE_TURNS := 1
-const SCORCHED_PURGE := 10
-## Capstones (6 of a tag, GearData.CAPSTONE_THRESHOLD). Warrant: aim bonus on a Marked enemy for the whole
-## squad, and the Mark never runs out. Wildfire: Burning spreads to neighbours each team phase.
-const WARRANT_AIM := 20
 const WARRANT_FOREVER := 1000000
 const WILDFIRE_TURNS := 1
-const RESONANCE_AIM := 2
-const RESONANCE_CAP := 10
 const CROSSHAIR_AIM := 20   # reaction: overwatch shots at a Marked enemy
+## A soldier's Marks and fires last at least through their own next turn, so a status made with this
+## turn's shot is still there for the next one to read.
+const MARK_PHASES := 3
+const BURN_TURNS := 2
+const CATHARSIS_PER_DAMAGE := 3
 ## Kindled Spores: Infection each ignition costs the soldier.
 const KINDLED_INFECTION := 2
 
@@ -55,13 +47,8 @@ const KINDLED_INFECTION := 2
 ## (Mk I, Mk II; 0 = unlimited) and cooldown (Mk I, Mk II).
 const GADGETS := {
 	"flare_launcher": {"targeting": "cell", "cost": 1, "uses": [0, 0], "cooldown": [3, 2], "range": 8.0},
-	"concussion_launcher": {"targeting": "cell", "cost": 1, "uses": [1, 1], "cooldown": [0, 0], "range": 7.0},
-	"thermite_charge": {"targeting": "cell", "cost": 1, "uses": [1, 1], "cooldown": [0, 0], "range": 6.0},
-	"med_injector": {"targeting": "unit", "cost": 1, "uses": [1, 1], "cooldown": [0, 0]},
 	"adrenal_pump": {"targeting": "none", "cost": 0, "uses": [1, 2], "cooldown": [0, 0]},
 	"deployable_cover": {"targeting": "cell", "cost": 1, "uses": [1, 2], "cooldown": [0, 0], "range": 1.5},
-	"grapple": {"targeting": "cell", "cost": 1, "uses": [1, 2], "cooldown": [0, 0], "range": 5.0},
-	"containment_emitter": {"targeting": "none", "cost": 1, "uses": [0, 0], "cooldown": [3, 2]},
 	"sentry_turret": {"targeting": "cell", "cost": 1, "uses": [1, 1], "cooldown": [0, 0], "range": 3.0},
 }
 ## Sentry turret per Mk: team phases it lasts, aim, damage (Deployables runs it).
@@ -79,9 +66,6 @@ const CONSUMABLE_USE := {
 	"recon_drone": {"targeting": "cell", "cost": 1, "range": Vision.DRONE_RANGE},
 	"containment_foam": {"targeting": "unit", "cost": 1},
 }
-## Rangefinder: extra overwatch range per Mk.
-const RANGEFINDER_RANGE := 40   # Long line: as far as the soldier can see
-
 
 static func is_pending(id: String) -> bool:
 	return PENDING.has(id)
@@ -101,15 +85,6 @@ static func has(u: Unit, id: String) -> bool:
 	return mk(u, id) > 0
 
 
-static func has_set(u: Unit, tag: String) -> bool:
-	return u.status.has("gear") and GearTags.unit_has_set(u, tag)
-
-
-## Capstone (6 of a tag) on, for a soldier with gear.
-static func has_capstone(u: Unit, tag: String) -> bool:
-	return u.status.has("gear") and GearTags.unit_has_capstone(u, tag)
-
-
 static func is_burning(_s: GameState, u: Unit) -> bool:
 	return int(u.status.get("burning", 0)) > 0
 
@@ -119,32 +94,17 @@ static func in_smoke(s: GameState, u: Unit) -> bool:
 	return Hazards.at(s, u.pos).get("kind", "") == "smoke"
 
 
-## Mark set: the second hit each turn on one Marked enemy deals double.
-static func _mark_set_double(s: GameState, u: Unit, t: Unit, dmg: int) -> void:
-	var rec: Dictionary = u.status.get("mark_hits", {})
-	if int(rec.get("turn", -1)) == s.turn and int(rec.get("target", -1)) == t.id:
-		if not rec.get("done", false) and t.is_alive():
-			rec["done"] = true
-			s.emit({"type": "gear", "unit": u.id, "item": "mark_double", "target": t.id, "damage": dmg})
-			Rules.deal_damage(s, t, dmg, u)
-	else:
-		u.status["mark_hits"] = {"turn": s.turn, "target": t.id, "done": false}
-
-
 static func is_marked(s: GameState, u: Unit) -> bool:
 	return Combat.has_status(s, u, "tagged")
 
 
-## Smart-link: `u` may shoot Marked enemy `t` without line of sight while any ally sees it.
-static func smart_link_shot(s: GameState, u: Unit, t: Unit) -> bool:
-	if not has(u, "smart_link") or not u.is_enemy_of(t) or not t.is_alive() or t.status.get("hidden", false):
-		return false
-	return is_marked(s, t) and Vision.sees_unit(s, u.team, t)
+static func is_suppressed(s: GameState, u: Unit) -> bool:
+	return Combat.has_status(s, u, "suppressed")
 
 
-## Extra tiles of overwatch range (Rangefinder), added to the watcher's sight radius.
-static func overwatch_range_bonus(u: Unit) -> int:
-	return RANGEFINDER_RANGE if has(u, "rangefinder") else 0
+## How many of Marked, Burning and Suppressed `t` is (Perfect storm).
+static func status_count(s: GameState, t: Unit) -> int:
+	return int(is_marked(s, t)) + int(is_burning(s, t)) + int(is_suppressed(s, t))
 
 
 ## Rough awake-mutation count until Progression reports it: one per Infection tier reached.
@@ -169,29 +129,14 @@ static func _cheb(a: Vector2i, b: Vector2i) -> int:
 static func odds_terms(s: GameState, a: Unit, t: Unit, from: Vector2i, reaction: bool, cover: int, breakdown: Array) -> void:
 	if a.status.has("gear"):
 		GearTricks.odds(s, a, t, reaction, cover, breakdown)
-		if reaction:
-			if has(a, "rangefinder") and cover == Types.Cover.FULL:
-				breakdown.append(["Long line", Combat.COVER_FULL - (0 if mk(a, "rangefinder") >= 2 else Combat.COVER_HALF)])
-			elif has(a, "rangefinder") and cover == Types.Cover.HALF and mk(a, "rangefinder") >= 2:
-				breakdown.append(["Long line", Combat.COVER_HALF])
-			if has(a, "killbox") and is_marked(s, t):
-				breakdown.append(["Killbox", 100])
-		if Combat.has_status(s, t, "suppressed"):
-			if has(a, "breach_and_clear") and _dist(from, t.pos) <= CLOSE and cover != Types.Cover.NONE:
-				breakdown.append(["Breach and clear", Combat.COVER_FULL if cover == Types.Cover.FULL else Combat.COVER_HALF])
-		if mk(a, "smart_link") >= 2 and not Combat.can_see(s, from, t.pos) and smart_link_shot(s, a, t):
-			breakdown.append(["Smart-link", 10])
-		if mk(a, "suppressor") >= 2 and not t.status.get("alerted", true):
-			breakdown.append(["Suppressor", 10])
+		if has(a, "breach_and_clear") and cover != Types.Cover.NONE and is_suppressed(s, t):
+			breakdown.append(["Breach and clear", Combat.COVER_FULL if cover == Types.Cover.FULL else Combat.COVER_HALF])
+		if last_round(a):
+			breakdown.append(["Last round", 100])
 		if mk(a, "speed_loader") >= 2 and a.status.get("gear_fresh_turn", -1) == s.turn:
 			breakdown.append(["Speed loader", Ammo.FRESH_AIM])
-	if a.team == Types.Team.PLAYER and t.status.get("warrant", false) and is_marked(s, t):
-		breakdown.append(["Warrant", WARRANT_AIM])
 	if reaction and a.team == Types.Team.PLAYER and is_marked(s, t):
 		breakdown.append(["Crosshair", CROSSHAIR_AIM])
-	var resonance := resonance_aim(a)
-	if resonance > 0:
-		breakdown.append(["Resonance", resonance])
 	if a.team == Types.Team.PLAYER and a.status.get("doctrines", []).has("buddy_system"):
 		for o in s.living(Types.Team.PLAYER):
 			if o != a and _cheb(o.pos, from) == 1 and not o.is_enemy_of(a):
@@ -208,22 +153,48 @@ static func odds_terms(s: GameState, a: Unit, t: Unit, from: Vector2i, reaction:
 				break
 	if in_smoke(s, t):
 		breakdown.append(["Smoke", -SMOKE_DEFENSE])
-	if t.status.has("gear"):
-		if has(t, "cauterizer") and Hazards.at(s, t.pos).get("kind", "") == "fire":
-			breakdown.append(["Cauterizer", -10])
-	if t.team == Types.Team.PLAYER:
-		for g in s.living(Types.Team.PLAYER):
-			if g != t and g.overwatch and _cheb(g.pos, t.pos) == 1 and has(g, "overlook"):
-				breakdown.append(["Overlook", -10])
-				break
-	if t.team == Types.Team.PLAYER:
-		for g in s.living(Types.Team.PLAYER):
-			if g != t and _cheb(g.pos, t.pos) == 1 and has_set(g, "Guard"):
-				breakdown.append(["Guarded", -5])
-				break
 
 
 # --- Shots (Combat.fire) ---------------------------------------------------------------
+
+## Last round (Keystone): the shot about to be fired, or being fired, is the last in the magazine.
+static func last_round(u: Unit) -> bool:
+	return has(u, "ks_last_round") and (u.status.get("last_round", false) or Ammo.rounds(u) == 1)
+
+
+## Before a shot spends its round (Combat.fire): what the hit will find on the target. Payoffs read
+## this, so a status the shot itself puts on doesn't pay out until the next hit.
+static func before_shot(s: GameState, u: Unit, t: Unit) -> void:
+	if not u.status.has("gear"):
+		return
+	u.status["last_round"] = last_round(u)
+	u.status["shot_found"] = {"marked": is_marked(s, t), "suppressed": is_suppressed(s, t), "count": status_count(s, t)}
+
+
+## The hit lands again: `item` says why. A second landing never sets off a third of the same kind.
+static func _land_again(s: GameState, u: Unit, t: Unit, item: String, dmg: int) -> void:
+	if not t.is_alive() or dmg <= 0 or s.phase == Types.Phase.ENDED:
+		return
+	s.emit({"type": "gear", "unit": u.id, "item": item, "target": t.id, "damage": dmg})
+	Rules.deal_damage(s, t, dmg, u)
+
+
+## Payoffs that make a hit land twice: Headhunter, Breach and clear, Last round, Perfect storm.
+static func _payoffs(s: GameState, u: Unit, t: Unit, dmg: int, close: bool) -> void:
+	var found: Dictionary = u.status.get("shot_found", {})
+	if has(u, "headhunter") and found.get("marked", false) and int(u.status.get("headhunter_turn", -1)) != s.turn:
+		u.status["headhunter_turn"] = s.turn
+		_land_again(s, u, t, "headhunter", dmg)
+		if mk(u, "headhunter") < 2 and not t.status.get("warrant", false):
+			t.status.erase("tagged")
+	if has(u, "breach_and_clear") and found.get("suppressed", false) \
+			and (int(u.status.get("breach_clear_turn", -1)) != s.turn or (close and mk(u, "breach_and_clear") >= 2)):
+		u.status["breach_clear_turn"] = s.turn
+		_land_again(s, u, t, "breach_and_clear", dmg)
+	if u.status.get("last_round", false):
+		_land_again(s, u, t, "last_round", dmg)
+	if has(u, "ks_perfect_storm") and int(found.get("count", 0)) >= 2:
+		_land_again(s, u, t, "perfect_storm", dmg)
 
 ## Damage of a landed shot after gear.
 static func shot_damage(s: GameState, u: Unit, t: Unit, dmg: int, reaction: bool) -> int:
@@ -232,7 +203,6 @@ static func shot_damage(s: GameState, u: Unit, t: Unit, dmg: int, reaction: bool
 		s.emit({"type": "gear", "unit": u.id, "item": "pinned_close", "target": t.id})
 	if not u.status.has("gear") or dmg <= 0:
 		return dmg
-	var close := _dist(u.pos, t.pos) <= CLOSE
 	if has(u, "spore_rounds"):
 		dmg += awake_mutations(u) + (1 if mk(u, "spore_rounds") >= 2 else 0)
 	return dmg
@@ -240,49 +210,54 @@ static func shot_damage(s: GameState, u: Unit, t: Unit, dmg: int, reaction: bool
 
 ## Everything a shot sets off once it has resolved: on-hit ammo, kills, self-Infection.
 static func after_shot(s: GameState, u: Unit, t: Unit, hit: bool, reaction: bool, dmg: int = 0) -> void:
+	if hit and u.status.get("deployable", "") == "turret" and t.is_alive():
+		_mark(s, t, MARK_PHASES, s.get_unit(int(u.status.get("owner_unit", -1))))
+		s.emit({"type": "gear", "unit": u.id, "item": "mark", "target": t.id})
 	if not u.status.has("gear"):
 		return
 	var close := _dist(u.pos, t.pos) <= CLOSE
+	if hit:
+		_payoffs(s, u, t, dmg, close)
+	u.status.erase("last_round")
 	GearLinks.after_shot(s, u, t, hit, reaction, dmg)
 	GearTricks.after_shot(s, u, t, hit, reaction, dmg)
-	if hit and dmg > 0 and has_set(u, "Mark") and is_marked(s, t):
-		_mark_set_double(s, u, t, dmg)
 	if has(u, "spore_rounds"):
 		Infection.add(s, u, 2)
 	if hit and Kit.awake(u, "kindled_spores"):
 		_kindle(s, u, t)
 	if hit and t.is_alive():
-		if has(u, "tracer_rounds"):
-			_mark(s, t, 1 if mk(u, "tracer_rounds") < 2 else 3, u)
-		if has(u, "suppressor") and not t.status.get("alerted", true):
-			_mark(s, t, 2, u)
 		if has(u, "shock_rounds"):
 			_suppress(s, u, t, 15 if mk(u, "shock_rounds") >= 2 else 0)
 		if has(u, "incendiary_rounds"):
-			ignite(s, u, t, mk(u, "incendiary_rounds"))
-		if has(u, "igniter_barrel") and u.status.get("igniter_turn", -1) != s.turn:
-			u.status["igniter_turn"] = s.turn
-			set_fire(s, u, [t.pos], mk(u, "igniter_barrel"))
-		if close and has(u, "firestarter"):
-			ignite(s, u, t, 1)
+			ignite(s, u, t, mk(u, "incendiary_rounds") + 1)
 	if hit and has(u, "leech_rounds") and Infection.tier(u.infection) >= Infection.Tier.EXPOSED:
-		_mark(s, t, 2, u)
+		_mark(s, t, MARK_PHASES, u)
 		s.emit({"type": "gear", "unit": u.id, "item": "leech_rounds", "target": t.id})
 		Infection.add(s, u, 2 if mk(u, "leech_rounds") < 2 else 1)
 	if hit and t.team == Types.Team.ENEMY and has(u, "purifier_rounds") and u.infection > 0:
 		Infection.add(s, u, -(3 if mk(u, "purifier_rounds") < 2 else 5))
-	if hit and close and has(u, "feral_grip") and u.infection > 0:
-		Infection.add(s, u, -3)
-		s.emit({"type": "gear", "unit": u.id, "item": "feral_grip", "amount": 3})
 	if hit and close and dmg > 0 and has(u, "choke"):
 		for o in s.living():
 			if o != t and u.is_enemy_of(o) and _cheb(o.pos, t.pos) == 1:
 				var splash := dmg if mk(u, "choke") >= 2 else maxi(1, dmg / 2)
 				s.emit({"type": "gear", "unit": u.id, "item": "choke", "target": o.id, "damage": splash})
 				Rules.deal_damage(s, o, splash, u)
+				_pass_on(s, u, t, o)
 				break
 	if not t.is_alive() and u.is_enemy_of(t):
 		on_kill(s, u, t, reaction)
+
+
+## Choke: the splash carries whatever the target had onto the second enemy.
+static func _pass_on(s: GameState, u: Unit, from: Unit, to: Unit) -> void:
+	if not to.is_alive():
+		return
+	if is_marked(s, from):
+		_mark(s, to, MARK_PHASES, u)
+	if is_burning(s, from):
+		ignite(s, u, to, int(from.status.burning))
+	if is_suppressed(s, from):
+		_suppress(s, u, to)
 
 
 ## Kindled Spores (Burn mutation): the hit sets `t` Burning, spore cells next to it burn off as fire.
@@ -301,11 +276,6 @@ static func _kindle(s: GameState, u: Unit, t: Unit) -> void:
 	Infection.add(s, u, KINDLED_INFECTION)
 
 
-## Rounds Extended mag adds to the magazine.
-static func mag_bonus(_u: Unit) -> int:
-	return 0
-
-
 ## Speed loader: the first Reload each turn costs no action.
 static func free_reload(u: Unit) -> bool:
 	return has(u, "speed_loader")
@@ -318,47 +288,23 @@ static func after_reload(s: GameState, u: Unit, _had: int) -> void:
 		u.status["gear_fresh_turn"] = s.turn
 
 
-## Rounds a kill gives back (Scavenger rounds).
-static func kill_rounds(u: Unit) -> int:
-	return Ammo.SCAVENGER[clampi(mk(u, "scavenger_rounds"), 1, 2) - 1] if has(u, "scavenger_rounds") else 0
-
-
 static func on_kill(s: GameState, u: Unit, t: Unit, reaction: bool) -> void:
-	Ammo.on_kill(s, u)
 	GearLinks.on_kill(s, u, t)
 	GearTricks.on_kill(s, u, t)
+	GearLinks.on_kill_signature(s, u, t)
 	var was_marked := t.status.has("tagged") and int(t.status.tagged) > Combat.phase_index(s)
-	GearLinks.on_kill_signature(s, u, t, was_marked)
-	if reaction and has_set(u, "Overwatch"):
-		u.overwatch = true
-		u.status["ow_until"] = Combat.phase_index(s) + 2
-		s.emit({"type": "overwatch", "unit": u.id})
-		Infection.add(s, u, -5)
-	if has_set(u, "Close") and _dist(u.pos, t.pos) <= CLOSE and u.status.get("gear_refund_turn", -1) != s.turn \
-			and s.phase == Types.Phase.TEAM and not reaction:
-		u.status["gear_refund_turn"] = s.turn
-		u.actions_left += 1
-		s.emit({"type": "gear", "unit": u.id, "item": "close_set", "actions": u.actions_left})
-		Infection.add(s, u, -5)
-	if was_marked and t.status.get("warrant", false) and has_capstone(u, "Mark") and s.phase == Types.Phase.TEAM \
-			and u.status.get("warrant_turn", -1) != s.turn:
-		u.status["warrant_turn"] = s.turn
-		u.actions_left += 1
-		s.emit({"type": "gear", "unit": u.id, "item": "warrant_served", "target": t.id, "actions": u.actions_left})
-	if was_marked and has_set(u, "Mark"):
+	if was_marked and has(u, "ks_warrant"):
+		if s.phase == Types.Phase.TEAM and u.status.get("warrant_turn", -1) != s.turn:
+			u.status["warrant_turn"] = s.turn
+			u.actions_left += 1
+			s.emit({"type": "gear", "unit": u.id, "item": "warrant_served", "target": t.id, "actions": u.actions_left})
 		var best: Unit = null
 		for o in s.living():
 			if u.is_enemy_of(o) and Combat.can_see(s, u.pos, o.pos) and (best == null or _dist(t.pos, o.pos) < _dist(t.pos, best.pos)):
 				best = o
 		if best:
-			best.status["tagged"] = t.status.tagged
-			if t.status.get("warrant", false):
-				best.status["warrant"] = true
-			s.emit({"type": "gear", "unit": u.id, "item": "mark_set", "target": best.id, "from": t.id})
-	if is_burning(s, t):
-		_burn_set_spread(s, t)
-	if has(u, "purge_canister") and u.infection > 0:
-		Infection.add(s, u, -(5 if mk(u, "purge_canister") < 2 else 10))
+			s.emit({"type": "gear", "unit": u.id, "item": "mark_jump", "target": best.id, "from": t.id})
+			_mark(s, best, MARK_PHASES, u)
 	if is_burning(s, t) and has(u, "phosphor_rounds"):
 		var radius := 1 if mk(u, "phosphor_rounds") < 2 else 2
 		for o in s.living():
@@ -368,17 +314,18 @@ static func on_kill(s: GameState, u: Unit, t: Unit, reaction: bool) -> void:
 
 static func _mark(s: GameState, t: Unit, phases: int, u: Unit = null) -> void:
 	var was := is_marked(s, t)
+	if u != null and u.team == Types.Team.PLAYER:
+		phases = maxi(phases, MARK_PHASES)
 	var until := Combat.phase_index(s) + phases
 	if int(t.status.get("tagged", 0)) < until:
 		t.status["tagged"] = until
 	on_marked(s, u, t, was)
 
 
-## Warrant (Mark capstone): a Mark `u` puts on `t` never runs out, and the whole squad aims better
-## against it. Call after any Mark lands (the Marksman's Tag, tracer rounds, flares, Flies...).
+## Warrant (Keystone): a Mark `u` puts on `t` never runs out. Call after any Mark lands.
 static func on_marked(s: GameState, u: Unit, t: Unit, was := false) -> void:
 	GearLinks.on_marked(s, u, t, was)
-	if u == null or t == null or not t.is_alive() or not has_capstone(u, "Mark"):
+	if u == null or t == null or not t.is_alive() or not has(u, "ks_warrant"):
 		return
 	t.status["tagged"] = WARRANT_FOREVER
 	if not t.status.get("warrant", false):
@@ -387,7 +334,7 @@ static func on_marked(s: GameState, u: Unit, t: Unit, was := false) -> void:
 
 
 static func _suppress(s: GameState, u: Unit, t: Unit, extra: int = 0) -> void:
-	t.status["suppressed"] = Combat.phase_index(s) + 2
+	t.status["suppressed"] = Combat.suppress_until(s, u)
 	t.status["suppressed_by"] = u.id
 	t.status.erase("suppress_shot_used")
 	t.overwatch = false
@@ -395,17 +342,20 @@ static func _suppress(s: GameState, u: Unit, t: Unit, extra: int = 0) -> void:
 		t.status["suppress_extra"] = extra
 	else:
 		t.status.erase("suppress_extra")
-	if has(u, "pinpoint"):
-		_mark(s, t, 3, u)
-	GearTricks.recoil_lock(s, u, t)
 	s.emit({"type": "gear", "unit": u.id, "item": "suppress", "target": t.id})
 	GearLinks.on_suppressed(s, u, t)
 
 
-## Sets `t` Burning for `turns` ticks (the Burn set adds one).
+## A blast or ability that also pins (Breach, Bring Down, a maul's Bash). Bare Units without gear count too.
+static func suppress_from(s: GameState, u: Unit, t: Unit) -> void:
+	if t.is_alive() and u.is_enemy_of(t) and s.phase != Types.Phase.ENDED:
+		_suppress(s, u, t)
+
+
+## Sets `t` Burning for `turns` ticks (a soldier's fire lasts BURN_TURNS at least).
 static func ignite(s: GameState, u: Unit, t: Unit, turns: int) -> void:
-	if has_set(u, "Burn"):
-		turns += 1
+	if u.team == Types.Team.PLAYER:
+		turns = maxi(turns, BURN_TURNS)
 	if int(t.status.get("burning", 0)) < turns:
 		t.status["burning"] = turns
 		t.status["burn_source"] = u.id
@@ -418,21 +368,7 @@ static func set_fire(s: GameState, u: Unit, cells: Array, turns: int) -> void:
 	Hazards.add(s, cells, "fire", turns, u.id)
 
 
-## Burn set: an enemy that dies Burning from a Burn-set soldier's fire sets the tiles around it alight.
-static func _burn_set_spread(s: GameState, t: Unit) -> void:
-	var src := s.get_unit(int(t.status.get("burn_source", -1)))
-	if src == null or not has_set(src, "Burn"):
-		return
-	var cells: Array[Vector2i] = []
-	for dx in range(-1, 2):
-		for dy in range(-1, 2):
-			var c := t.pos + Vector2i(dx, dy)
-			if s.grid.in_bounds(c):
-				cells.append(c)
-	set_fire(s, src, cells, BURN_SET_FIRE_TURNS)
-
-
-## Fire damage to `u`; Wildfire (Burn capstone) fire ignores armour, plating and the Armoured affix.
+## Fire damage to `u`; Wildfire (Keystone) fire ignores armour, plating and the Armoured affix.
 static func fire_damage(s: GameState, u: Unit, dmg: int, ignores_armour: bool) -> void:
 	if ignores_armour:
 		u.status["ignore_armour"] = true
@@ -442,7 +378,7 @@ static func fire_damage(s: GameState, u: Unit, dmg: int, ignores_armour: bool) -
 	u.status.erase("ignore_armour")
 
 
-## Wildfire (Burn capstone): every enemy next to a Burning enemy of a capstone soldier catches fire too.
+## Wildfire (Keystone): every enemy next to an enemy a Wildfire soldier set Burning catches fire too.
 ## Spread is collected over the whole phase so it moves one ring a turn, not through the whole pack at once.
 static func _wildfire_spread(s: GameState, burning: Array) -> void:
 	var lit: Array[Unit] = []
@@ -461,26 +397,16 @@ static func _wildfire_spread(s: GameState, burning: Array) -> void:
 ## Hazards hook: damage a hazard tile deals to `u`; a Wildfire soldier's fire ignores armour.
 static func hazard_damage(s: GameState, u: Unit, h: Dictionary, dmg: int) -> void:
 	var src := s.get_unit(int(h.get("source", -1))) if h.kind == "fire" else null
-	fire_damage(s, u, dmg, src != null and has_capstone(src, "Burn") and src.is_enemy_of(u))
+	fire_damage(s, u, dmg, src != null and has(src, "ks_wildfire") and src.is_enemy_of(u))
 
 
 ## Hazards hook: what a hazard tile does to `u` once gear has its say. Returns
-## Vector2i(damage, infection). Flame-retardant coat ignores fire, Filter mask ignores spores,
-## Scorched earth fire spares the squad and burns Infection off them instead, Spotter flare
-## doubles fire damage on Marked enemies.
+## Vector2i(damage, infection). Flame-retardant coat ignores fire, Hazard liner blocks the first dose of spores.
 static func hazard_hit(s: GameState, u: Unit, h: Dictionary, damage: int, infection: int) -> Vector2i:
 	if h.kind == "fire":
-		var src := s.get_unit(int(h.get("source", -1)))
-		if src != null and has(src, "scorched_earth") and not src.is_enemy_of(u):
-			if u.team == Types.Team.PLAYER and u.infection > 0 and not u.status.has("deployable"):
-				s.emit({"type": "gear", "unit": src.id, "item": "scorched_earth", "target": u.id})
-				Infection.add(s, u, -SCORCHED_PURGE)
-			return Vector2i.ZERO
-		if has(u, "flame_coat") or has(u, "cauterizer"):
+		if has(u, "flame_coat"):
 			return Vector2i(0, infection)
-		if src != null and has(src, "spotter_flare") and is_marked(s, u):
-			damage *= 2
-	if h.kind == "spore" and has(u, "filter_mask"):
+	if h.kind == "spore" and infection > 0 and liner_blocks(s, u):
 		infection = 0
 	if h.kind == "spore" and infection > 0 and u.status.get("doctrines", []).has("spore_filters"):
 		infection = infection * 3 / 4
@@ -499,25 +425,13 @@ static func fire_line(from: Vector2i, cell: Vector2i, length: int) -> Array[Vect
 	return out
 
 
-## Combat's Suppress ability: Compensator penalty, Rotary feed cone.
+## A Suppress landed that didn't come from `_suppress` (the ability, Breach, Bring Down, Lockdown): the links run on it.
 static func on_suppress(s: GameState, u: Unit, t: Unit) -> void:
 	t.status["suppressed_by"] = u.id
 	t.status.erase("suppress_shot_used")
 	if not u.status.has("gear"):
 		return
-	GearTricks.recoil_lock(s, u, t)
-	if has(u, "pinpoint"):
-		_mark(s, t, 3, u)
 	GearLinks.on_suppressed(s, u, t)
-	if has(u, "rotary_feed"):
-		var reach := 3 if mk(u, "rotary_feed") < 2 else 4
-		var dir := Vector2(t.pos - u.pos).normalized()
-		for o in s.living():
-			if o == t or not u.is_enemy_of(o) or not Combat.can_see(s, u.pos, o.pos):
-				continue
-			var off := Vector2(o.pos - t.pos)
-			if off.length() <= reach and (off.length() < 0.1 or dir.dot(off.normalized()) > 0.5 or _cheb(o.pos, t.pos) <= 1):
-				_suppress(s, u, o)
 
 
 # --- Damage taken (Rules.deal_damage) and Infection (Infection.on_damaged) --------------
@@ -528,46 +442,28 @@ static func damage_taken(s: GameState, target: Unit, amount: int, source: Unit) 
 		ignite(s, target, source, mk(target, "ember_plating"))
 	if amount > 0 and source != null and source.is_enemy_of(target) and target.status.has("gear"):
 		GearLinks.on_hurt(s, target, source)
-		amount = maxi(1, amount - survival_cut(s, target, source))
 	var armor := int(target.status.get("armor", 0))
 	return maxi(1, amount - armor) if armor > 0 and amount > 0 else amount
 
 
-## Resonance: a small aim bonus for committing to one tag, +2 per piece of the soldier's biggest
-## tag beyond the first, up to +10. Power comes from the links; this is only a nudge.
-static func resonance_aim(u: Unit) -> int:
-	if not u.status.has("gear_tags"):
-		return 0
-	var top := 0
-	var c := GearTags.unit_counts(u)
-	for k in c:
-		top = maxi(top, int(c[k]))
-	return clampi((top - 1) * RESONANCE_AIM, 0, RESONANCE_CAP)
-
-
-## Survival half of a set bonus: damage `target` shrugs off from `source` while `source` carries the
-## status of a tag `target` has the set for (Burning, Marked, Suppressed), or Infected for Strain.
-static func survival_cut(s: GameState, target: Unit, source: Unit) -> int:
-	var cut := 0
-	if has_set(target, "Burn") and is_burning(s, source):
-		cut += 1
-	if has_set(target, "Mark") and is_marked(s, source):
-		cut += 1
-	if has_set(target, "Suppress") and Combat.has_status(s, source, "suppressed"):
-		cut += 1
-	if has_set(target, "Strain") and Infection.tier(target.infection) >= Infection.Tier.EXPOSED and EnemyRoster.infects(source):
-		cut += 1
-	return cut
-
-
 ## Infection a soldier gains from a bite or hit after gear.
 static func bite_infection(s: GameState, target: Unit, gain: int) -> int:
-	for g in s.living(Types.Team.PLAYER):
-		if g != target and has(g, "quarantine_field") and Combat.is_hunkered(s, g) and _cheb(g.pos, target.pos) == 1:
-			return 0
-	if has(target, "hazard_liner"):
-		return gain / 2 if mk(target, "hazard_liner") < 2 else gain / 3
+	if gain > 0 and liner_blocks(s, target):
+		return 0
 	return gain
+
+
+## Hazard liner: true (and spent) for the first dose of Infection from an enemy or spores each round, two at Mk II.
+static func liner_blocks(s: GameState, u: Unit) -> bool:
+	if not has(u, "hazard_liner"):
+		return false
+	var rec: Dictionary = u.status.get("liner", {})
+	var used := int(rec.get("used", 0)) if int(rec.get("turn", -1)) == s.turn else 0
+	if used >= mk(u, "hazard_liner"):
+		return false
+	u.status["liner"] = {"turn": s.turn, "used": used + 1}
+	s.emit({"type": "gear", "unit": u.id, "item": "hazard_liner"})
+	return true
 
 
 # --- Turn flow (Rules) -----------------------------------------------------------------
@@ -584,8 +480,6 @@ static func on_team_phase_start(s: GameState) -> void:
 				u.status.erase("burning")
 			var dmg := BURN_DAMAGE
 			var src := s.get_unit(int(u.status.get("burn_source", -1)))
-			if src != null and has(src, "spotter_flare") and is_marked(s, u):
-				dmg *= 2
 			s.emit({"type": "burn", "unit": u.id, "damage": dmg})
 			if in_smoke(s, u):
 				var cells: Array[Vector2i] = []
@@ -596,21 +490,11 @@ static func on_team_phase_start(s: GameState) -> void:
 							cells.append(c)
 				s.emit({"type": "gear", "unit": u.id, "item": "flare_up"})
 				set_fire(s, u, cells, 1)
-			var wild := src != null and src.is_alive() and has_capstone(src, "Burn") and src.is_enemy_of(u)
+			var wild := src != null and src.is_alive() and has(src, "ks_wildfire") and src.is_enemy_of(u)
 			if wild:
 				wildfire.append([u, src])
 			fire_damage(s, u, dmg, wild)
-			if not u.is_alive():
-				_burn_set_spread(s, u)
 	_wildfire_spread(s, wildfire)
-	for u in s.living(Types.Team.PLAYER):
-		var fire := 0
-		if has(u, "flame_coat") and Hazards.at(s, u.pos).get("kind", "") == "fire":
-			fire = mk(u, "flame_coat")
-		var had := int(u.status.get("gear_fire_mobility", 0))
-		if fire != had:
-			u.mobility += fire - had
-			u.status["gear_fire_mobility"] = fire
 
 
 static func on_move(s: GameState, u: Unit, steps := 0) -> void:
@@ -623,45 +507,41 @@ static func is_restrained(s: GameState, u: Unit) -> bool:
 	return Combat.has_status(s, u, "restrained")
 
 
-## End of the enemy phase, before hazards age (Rules.run_enemy_phase). Crossfire: a soldier
-## still on overwatch fires at one Suppressed enemy in sight that stayed put this turn.
+## End of the enemy phase, before hazards age (Rules.run_enemy_phase). Crossfire (Keystone): an enemy the
+## soldier Suppressed that stayed put draws the free shot now.
 static func on_enemy_phase_end(s: GameState) -> void:
 	for w in s.living(Types.Team.PLAYER):
-		if not has(w, "crossfire") or not Combat.is_overwatching(s, w) or s.phase == Types.Phase.ENDED:
+		if not has(w, "ks_crossfire"):
 			continue
 		for e in s.living(Types.Team.ENEMY):
-			if Combat.has_status(s, e, "suppressed") and int(e.status.get("gear_moved_turn", -1)) != s.turn \
-					and Vision.overwatch_sees(s, w, e, e.pos):
-				s.emit({"type": "gear", "unit": w.id, "item": "crossfire", "target": e.id})
-				if not Kit.keep_overwatch(s, w, e):
-					w.overwatch = false
-					w.status.erase("ow_until")
-				Combat.fire(s, w, e, true)
+			if s.phase == Types.Phase.ENDED or not w.is_alive():
 				break
+			if suppress_shot_ready(s, w, e, e.pos) and Ammo.can_fire(w):
+				take_suppress_shot(s, w, e)
 
 
-## Suppress set: an enemy you Suppressed that moves in your sight draws one free shot from you,
+## Crossfire (Keystone): an enemy you Suppressed that moves in your sight draws one free shot from you,
 ## overwatch or not. Pure (Combat.reactions_to_move asks it).
 static func suppress_shot_ready(s: GameState, w: Unit, mover: Unit, cell: Vector2i) -> bool:
-	return w.team == Types.Team.PLAYER and w.is_alive() and has_set(w, "Suppress") and w.is_enemy_of(mover) \
+	return w.team == Types.Team.PLAYER and w.is_alive() and has(w, "ks_crossfire") and w.is_enemy_of(mover) \
 		and Combat.has_status(s, mover, "suppressed") and int(mover.status.get("suppressed_by", -1)) == w.id \
 		and not mover.status.get("suppress_shot_used", false) and Combat.can_see(s, w.pos, cell)
 
 
 static func take_suppress_shot(s: GameState, w: Unit, mover: Unit) -> void:
 	mover.status["suppress_shot_used"] = true
-	s.emit({"type": "gear", "unit": w.id, "item": "suppress_set", "target": mover.id})
+	s.emit({"type": "gear", "unit": w.id, "item": "crossfire", "target": mover.id})
 	Combat.fire(s, w, mover, true)
 
 
-## Guard set: once per enemy phase a Guard-set soldier takes a hit meant for an adjacent ally.
+## Aegis (Keystone): once per enemy phase the soldier takes a hit meant for an adjacent ally.
 ## Returns who the damage lands on (Rules.deal_damage).
 static func guard_redirect(s: GameState, target: Unit, source: Unit) -> Unit:
 	if s.phase != Types.Phase.ENEMY or source == null or target.team != Types.Team.PLAYER or not source.is_enemy_of(target) \
 			or target.status.has("deployable"):
 		return target
 	for g in s.living(Types.Team.PLAYER):
-		if g != target and not g.ai_controlled and _cheb(g.pos, target.pos) == 1 and has_set(g, "Guard") \
+		if g != target and not g.ai_controlled and _cheb(g.pos, target.pos) == 1 and has(g, "ks_aegis") \
 				and int(g.status.get("guard_set_phase", -1)) != Combat.phase_index(s):
 			g.status["guard_set_phase"] = Combat.phase_index(s)
 			s.emit({"type": "gear", "unit": g.id, "item": "guard_set", "target": target.id})
@@ -669,90 +549,61 @@ static func guard_redirect(s: GameState, target: Unit, source: Unit) -> Unit:
 	return target
 
 
-## Aegis (Guard capstone): a soldier above 1 HP can't be killed by a single hit; they are left on 1.
-static func aegis_hold(s: GameState, target: Unit, amount: int) -> int:
-	if amount < target.hp or target.hp <= 1 or not has_capstone(target, "Guard"):
+## Aegis: a soldier above 1 HP can't be killed by a single hit. They are left on 1 and the whole blow goes back.
+static func aegis_hold(s: GameState, target: Unit, amount: int, source: Unit = null) -> int:
+	if amount < target.hp or target.hp <= 1 or not has(target, "ks_aegis"):
 		return amount
 	s.emit({"type": "gear", "unit": target.id, "item": "aegis_hold"})
+	aegis_return(s, target, source, amount)
 	return target.hp - 1
 
 
-## Aegis: the damage a Guard-capstone soldier took meant for an ally goes back to whoever dealt it.
+## Aegis: damage sent back at whoever dealt it.
 static func aegis_return(s: GameState, guard: Unit, source: Unit, amount: int) -> void:
-	if amount <= 0 or source == null or not source.is_alive() or not source.is_enemy_of(guard) or not has_capstone(guard, "Guard"):
+	if amount <= 0 or source == null or not source.is_alive() or not source.is_enemy_of(guard) or not has(guard, "ks_aegis") \
+			or guard.status.get("aegis_busy", false):
 		return
+	guard.status["aegis_busy"] = true
 	s.emit({"type": "gear", "unit": guard.id, "item": "aegis_return", "target": source.id, "damage": amount})
 	Rules.deal_damage(s, source, amount, guard)
+	guard.status.erase("aegis_busy")
 
 
-## Infection `u` actually gains (Infection.add, after Kit): Containment emitter, and the Purge set
-## on a turn you purged someone, block it all.
+## Infection `u` actually gains (Infection.add, after Kit): a Breather mask blocks it all.
 static func infection_gain(s: GameState, u: Unit, amount: int) -> int:
-	if amount <= 0 or u.team != Types.Team.PLAYER or s.turn == 0:
-		return amount
-	if Combat.has_status(s, u, "contained"):
+	if amount > 0 and u.team == Types.Team.PLAYER and s.turn > 0 and Combat.has_status(s, u, "contained"):
 		return 0
-	if has_set(u, "Purge") and int(u.status.get("purged_turn", -1)) == s.turn:
-		return 0
-	return ceili(amount * ward_factor(s, u))
+	return amount
 
 
-## Share of Infection `u` still takes with wards about: a Guard-set soldier covers themselves and
-## adjacent allies, a Purge-set soldier themselves and allies within 2 tiles. Each ward cuts a
-## quarter and they multiply.
-static func ward_factor(s: GameState, u: Unit) -> float:
-	var guard := false
-	var purge := false
-	for g in s.living(Types.Team.PLAYER):
-		var d := _cheb(g.pos, u.pos)
-		if has_set(g, "Guard") and d <= 1:
-			guard = true
-		if has_set(g, "Purge") and d <= 2:
-			purge = true
-	return (0.75 if guard else 1.0) * (0.75 if purge else 1.0)
-
-
-## `u` took `amount` Infection off ally `t` (Purge, Decon, Siphon, Stim, Med-injector,
-## Suppressant shot). Purge set seals them from Infection; Bloodletting takes the Infection onto `u` once
-## a turn for +1 action. `self_took`: the ability already moved it onto `u` (Siphon).
-static func on_purge(s: GameState, u: Unit, t: Unit, amount: int, self_took := false) -> void:
+## `u` took `amount` Infection off ally `t` (Purge, Decon, Siphon, Stim, Suppressant shot). `self_took`: the
+## ability moved it onto `u` (Siphon).
+static func on_purge(s: GameState, u: Unit, t: Unit, amount: int, _self_took := false) -> void:
 	if t == null or t == u or amount <= 0 or not u.status.has("gear"):
 		return
-	if has(u, "bloodletting") and not self_took and int(u.status.get("bloodletting_turn", -1)) != s.turn \
-			and s.phase == Types.Phase.TEAM:
-		u.status["bloodletting_turn"] = s.turn
-		u.actions_left += 1
-		s.emit({"type": "gear", "unit": u.id, "item": "bloodletting", "actions": u.actions_left})
-		Infection.add(s, u, amount)
-	u.status["purged_turn"] = s.turn
-	if has(t, "filter_mask") and mk(t, "filter_mask") >= 2:
-		for st in ["burning", "suppressed", "k_skip_turn", "rooted", "wound"]:
-			t.status.erase(st)
-		s.emit({"type": "gear", "unit": t.id, "item": "filter_mask", "cleared": true})
-	GearLinks.on_purge(s, u, t)
-	if has_set(u, "Purge"):
-		t.status["contained"] = Combat.phase_index(s) + 2
-		s.emit({"type": "gear", "unit": t.id, "item": "purge_set", "until": Combat.phase_index(s) + 2})
+	GearLinks.on_infection_removed(s, u, t, amount)
 
 
-## Action cost of a built ability after gear (Combat._spend). Hold position: Suppress costs 1.
-static func ability_cost(u: Unit, id: String, cost: int) -> int:
-	if id == "suppress" and has(u, "hold_position"):
-		return 1
-	return cost
+## Infection left soldier `u` for any reason (Infection.add): their own gear reads it.
+static func on_infection_drop(s: GameState, u: Unit, amount: int) -> void:
+	if amount > 0 and s.turn > 0 and u.team == Types.Team.PLAYER and u.status.has("gear") and s.phase != Types.Phase.ENDED:
+		GearLinks.on_infection_removed(s, u, u, amount)
 
 
-## Symbiotic suit: a mutation's Infection cost is paid in HP instead (1 HP per 5, Mk II per 10),
-## as long as that leaves the soldier standing. Returns the Infection still to pay.
-static func mutation_cost(s: GameState, u: Unit, cost: int) -> int:
-	if cost <= 0 or not has(u, "symbiotic_suit"):
+## Action cost of an ability after gear (Combat._spend, ClassAbilities.apply). Open order (Keystone): once a turn
+## Suppress or a signature is free.
+static func ability_cost(s: GameState, u: Unit, id: String, cost: int) -> int:
+	if cost == 0 or not ability_is_free(s, u, id):
 		return cost
-	var hp := ceili(float(cost) / (5.0 if mk(u, "symbiotic_suit") < 2 else 10.0))
-	if u.hp <= hp:
-		return cost
-	u.hp -= hp
-	s.emit({"type": "gear", "unit": u.id, "item": "symbiotic_suit", "damage": hp, "hp": u.hp})
+	u.status["open_order_turn"] = s.turn
+	s.emit({"type": "gear", "unit": u.id, "item": "open_order"})
 	return 0
+
+
+## Open order hasn't been used this turn and covers ability `id`.
+static func ability_is_free(s: GameState, u: Unit, id: String) -> bool:
+	return has(u, "ks_open_order") and (id == "suppress" or Signatures.is_signature(id)) \
+		and int(u.status.get("open_order_turn", -1)) != s.turn
 
 
 # --- Gadgets and pocket items as abilities ---------------------------------------------
@@ -851,7 +702,7 @@ static func _target_error(s: GameState, u: Unit, id: String, t: Unit) -> String:
 	if _cheb(u.pos, t.pos) > 1:
 		return "Too far"
 	match id:
-		"item:suppressant_shot", "gear:med_injector":
+		"item:suppressant_shot":
 			if t.infection <= 0:
 				return "Not infected"
 	return ""
@@ -869,12 +720,6 @@ static func _cell_error(s: GameState, u: Unit, id: String, d: Dictionary, cell: 
 		"gear:deployable_cover":
 			if not s.grid.is_walkable(c) or s.unit_at(c) != null or c == u.pos:
 				return "Needs an empty tile next to you"
-		"gear:grapple":
-			var delta := c - u.pos
-			if delta == Vector2i.ZERO or not (delta.x == 0 or delta.y == 0 or absi(delta.x) == absi(delta.y)):
-				return "Straight lines only"
-			if not s.grid.is_walkable(c) or s.unit_at(c) != null:
-				return "Can't land there"
 		"gear:sentry_turret":
 			var why := Deployables.can_place(s, "turret", c)
 			if why != "":
@@ -946,16 +791,6 @@ static func apply_ability(s: GameState, u: Unit, action: Dictionary) -> void:
 				s.emit({"type": "gear", "unit": u.id, "item": "mark", "target": o.id})
 			_gives_away(s, u, hit)
 			return
-		"concussion_launcher":
-			var r := 2 if mk(u, key) >= 2 else 1
-			var hit: Array = (area.call(r) as Array).filter(func(o): return u.is_enemy_of(o))
-			ev["units"] = hit.map(func(o): return o.id)
-			ev["radius"] = r
-			s.emit(ev)
-			for o in hit:
-				_suppress(s, u, o)
-			_gives_away(s, u, hit)
-			return
 		"flashbang":
 			# Stuns: each enemy caught loses its next turn. Bosses and nests shrug it off and are
 			# only Suppressed.
@@ -971,18 +806,8 @@ static func apply_ability(s: GameState, u: Unit, action: Dictionary) -> void:
 				s.emit({"type": "stunned", "unit": o.id, "by": u.id})
 			_gives_away(s, u, hit)
 			return
-		"thermite_charge":
-			var line := fire_line(u.pos, cell, THERMITE_LENGTH[clampi(mk(u, key), 1, 2) - 1])
-			s.emit(ev)
-			set_fire(s, u, line, THERMITE_TURNS)
-			for o in s.living():
-				if u.is_enemy_of(o) and line.has(o.pos):
-					ignite(s, u, o, 1)
-			return
-		"med_injector", "suppressant_shot", "antiviral_dose":
+		"suppressant_shot", "antiviral_dose":
 			var amount := 35 if key == "antiviral_dose" else 15
-			if key == "med_injector" and mk(u, key) >= 2:
-				amount = 25
 			s.emit(ev)
 			var before := t.infection
 			Infection.add(s, t, -amount)
@@ -1023,15 +848,6 @@ static func apply_ability(s: GameState, u: Unit, action: Dictionary) -> void:
 					sealed.append(o.id)
 			ev["units"] = sealed
 			ev["until"] = Combat.phase_index(s) + 2
-		"containment_emitter":
-			var until := Combat.phase_index(s) + 2
-			var held: Array = []
-			for o in s.living(Types.Team.PLAYER):
-				if _cheb(o.pos, u.pos) <= 2:
-					o.status["contained"] = until
-					held.append(o.id)
-			ev["units"] = held
-			ev["until"] = until
 		"containment_foam":
 			t.status["restrained"] = Combat.phase_index(s) + FOAM_PHASES
 			t.overwatch = false
@@ -1040,13 +856,10 @@ static func apply_ability(s: GameState, u: Unit, action: Dictionary) -> void:
 			s.grid.set_tile(cell, Types.Tile.WALL)
 			s.emit(ev)
 			Vision.refresh(s)
-			return
-		"grapple":
-			var from := u.pos
-			u.pos = cell
-			s.emit(ev)
-			var path: Array[Vector2i] = [cell]
-			s.emit({"type": "move", "unit": u.id, "from": from, "path": path})
+			if Ammo.can_fire(u):
+				u.overwatch = true
+				u.status["ow_until"] = Combat.phase_index(s) + 2
+				s.emit({"type": "overwatch", "unit": u.id})
 			return
 		"sentry_turret":
 			var k: Dictionary = TURRET[clampi(mk(u, key), 1, 2) - 1]
@@ -1097,7 +910,7 @@ static func apply_ability(s: GameState, u: Unit, action: Dictionary) -> void:
 	s.emit(ev)
 
 
-## An attack on dormant enemies (flashbang, concussion, flare) gives a Concealed squad away.
+## An attack on dormant enemies (flashbang, flare) gives a Concealed squad away.
 static func _gives_away(s: GameState, u: Unit, hit: Array) -> void:
 	if not hit.is_empty():
 		Concealment.lose(s, "fired", hit[0], u)

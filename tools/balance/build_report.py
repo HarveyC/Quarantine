@@ -45,8 +45,8 @@ def summarise(rows):
             wins = sum(r["result"] == "win" for r in rs)
             taken = sum(f["taken"] for r in rs for f in r["fights"])
             pool = sum(f["pool"] for r in rs for f in r["fights"])
-            peak = sum(r["peak_tag"] for r in rs) / n
-            out[key] = {"n": n, "win": wins / n, "lost": taken / max(1, pool), "peak": peak}
+            links = sum(r.get("links", 0) for r in rs) / n   # 0 for sims older than item links
+            out[key] = {"n": n, "win": wins / n, "lost": taken / max(1, pool), "links": links}
         else:
             wins = sum(r["result"] == "win" for r in rs)
             taken = sum(sum(s["taken"] for s in r["soldiers"]) for r in rs)
@@ -102,10 +102,10 @@ def main():
                 rows.append(line)
                 rows.append(["target"] + [pct(TARGET[(act, l)]) if (act, l) in TARGET else "open" for l in LEVELS])
             table(label % act, ["squad"] + LEVELS, rows)
-    peaks = []
+    linked = []
     for g in groups:
-        peaks.append([g] + [f"{base[('build', 3, g, l)]['peak']:.1f}" if ('build', 3, g, l) in base else "-" for l in LEVELS])
-    table("Act 3 most pieces on one tag, per soldier (capstone at 6)", ["squad"] + LEVELS, peaks)
+        linked.append([g] + [f"{base[('build', 3, g, l)]['links']:.1f}" if ('build', 3, g, l) in base else "-" for l in LEVELS])
+    table("Act 3 connections between pieces, per soldier", ["squad"] + LEVELS, linked)
     n_runs = sum(v["n"] for k, v in base.items() if k[0] == "build")
     print(f"\n{n_runs} act runs, {sum(v['n'] for k, v in base.items() if k[0] == 'buildboss')} boss fights in the base set.")
 

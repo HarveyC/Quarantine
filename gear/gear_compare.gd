@@ -3,15 +3,15 @@ extends RefCounted
 ## What taking a reward card (or a depot buy) would change on one soldier, for the hover
 ## compare card (ui/tips/compare_tip.gd): which slot it lands in, what it replaces and where
 ## the old piece goes (stash, scrapped, kept as a spare gun), the soldier's stats and tag
-## counts before and after, and Prototypes it opens or closes. Everything is worked out on a
+## counts before and after. Everything is worked out on a
 ## copy of the record, so the run never changes.
 ##
 ## compare() returns:
 ##   {"sid", "name", "kind" (the soldier's class),
 ##    "swaps": [{"kind", "slot", "slot_name", "icon", "mode", "old": side, "new": side, "fate"}],
 ##    "stats": [{"key", "name", "icon", "from", "to", "better": bool}],   changed stats only
-##    "tags": [{"tag", "from", "to", "unlocks", "loses"}],
-##    "protos_on": [ids], "protos_off": [ids], "supplies": int, "stash": [before, after]}
+##    "tags": [{"tag", "from", "to"}],
+##    "supplies": int, "stash": [before, after]}
 ## A side is {"name", "rarity", "mk", "tags", "desc", "id", "charges"}; {} is an empty slot.
 ## Fates: fill (empty slot), stash (old piece to the stash), scrap (stash full: old piece
 ## scrapped for Supplies), upgrade (merges into Mk II), copy_stash / copy_scrap (a duplicate
@@ -48,15 +48,11 @@ static func compare(run, record: Dictionary, card: Dictionary) -> Dictionary:
 		after["infection"] = int(card.infection)
 	var before_tags := GearTags.counts(record)
 	var after_tags := GearTags.counts(after)
-	var p_before := GearTags.qualified_prototypes(before_tags)
-	var p_after := GearTags.qualified_prototypes(after_tags)
 	return {
 		"sid": record.get("id", -1), "name": str(record.get("name", "")), "kind": str(record.get("kind", "")),
 		"swaps": swaps,
 		"stats": stat_rows(stats(record), stats(after)),
 		"tags": GearTags.diff(before_tags, after_tags),
-		"protos_on": p_after.filter(func(id): return not p_before.has(id)),
-		"protos_off": p_before.filter(func(id): return not p_after.has(id)),
 		"supplies": st.supplies,
 		"stash": [stash_now, st.stash],
 	}
@@ -164,13 +160,12 @@ static func _apply_gear(after: Dictionary, id: String, st: Dictionary) -> Dictio
 		return {}
 	var pv := Loadout.preview_equip(after, id)
 	var slot: String = pv.slot
-	var proto := GearData.PROTOTYPES.has(id)
 	var s := {"kind": "gear", "slot": slot, "slot_name": GearData.SLOT_NAMES.get(slot, slot), "icon": slot,
-		"mode": pv.mode, "old": {}, "new": gear_side(id, 2 if proto else 1), "fate": "fill"}
+		"mode": pv.mode, "old": {}, "new": gear_side(id, 1), "fate": "fill"}
 	var g := Loadout.of(after)
 	match pv.mode:
 		"equip":
-			g.slots[slot] = {"id": id, "mk": 2 if proto else 1}
+			g.slots[slot] = {"id": id, "mk": 1}
 		"upgrade":
 			s.old = gear_side(id, int(g.slots[slot].mk))
 			s.new = gear_side(id, 2)
@@ -183,7 +178,7 @@ static func _apply_gear(after: Dictionary, id: String, st: Dictionary) -> Dictio
 		"replace":
 			s.old = gear_side(pv.old.id, int(pv.old.mk))
 			s.fate = _to_stash(st, "stash", "scrap")
-			g.slots[slot] = {"id": id, "mk": 2 if proto else 1}
+			g.slots[slot] = {"id": id, "mk": 1}
 	return s
 
 

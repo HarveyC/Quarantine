@@ -21,7 +21,6 @@ const TEAL := Styles.TEAL
 const DANGER := Styles.DANGER_TEXT
 const GOOD := Styles.HP
 const PLAYER_COLORS: Array[Color] = Styles.PLAYERS
-const PROTO_COLORS: Array[Color] = [Color("#ffb347"), Color("#3fe0c5"), Color("#ff5fa2"), Color("#6fc3ff")]
 ## Body copy on cards, a touch dimmer than TEXT.
 const COPY := Color("c9d8d8")
 ## Fill of a held / selected tile.
@@ -167,41 +166,6 @@ static func tag_chip(tag: String, text := "", dim := false) -> PanelContainer:
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	Tips.term(p, "tag_" + tag.to_lower())
 	return p
-
-
-## Three pips for a tag count toward the set bonus (six, in two groups, for a tag with a capstone);
-## `preview` lights the next pip in gold.
-static func pips(tag: String, count: int, preview_to := -1) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 4)
-	var c := GearData.tag_color(tag)
-	if count == 0 and preview_to <= 0:
-		c = Color(Styles.DIM, 0.3)
-	var total := GearData.SET_THRESHOLD
-	for i in total:
-		if i == GearData.SET_THRESHOLD:
-			var gap := Control.new()
-			gap.custom_minimum_size = Vector2(6, 10)
-			gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			row.add_child(gap)
-		var pip := Panel.new()
-		pip.custom_minimum_size = Vector2(22 if total == GearData.SET_THRESHOLD else 13, 10)
-		var on := i < count
-		var gold := preview_to > count and i >= count and i < preview_to
-		var lost := preview_to >= 0 and preview_to < count and i >= preview_to and i < count
-		var col := AMBER if gold else (DANGER if lost else c)
-		var sb := box(col if (on or gold) and not lost else Color(0, 0, 0, 0), col, 1, Styles.PILL, 0)
-		if lost:
-			sb.bg_color = Color(col, 0.25)
-		if gold:
-			sb.shadow_color = Color(AMBER, 0.6)
-			sb.shadow_size = 6
-		pip.add_theme_stylebox_override("panel", sb)
-		pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(pip)
-	if count > total:
-		row.add_child(mono("+%d" % (count - total), 11, c))
-	return row
 
 
 ## The glowing amber pill (the one thing to press), or a quiet glass one.

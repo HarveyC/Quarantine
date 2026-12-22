@@ -72,6 +72,9 @@ static func choose(s: GameState, u: Unit) -> Dictionary:
 	var shot := _best_shot(s, u, u.pos)
 	if Ammo.tracked(u) and Ammo.rounds(u) <= 1 and u.actions_left >= 2 and (shot.is_empty() or shot.hit < 60) and _ok(s, reload):
 		return reload   # last round and no sure shot: reload now, shoot with the second action
+	a = _build_play(s, u, hostiles, shot)
+	if not a.is_empty():
+		return a
 	if u.actions_left >= 2:
 		var move := _best_move(s, u, hostiles, shot)
 		if not move.is_empty():
@@ -91,6 +94,34 @@ static func choose(s: GameState, u: Unit) -> Dictionary:
 		return reload   # nothing to do this turn but top up
 	var ow := {"type": Types.OVERWATCH, "unit": u.id}
 	return ow if _ok(s, ow) else {}
+
+
+## The plays a build asks for before the usual move and shoot: reload for what the Reload does, stand still for
+## the extra shot, pin before shooting when the gear feeds on it, hold fire for overwatch gear.
+static func _build_play(s: GameState, u: Unit, hostiles: Array[Unit], shot: Dictionary) -> Dictionary:
+	if not u.status.has("gear") or not hostiles.any(func(h): return EnemyAI.is_alerted(h)):
+		return {}
+	var reload := {"type": Types.RELOAD, "unit": u.id}
+	var reads_reload: bool = ["ember_loader", "signal_drum", "ready_stance", "extended_mag"].any(func(id): return GearFx.has(u, id))
+	if Ammo.tracked(u) and Ammo.rounds(u) < Ammo.mag_size(u) and _ok(s, reload) and int(u.status.get("bot_reload", -1)) != s.turn \
+			and not GearFx.last_round(u) and (GearFx.free_reload(u) or (reads_reload and u.actions_left >= 2 and not shot.is_empty())):
+		u.status["bot_reload"] = s.turn
+		return reload
+	if shot.is_empty():
+		return {}
+	var pins: bool = ["pressure_nozzle", "cascade_rounds", "hollow_points", "breach_and_clear", "ks_crossfire", "ks_open_order",
+		"ks_perfect_storm"].any(func(id): return GearFx.has(u, id))
+	if pins and u.abilities.has("suppress") and not GearFx.is_suppressed(s, shot.target) and EnemyAI.is_alerted(shot.target) \
+			and (shot.hit < 60 or GearFx.ability_is_free(s, u, "suppress")) and _ok(s, _suppress(u, shot.target)):
+		return _suppress(u, shot.target)
+	if GearFx.has(u, "steady_hands") and shot.hit >= 50 and int(u.status.get("gear_moved_turn", -1)) != s.turn \
+			and int(u.status.get("steady_turn", -1)) != s.turn:
+		return shot.action
+	var watches: bool = ["bipod", "expanding_rounds", "patient_eye", "ks_field_of_fire"].any(func(id): return GearFx.has(u, id))
+	var ow := {"type": Types.OVERWATCH, "unit": u.id}
+	if watches and u.actions_left == 1 and shot.hit < 65 and shot.target.hp > u.damage.y and _ok(s, ow):
+		return ow
+	return {}
 
 
 # --- class abilities ---------------------------------------------------------------------------
@@ -133,8 +164,8 @@ static func _support(s: GameState, u: Unit) -> Dictionary:
 	return {}
 
 
-## Gadgets and pocket items a player would use: flares, concussion, thermite and grenades on a
-## cluster of alerted enemies, medkits and injectors on a hurt ally, Adrenal pump when busy.
+## Gadgets and pocket items a player would use: flares and grenades on a
+## cluster of alerted enemies, a sentry turret beside them, medkits on a hurt ally, Adrenal pump when busy.
 static func _gear_use(s: GameState, u: Unit) -> Dictionary:
 	if skip_gear:
 		return {}
@@ -145,8 +176,8 @@ static func _gear_use(s: GameState, u: Unit) -> Dictionary:
 		var id: String = ab.id
 		var base := {"type": Types.ABILITY, "unit": u.id, "ability": id}
 		match id:
-			"gear:flare_launcher", "gear:concussion_launcher", "gear:thermite_charge", "item:frag_grenade", "item:flashbang":
-				var need := 1 if id == "gear:flare_launcher" or id == "gear:thermite_charge" else 2
+			"gear:flare_launcher", "item:frag_grenade", "item:flashbang":
+				var need := 1 if id == "gear:flare_launcher" else 2
 				var best_cell := Vector2i(-1, -1)
 				var best_n := need - 1
 				for t in foes:
@@ -165,7 +196,14 @@ static func _gear_use(s: GameState, u: Unit) -> Dictionary:
 				if best_cell.x >= 0:
 					base["cell"] = best_cell
 					return base
-			"gear:med_injector", "item:medkit":
+			"gear:sentry_turret":
+				if not foes.is_empty():
+					for d in Grid.DIRS8:
+						var a := base.duplicate()
+						a["cell"] = u.pos + d
+						if _ok(s, a):
+							return a
+			"item:medkit":
 				var worst: Unit = null
 				for t in s.living(Types.Team.PLAYER):
 					var a := base.duplicate()
@@ -175,7 +213,7 @@ static func _gear_use(s: GameState, u: Unit) -> Dictionary:
 				if worst != null:
 					base["target"] = worst.id
 					return base
-			"gear:adrenal_pump", "gear:containment_emitter":
+			"gear:adrenal_pump":
 				if not foes.is_empty() and _ok(s, base):
 					return base
 	return {}
@@ -306,6 +344,16 @@ static func _best_shot(s: GameState, u: Unit, from: Vector2i) -> Dictionary:
 	return best
 
 
+## How many statuses on `t` this soldier's gear can read: a player shoots the target their build is set up on.
+static func _primed(s: GameState, u: Unit, t: Unit) -> int:
+	var reads := {}
+	for slot in u.status.get("gear", {}):
+		for l in GearData.get_item(u.status.gear[slot].id).get("takes", []):
+			reads[l] = true
+	return int(reads.has("Mark") and GearFx.is_marked(s, t)) + int(reads.has("Burn") and GearFx.is_burning(s, t)) \
+		+ int(reads.has("Suppress") and GearFx.is_suppressed(s, t))
+
+
 ## Expected value of shooting `t` from `from`: expected damage, with a bonus for likely kills.
 static func _shot_value(s: GameState, u: Unit, t: Unit, from: Vector2i) -> float:
 	var odds := Combat.hit_chance(s, u, t, from)
@@ -316,6 +364,7 @@ static func _shot_value(s: GameState, u: Unit, t: Unit, from: Vector2i) -> float
 		v += p * 3.0
 	elif u.damage.y >= t.hp:
 		v += p * 1.5
+	v *= 1.0 + 0.4 * _primed(s, u, t)
 	if _immune(s, t):
 		return 0.01
 	if t.status.has("pinning"):

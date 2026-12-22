@@ -639,13 +639,6 @@ class TagPips extends PanelContainer:
 		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		h.add_child(Styles.caps(tag if tag != "" else "No tag", 17, c))
 		if tag != "":
-			var need := GearData.SET_THRESHOLD
-			var pips := W.Pips.new(Vector2(16, 7))
-			pips.set_values(need, mini(have, need), 0, c, 1 if have < need else 0)
-			pips.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			h.add_child(pips)
-			if have + 1 == need:
-				h.add_child(Styles.caps("Set", 14, Styles.TEXT))
 			Tips.term(self, "tag_" + tag.to_lower())
 		add_child(h)
 

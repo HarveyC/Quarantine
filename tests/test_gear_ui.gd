@@ -67,7 +67,7 @@ func test_client_takes_from_stash_while_viewing_teammate() -> void:
 	var run := RunRules.new_run(2, 4242)
 	RunRules.start_run(run)
 	run.gear.offers.clear()
-	Loadout.stash_add(run, "concussion_launcher")
+	Loadout.stash_add(run, "flare_launcher")
 	run.phase = RunState.Phase.MAP
 	var s := _session(run)
 	s.players = [1] as Array[int]
@@ -78,16 +78,16 @@ func test_client_takes_from_stash_while_viewing_teammate() -> void:
 	var theirs: Array = run.squad().filter(func(r): return run.controller_of(r) == 0)
 	assert_true(not theirs.is_empty(), "host has a soldier")
 	scr.focus(theirs[0].id)
-	var idx := Loadout.stash(run).find_custom(func(it): return it.id == "concussion_launcher")
+	var idx := Loadout.stash(run).find_custom(func(it): return it.id == "flare_launcher")
 	var tile = scr._stash_row.get_child(idx)
 	assert_true(tile.clicked.is_valid(), "stash tile clickable while viewing a teammate")
 	tile.clicked.call()
 	assert_eq(scr._sid, mine[0].id, "jumped to the client's own soldier")
 	assert_eq(scr._held, idx, "item held")
-	var slot_tile = scr.slot_tiles().filter(func(c): return c.can_drop.call({"from": "stash", "id": "concussion_launcher", "index": idx}))[0]
+	var slot_tile = scr.slot_tiles().filter(func(c): return c.can_drop.call({"from": "stash", "id": "flare_launcher", "index": idx}))[0]
 	slot_tile.clicked.call()
 	assert_eq(s.sent.back().player, 1, "action sent as the client")
-	assert_true(Loadout.has_item(run.get_soldier(mine[0].id), "concussion_launcher"), "equipped")
+	assert_true(Loadout.has_item(run.get_soldier(mine[0].id), "flare_launcher"), "equipped")
 	scr.free()
 
 
@@ -108,11 +108,11 @@ func test_stash_click_equips_through_the_reward_overlay() -> void:
 	var ov: Control = scr._overlay
 	assert_true(is_instance_valid(ov), "overlay open")
 	var r := run.get_soldier(ov._sid)
-	var idx := Loadout.stash(run).find_custom(func(it): return it.id == "concussion_launcher")
+	var idx := Loadout.stash(run).find_custom(func(it): return it.id == "flare_launcher")
 	var tile: Control = ov._stash_row.get_child(idx)
 	assert_true(tile.has_meta(Tips.META), "compare card attached")
 	_release_click(tile)
-	assert_true(Loadout.has_item(run.get_soldier(r.id), "concussion_launcher"), "equipped by one click")
+	assert_true(Loadout.has_item(run.get_soldier(r.id), "flare_launcher"), "equipped by one click")
 	assert_eq(s.sent.back().type, "gear_stash_take", "sent as a stash take")
 	scr.free()
 
@@ -125,7 +125,7 @@ func test_dragging_marks_sources_and_drop_targets() -> void:
 	var s := _session(run)
 	var scr: Control = GearRun.loadout_screen().new()
 	scr.setup(run, s)
-	var idx := Loadout.stash(run).find_custom(func(it): return it.id == "concussion_launcher")
+	var idx := Loadout.stash(run).find_custom(func(it): return it.id == "flare_launcher")
 	var src: Control = scr._stash_row.get_child(idx)
 	var data = src._get_drag_data(Vector2.ZERO)
 	assert_true(data is Dictionary, "stash item can be dragged")
@@ -147,7 +147,7 @@ func test_dragging_marks_sources_and_drop_targets() -> void:
 		assert_eq(t.modulate.a, 1.0, "restored")
 	var slot: Control = scr.slot_tiles().filter(func(t): return t.can_drop.call(data))[0]
 	slot._drop_data(Vector2.ZERO, data)
-	assert_true(Loadout.has_item(run.get_soldier(scr._sid), "concussion_launcher"), "dropped and equipped")
+	assert_true(Loadout.has_item(run.get_soldier(scr._sid), "flare_launcher"), "dropped and equipped")
 	scr.free()
 
 
@@ -158,12 +158,12 @@ func test_loadout_screen_equips_from_stash_and_unequips() -> void:
 	var scr: Control = GearRun.loadout_screen().new()
 	scr.setup(run, s)
 	var r := run.get_soldier(scr._sid)
-	var idx := Loadout.stash(run).find_custom(func(it): return it.id == "concussion_launcher")
-	scr._set_preview("concussion_launcher")
+	var idx := Loadout.stash(run).find_custom(func(it): return it.id == "flare_launcher")
+	scr._set_preview("flare_launcher")
 	scr._refresh()
 	scr._equip_from_stash(idx)
-	assert_true(Loadout.has_item(r, "concussion_launcher"), "equipped")
-	assert_true(GearTags.has_set(GearTags.counts(r), "Suppress"), "Suppress set on")
+	assert_true(Loadout.has_item(r, "flare_launcher"), "equipped")
+	assert_true(GearTags.links(r).makes.has("Mark"), "the build now makes Marks")
 	scr._unequip("body")
 	assert_eq(Loadout.item_at(r, "body"), null, "armor to stash")
 	assert_eq(s.sent.size(), 2, "two actions sent")

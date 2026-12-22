@@ -31,7 +31,7 @@ func _init() -> void:
 			["", false, {"action": {"key": "ability:swap_weapon", "id": "swap_weapon", "label": "Draw reaper blade", "cost": 1, "desc": "Holster the gun and draw the reaper blade. Only the drawn weapon can attack."}}],
 			["", false, {"action": {"key": "hunker", "label": "Hunker", "cost": -1}}]],
 		"gallery2": [["turning", false, {}], ["crit", false, {}], ["healing", false, {}],
-			["hunker", false, {}], ["set_bonus", true, {"count": 3}], ["mutation", false, {"value": 30}], ["suppress", true, {}]],
+			["hunker", false, {}], ["role_relay", true, {}], ["mutation", false, {"value": 30}], ["suppress", true, {}]],
 	}
 	var x := 20.0
 	var y := 20.0

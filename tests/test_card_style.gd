@@ -70,7 +70,7 @@ func test_gear_facts() -> void:
 	var pump := ActionCard.gear_cells("adrenal_pump", 2)
 	assert_eq(pump[0][0], "0", "a free action shows 0")
 	assert_true(pump.any(func(c): return c[1] == "Per fight" and c[0] == "2"), "uses per fight")
-	assert_eq(ActionCard.gear_cells("tracer_rounds", 1).size(), 0, "passive gear has no fact row")
+	assert_eq(ActionCard.gear_cells("laser_sight", 1).size(), 0, "passive gear has no fact row")
 	for id in GearFx.GADGETS:
 		for mk in [1, 2]:
 			assert_true(ActionCard.gear_effect(GearData.desc(id, mk)).length() > 0, "%s mk%d effect" % [id, mk])

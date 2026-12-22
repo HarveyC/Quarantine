@@ -1,5 +1,5 @@
 extends TestCase
-## Generated icon art: every gear item, Prototype, consumable and deployment order has a
+## Generated icon art: every gear item, Keystone, consumable and deployment order has a
 ## texture under assets/icons/items (run tools/gen_icon_set.py for new ones), and the UI
 ## vocabulary the map and action wheel draw has art too. Files are checked on disk, so the
 ## test doesn't depend on the editor having imported them.
@@ -14,7 +14,7 @@ func _has(path: String) -> bool:
 func test_every_item_has_art() -> void:
 	var ids: Array = []
 	ids.append_array(GearData.ITEMS.keys())
-	ids.append_array(GearData.PROTOTYPES.keys())
+	ids.append_array(GearData.KEYSTONES.keys())
 	ids.append_array(GearData.CONSUMABLES.keys())
 	ids.append_array(DeployOrders.ORDERS.keys())
 	ids.append_array(Weapons.TABLE.keys())

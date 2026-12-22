@@ -53,7 +53,7 @@ func _gear(u: Unit, items: Array, pockets: Array = []) -> void:
 	for it in items:
 		var id: String = it if it is String else it[0]
 		Loadout.equip(run, rec, id)
-		if it is Array and it[1] >= 2 and not GearData.PROTOTYPES.has(id):
+		if it is Array and it[1] >= 2 and not GearData.KEYSTONES.has(id):
 			Loadout.upgrade(rec, GearData.slot_of(id))
 	for p in pockets:
 		Loadout.add_consumable(rec, p, 2)
@@ -83,23 +83,10 @@ func _cases() -> Dictionary:
 	var c := {}
 	c["gear:flare_launcher"] = {"items": ["flare_launcher"], "act": func(x): return {"cell": FOE_AT},
 		"check": func(x): return "" if Combat.has_status(x.s, x.foe, "tagged") else "target not Marked"}
-	c["gear:concussion_launcher"] = {"items": ["concussion_launcher"], "act": func(x): return {"cell": FOE_AT},
-		"check": func(x): return "" if Combat.has_status(x.s, x.foe, "suppressed") else "target not Suppressed"}
-	c["gear:thermite_charge"] = {"items": ["thermite_charge"], "act": func(x): return {"cell": Vector2i(6, 5)},
-		"check": func(x): return "" if Hazards.at(x.s, FOE_AT).get("kind", "") == "fire" else "no fire line"}
-	c["gear:med_injector"] = {"items": ["med_injector"], "pre": func(x): x.ally.infection = 30,
-		"act": func(x): return {"target": x.ally.id},
-		"check": func(x): return "" if x.ally.infection == 15 else "ally still at %d" % x.ally.infection}
 	c["gear:adrenal_pump"] = {"items": ["adrenal_pump"], "act": func(x): return {},
 		"check": func(x): return "" if x.u.infection == 15 else "no Infection gained"}
 	c["gear:deployable_cover"] = {"items": ["deployable_cover"], "act": func(x): return {"cell": Vector2i(4, 4)},
 		"check": func(x): return "" if x.s.grid.tile(Vector2i(4, 4)) == Types.Tile.WALL else "no barricade"}
-	c["gear:grapple"] = {"items": ["grapple"], "act": func(x): return {"cell": Vector2i(4, 1)},
-		"check": func(x): return "" if x.u.pos == Vector2i(4, 1) else "didn't move"}
-	c["gear:containment_emitter"] = {"items": ["containment_emitter"], "act": func(x): return {},
-		"check": func(x):
-			Infection.add(x.s, x.ally, 10)
-			return "" if Combat.has_status(x.s, x.ally, "contained") and x.ally.infection == 0 else "ally not contained"}
 	c["gear:sentry_turret"] = {"items": ["sentry_turret"], "act": func(x): return {"cell": Vector2i(3, 4)},
 		"check": func(x):
 			var t: Unit = x.s.unit_at(Vector2i(3, 4))
@@ -323,9 +310,6 @@ func test_every_gadget_and_pocket_item_has_a_look() -> void:
 func _probes() -> Dictionary:
 	var p := {}
 	p["flame_coat"] = func(x): return _expect(GearFx.hazard_hit(x.s, x.u, {"kind": "fire", "source": -1}, 2, 0).x == 0, "fire still hurts")
-	p["igniter_barrel"] = func(x):
-		GearFx.after_shot(x.s, x.u, x.foe, true, false, 3)
-		return _expect(Hazards.at(x.s, x.foe.pos).get("kind", "") == "fire", "no fire on the target's tile")
 	p["incendiary_rounds"] = func(x):
 		GearFx.after_shot(x.s, x.u, x.foe, true, false, 3)
 		return _expect(GearFx.is_burning(x.s, x.foe), "target not Burning")
@@ -377,11 +361,6 @@ func _probes() -> Dictionary:
 		x.u.status["ammo"] = 1
 		Rules.apply(x.s, {"type": Types.RELOAD, "unit": x.u.id})
 		return _expect(x.u.actions_left == 2 and Ammo.rounds(x.u) == Ammo.mag_size(x.u), "reload still cost an action")
-	p["scavenger_rounds"] = func(x):
-		x.u.status["ammo"] = 2
-		x.foe.hp = 0
-		GearFx.on_kill(x.s, x.u, x.foe, false)
-		return _expect(Ammo.rounds(x.u) == 3, "no round back")
 	p["chain_link"] = func(x):
 		x.near.pos = x.foe.pos + Vector2i(0, 1)
 		GearFx._mark(x.s, x.foe, 2, x.u)
@@ -422,13 +401,6 @@ func _probes() -> Dictionary:
 	p["patient_eye"] = func(x):
 		GearFx.after_shot(x.s, x.u, x.foe, true, true, 3)
 		return _expect(GearFx.is_marked(x.s, x.foe), "overwatch hit did not Mark")
-	p["kill_spill"] = func(x):
-		x.foe.pos = x.u.pos + Vector2i(2, 0)
-		x.near.pos = x.foe.pos + Vector2i(0, 1)
-		x.u.status["link_dmg"] = 4
-		x.foe.hp = 0
-		GearFx.on_kill(x.s, x.u, x.foe, false)
-		return _expect(x.near.hp == x.near.max_hp - 2, "spill missed the neighbour")
 	p["retaliation_plate"] = func(x):
 		GearFx.damage_taken(x.s, x.u, 2, x.foe)
 		return _expect(GearFx.is_marked(x.s, x.foe), "attacker not Marked")
@@ -460,59 +432,21 @@ func _probes() -> Dictionary:
 		x.foe.hp = 0
 		GearFx.on_kill(x.s, x.u, x.foe, false)
 		return _expect(int(x.u.cooldowns["lockdown"]) == 3, "cooldown not cut")
-	p["blood_clock"] = func(x):
-		x.u.cooldowns["lockdown"] = 4
-		x.foe.pos = x.u.pos + Vector2i(2, 0)
-		x.foe.hp = 0
-		GearFx.on_kill(x.s, x.u, x.foe, false)
-		return _expect(int(x.u.cooldowns["lockdown"]) == 3, "cooldown not cut")
-	p["tracer_rounds"] = func(x):
-		GearFx.after_shot(x.s, x.u, x.foe, true, false, 3)
-		return _expect(Combat.has_status(x.s, x.foe, "tagged"), "not Marked")
-	p["suppressor"] = func(x):
-		x.foe.status["alerted"] = false
-		GearFx.after_shot(x.s, x.u, x.foe, true, false, 3)
-		return _expect(Combat.has_status(x.s, x.foe, "tagged"), "unaware target not Marked")
-	p["smart_link"] = func(x):
-		x.foe.status["tagged"] = Combat.phase_index(x.s) + 2
-		return _expect(GearFx.smart_link_shot(x.s, x.u, x.foe), "no smart-link shot")
 	p["spotter_scope"] = func(x):
 		x.foe.status["tagged"] = Combat.phase_index(x.s) + 2
 		return _expect(_term(Combat.hit_chance(x.s, x.u, x.foe), "Dead reckoning") == 100, "a Marked enemy can still be missed")
-	p["compensator"] = func(x):
-		x.near.pos = x.foe.pos + Vector2i(1, 0)
-		x.u.abilities.append("suppress")
-		Rules.apply(x.s, {"type": Types.ABILITY, "unit": x.u.id, "ability": "suppress", "target": x.foe.id})
-		return _expect(Combat.has_status(x.s, x.near, "suppressed"), "the neighbour wasn't pinned")
 	p["shock_rounds"] = func(x):
 		GearFx.after_shot(x.s, x.u, x.foe, true, false, 3)
 		return _expect(Combat.has_status(x.s, x.foe, "suppressed"), "not Suppressed")
-	p["rotary_feed"] = func(x):
-		x.near.pos = x.foe.pos + Vector2i(1, 0)
-		GearFx.on_suppress(x.s, x.u, x.foe)
-		return _expect(Combat.has_status(x.s, x.near, "suppressed"), "cone missed the neighbour")
-	p["hollow_points"] = func(x):
-		x.foe.status["suppressed"] = Combat.phase_index(x.s) + 2
-		GearFx.after_shot(x.s, x.u, x.foe, true, false, 3)
-		return _expect(GearTricks.is_rooted(x.s, x.foe), "target not rooted")
 	p["bipod"] = func(x):
 		var before := Ammo.rounds(x.u)
 		GearFx.after_shot(x.s, x.u, x.foe, true, true, 3)
 		return _expect(Ammo.rounds(x.u) == before - 1, "no second overwatch shot")
-	p["motion_tracker"] = func(x):
-		x.s.phase = Types.Phase.ENEMY
-		x.foe.pos = x.u.pos + Vector2i(6, 0)
-		Vision.on_step(x.s, x.foe)
-		return _expect((x.s.vision.get("blips", {}) as Dictionary).has(x.foe.id), "no blip")
-	p["rangefinder"] = func(x): return _expect(GearFx.overwatch_range_bonus(x.u) >= 20, "no range")
 	p["expanding_rounds"] = func(x):
 		GearFx.after_shot(x.s, x.u, x.foe, true, true, 3)
 		var hp: int = x.foe.hp
 		GearFx.on_team_phase_start(x.s)
 		return _expect(x.foe.status.get("wound") == null and x.foe.hp == hp - 3, "the wound didn't open")
-	p["ghillie_cloak"] = func(x):
-		x.foe.status["alerted"] = false
-		return _expect(_term(Combat.hit_chance(x.s, x.u, x.foe, x.u.pos, true), "Still life") == 100, "no sure shot at the unaware")
 	p["match_rounds"] = func(x):
 		var hp: int = x.foe.hp
 		GearFx.after_shot(x.s, x.u, x.foe, true, false, 3)
@@ -528,118 +462,101 @@ func _probes() -> Dictionary:
 		GearFx.after_shot(x.s, x.u, x.foe, true, false, 4)
 		return _expect(x.near.hp < x.near.max_hp, "neighbour untouched")
 	p["exo_frame"] = func(x): return _expect(Loadout.pocket_count(x.rec) == GearData.POCKETS + 1, "no 3rd pocket")
-	p["bayonet"] = func(x):
-		x.foe.pos = Vector2i(5, 4)
-		x.near.hp = 0
-		GearFx.on_kill(x.s, x.u, x.near, false)
-		return _expect(x.foe.hp < x.foe.max_hp, "no stab at the adjacent enemy")
-	p["bio_mesh"] = func(x):
-		x.u.infection = 30
-		var inf: int = x.u.infection
-		GearFx.on_team_phase_start(x.s)
-		return _expect(x.u.infection < inf, "no Infection shed per awake mutation")
 	p["spore_rounds"] = func(x):
 		GearFx.after_shot(x.s, x.u, x.foe, false, false)
 		return _expect(x.u.infection == 2, "no self Infection")
-	p["symbiotic_suit"] = func(x):
-		var left := GearFx.mutation_cost(x.s, x.u, 10)
-		return _expect(left == 0 and x.u.hp == x.u.max_hp - 2, "cost not paid in HP")
-	p["mycelial_weave"] = func(x):
-		GearFx.damage_taken(x.s, x.u, 2, x.foe)
-		return _expect(Hazards.at(x.s, x.foe.pos).get("kind", "") == "acid", "no acid on the attacker")
 	p["leech_rounds"] = func(x):
 		x.u.infection = 30
 		GearFx.after_shot(x.s, x.u, x.foe, true, false, 3)
 		return _expect(Combat.has_status(x.s, x.foe, "tagged"), "the hit didn't Mark")
-	p["filter_mask"] = func(x): return _expect(GearFx.hazard_hit(x.s, x.u, {"kind": "spore"}, 0, 10).y == 0, "spores still infect")
-	p["hazard_liner"] = func(x): return _expect(GearFx.bite_infection(x.s, x.u, 10) == 5, "full Infection")
+	p["hazard_liner"] = func(x): return _expect(GearFx.bite_infection(x.s, x.u, 10) == 0 and GearFx.bite_infection(x.s, x.u, 10) == 10, "the first dose wasn't blocked, or the second was")
 	p["purifier_rounds"] = func(x):
 		x.u.infection = 20
 		GearFx.after_shot(x.s, x.u, x.foe, true, false, 3)
 		return _expect(x.u.infection == 17, "no Infection removed")
-	p["purge_canister"] = func(x):
-		x.u.infection = 20
-		x.foe.hp = 0
-		GearFx.on_kill(x.s, x.u, x.foe, false)
-		return _expect(x.u.infection == 15, "no Infection removed")
-	p["plated_rig"] = func(x): return _expect(GearFx.damage_taken(x.s, x.u, 4, x.foe) == 2, "a hit wasn't halved")
 	p["riot_shield"] = func(x):
 		var own := _term(Combat.hit_chance(x.s, x.foe, x.u), "Riot shield") == -Combat.COVER_HALF
 		var shared := _term(Combat.hit_chance(x.s, x.foe, x.ally), "Shield cover") == -Combat.COVER_HALF
 		return _expect(own and shared, "no cover (own %s, ally %s)" % [own, shared])
-	# Prototypes
-	p["spotter_flare"] = func(x):
-		x.foe.status["tagged"] = Combat.phase_index(x.s) + 2
-		return _expect(GearFx.hazard_hit(x.s, x.foe, {"kind": "fire", "source": x.u.id}, 2, 0).x == 4, "not doubled")
-	p["scorched_earth"] = func(x):
-		x.ally.infection = 30
-		var hit := GearFx.hazard_hit(x.s, x.ally, {"kind": "fire", "source": x.u.id}, 2, 0)
-		return _expect(hit == Vector2i.ZERO and x.ally.infection == 20, "fire hurt the squad or burned nothing off")
-	p["killbox"] = func(x):
-		x.foe.status["tagged"] = Combat.phase_index(x.s) + 2
-		return _expect(_term(Combat.hit_chance(x.s, x.u, x.foe, x.u.pos, true), "Killbox") == 100, "no aim term")
-	p["crossfire"] = func(x):
-		x.s.phase = Types.Phase.ENEMY
-		x.u.overwatch = true
-		x.u.status["ow_until"] = Combat.phase_index(x.s) + 2
+	p["plated_rig"] = func(x):
 		x.foe.status["suppressed"] = Combat.phase_index(x.s) + 2
-		GearFx.on_enemy_phase_end(x.s)
-		return _expect(_logged(x.s, "shot", "unit", x.u.id), "no crossfire shot")
+		return _expect(GearFx.damage_taken(x.s, x.u, 4, x.foe) == 2 and GearFx.damage_taken(x.s, x.u, 4, x.near) == 4, "a Suppressed enemy's hit wasn't halved")
+	p["hollow_points"] = func(x):
+		x.foe.status["suppressed"] = Combat.phase_index(x.s) + 2
+		_hit(x, x.foe)
+		return _expect(x.foe.status.get("k_skip_turn", false) and not GearFx.is_suppressed(x.s, x.foe), "target not stunned")
+	p["headhunter"] = func(x):
+		x.foe.status["tagged"] = Combat.phase_index(x.s) + 2
+		_hit(x, x.foe)
+		return _expect(x.foe.hp == x.foe.max_hp - 3 and not GearFx.is_marked(x.s, x.foe), "the hit didn't land twice")
 	p["breach_and_clear"] = func(x):
-		x.s.grid.set_tile(x.near.pos + Vector2i(-1, 0), Types.Tile.LOW)
-		x.u.pos = x.near.pos + Vector2i(2, 0)
-		x.near.status["suppressed"] = Combat.phase_index(x.s) + 2
-		var odds := Combat.hit_chance(x.s, x.u, x.near)
-		return _expect(_term(odds, "Breach and clear") > 0 or odds.get("cover", 0) == 0, "cover still counts")
-	p["hold_position"] = func(x):
+		x.foe.status["suppressed"] = Combat.phase_index(x.s) + 2
+		_hit(x, x.foe)
+		return _expect(x.foe.hp == x.foe.max_hp - 3, "the hit didn't land twice")
+	# Keystones
+	p["ks_warrant"] = func(x):
+		GearFx._mark(x.s, x.foe, 2, x.u)
+		x.foe.hp = 0
+		GearFx.on_kill(x.s, x.u, x.foe, false)
+		return _expect(x.near.status.get("warrant", false) and x.u.actions_left == 3, "the Mark didn't jump or no action back")
+	p["ks_wildfire"] = func(x):
+		x.near.pos = x.foe.pos + Vector2i(0, 1)
+		GearFx.ignite(x.s, x.u, x.foe, 2)
+		GearFx.on_team_phase_start(x.s)
+		return _expect(GearFx.is_burning(x.s, x.near), "the fire didn't spread")
+	p["ks_field_of_fire"] = func(x): return _expect(Kit.keep_overwatch(x.s, x.u, x.foe), "overwatch spent on the first mover")
+	p["ks_aegis"] = func(x):
+		x.u.hp = 4
+		Rules.deal_damage(x.s, x.u, 12, x.foe)
+		return _expect(x.u.hp == 1 and x.foe.hp == x.foe.max_hp - 12, "not held at 1 HP, or nothing went back")
+	p["ks_crossfire"] = func(x):
+		GearFx._suppress(x.s, x.u, x.foe)
+		x.s.phase = Types.Phase.ENEMY
+		GearFx.on_enemy_phase_end(x.s)
+		return _expect(_logged(x.s, "gear", "item", "crossfire") and _logged(x.s, "shot", "unit", x.u.id), "no free shot")
+	p["ks_open_order"] = func(x):
 		x.u.abilities.append("suppress")
 		Rules.apply(x.s, {"type": Types.ABILITY, "unit": x.u.id, "ability": "suppress", "target": x.foe.id})
-		return _expect(x.u.actions_left == 1, "Suppress still ended the turn")
-	p["feral_grip"] = func(x):
-		x.u.infection = 20
-		GearFx.after_shot(x.s, x.u, x.near, true, false, 3)
-		return _expect(x.u.infection == 17, "no Infection removed")
-	p["bloodletting"] = func(x):
-		x.u.actions_left = 1
-		GearFx.on_purge(x.s, x.u, x.ally, 15)
-		return _expect(x.u.actions_left == 2 and x.u.infection == 15, "no action or Infection taken")
-	p["quarantine_field"] = func(x):
-		x.u.hunkered = true
-		x.u.status["hunker_until"] = Combat.phase_index(x.s) + 2
-		return _expect(GearFx.bite_infection(x.s, x.ally, 10) == 0, "ally still infected")
-	p["firestarter"] = func(x):
-		GearFx.after_shot(x.s, x.u, x.near, true, false, 3)
-		return _expect(GearFx.is_burning(x.s, x.near), "not Burning")
-	p["pinpoint"] = func(x):
-		GearFx.on_suppress(x.s, x.u, x.foe)
-		return _expect(Combat.has_status(x.s, x.foe, "tagged"), "not Marked")
-	p["overlook"] = func(x):
-		x.u.overwatch = true
-		return _expect(_term(Combat.hit_chance(x.s, x.foe, x.ally), "Overlook") == -10, "ally gets no defense")
-	p["cauterizer"] = func(x):
-		Hazards.add(x.s, [x.u.pos], "fire", 2)
-		var safe := GearFx.hazard_hit(x.s, x.u, {"kind": "fire", "source": -1}, 2, 0).x == 0
-		return _expect(safe and _term(Combat.hit_chance(x.s, x.foe, x.u), "Cauterizer") == -10, "fire hurts or no defense")
+		return _expect(x.u.actions_left == 2, "Suppress still cost the turn")
+	p["ks_last_round"] = func(x):
+		x.u.status["ammo"] = 1
+		var sure := _term(Combat.hit_chance(x.s, x.u, x.foe), "Last round") == 100
+		_hit(x, x.foe)
+		return _expect(sure and x.foe.hp == x.foe.max_hp - 3, "the last round is an ordinary one")
+	p["ks_early_bloom"] = func(x):
+		x.u.status["mutations"] = {"mutating": "kindled_spores"}
+		x.u.infection = 30
+		return _expect(Kit.awake(x.u, "kindled_spores"), "a Mutating mutation sleeps at Exposed")
+	p["ks_catharsis"] = func(x):
+		x.u.infection = 30
+		Infection.add(x.s, x.u, -9)
+		return _expect(x.near.hp == x.near.max_hp - 3 or x.foe.hp == x.foe.max_hp - 3, "nothing burst")
+	p["ks_perfect_storm"] = func(x):
+		x.foe.status["tagged"] = Combat.phase_index(x.s) + 2
+		x.foe.status["burning"] = 2
+		_hit(x, x.foe)
+		return _expect(x.foe.hp == x.foe.max_hp - 3, "two statuses and one landing")
 	p["reaper_blade"] = func(x): return _expect(x.u.abilities.has("lunge"), "Lunge not granted")
 	p["trench_maul"] = func(x): return _expect(x.u.abilities.has("bash"), "Bash not granted")
 	p["targeting_optic"] = func(x):
 		var b := _add(x.s, "runner", Types.Team.ENEMY, x.foe.pos + Vector2i(1, 0))
 		Grafts.after_shot(x.s, x.u, x.foe)
 		return _expect(Combat.has_status(x.s, b, "tagged"), "neighbour not painted")
-	p["lattice_sight"] = func(x): return _expect(Vision.sense_radius(x.u) == GraftData.LATTICE_RADIUS, "no sense radius")
 	p["plated_ribs"] = func(x):
 		var hp: int = x.u.hp
 		Rules.deal_damage(x.s, x.u, 7, x.foe)
 		return _expect(x.u.hp == hp - GraftData.RIBS_CAP, "hit not capped")
-	p["heart_knot"] = func(x):
-		x.u.infection = 55
-		Kit.on_team_phase_start(x.s)
-		return _expect(x.u.status.get("k_medshield", false), "no one-hit shield")
-	for rig in ["suppress", "tag", "stim", "breach", "incinerate", "siphon"]:
+	for rig in ["suppress", "stim", "breach", "incinerate", "siphon"]:
 		p["rig_" + rig] = func(x): return _expect(x.u.abilities.has(rig), "%s not granted" % rig)
-	for sig in ["lockdown", "deadeye", "quarantine_field", "bring_down", "flashover", "vent", "death_sweep", "provoke"]:
+	for sig in ["lockdown", "quarantine_field", "bring_down", "flashover", "vent", "death_sweep"]:
 		p["sig_" + sig] = func(x): return _expect(x.u.abilities.has(sig), "%s not granted" % sig)
 	return p
+
+
+## A 3 damage shot of the soldier's landing on `t`, the way Combat.fire runs it.
+func _hit(x: Dictionary, t: Unit) -> void:
+	GearFx.before_shot(x.s, x.u, t)
+	GearFx.after_shot(x.s, x.u, t, true, false, 3)
 
 
 func _expect(ok: bool, why: String) -> String:
@@ -683,16 +600,16 @@ func _stat_ok(id: String) -> String:
 	return ""
 
 
-func test_every_item_and_prototype_has_a_case() -> void:
+func test_every_item_and_keystone_has_a_case() -> void:
 	var probes := _probes()
-	for id in GearData.ITEMS.keys() + GearData.PROTOTYPES.keys():
+	for id in GearData.ITEMS.keys() + GearData.KEYSTONES.keys():
 		var gadget := GearFx.GADGETS.has(id)
 		var stat_only := not GearData.stats(id, 1).is_empty() and not probes.has(id)
 		assert_true(gadget or stat_only or probes.has(id), "%s has no audit probe in tests/test_item_audit.gd" % id)
 		assert_true(not GearFx.is_pending(id), "%s is still parked in GearFx.PENDING" % id)
 
 
-func test_every_passive_item_and_prototype_works() -> void:
+func test_every_passive_item_and_keystone_works() -> void:
 	var probes := _probes()
 	for id in probes:
 		var x := _passive_ctx(id)
@@ -719,65 +636,6 @@ func _beat_gap(ev: Dictionary) -> String:
 	var ok: bool = ep.has_method("_beat_" + type) or EnemyBeats.handles(ev)
 	ep.free()
 	return "" if ok else "no _beat_%s" % type
-
-
-## Every set bonus does both halves of what the tag card says.
-func test_set_bonuses_do_what_they_say() -> void:
-	var x := _passive_ctx("laser_sight")
-	var s: GameState = x.s
-	var u: Unit = x.u
-	var set_on := func(tag: String) -> void: u.status["gear_tags"] = {tag: GearData.SET_THRESHOLD}
-	# Burn: +1 Burning turn.
-	set_on.call("Burn")
-	GearFx.ignite(s, u, x.foe, 1)
-	assert_eq(int(x.foe.status.burning), 2, "Burn set: +1 turn")
-	# Mark: the second hit each turn on a Marked enemy deals double.
-	set_on.call("Mark")
-	x.foe.status["tagged"] = Combat.phase_index(s) + 2
-	var fhp: int = x.foe.hp
-	GearFx.after_shot(s, u, x.foe, true, false, 2)
-	GearFx.after_shot(s, u, x.foe, true, false, 2)
-	assert_eq(x.foe.hp, fhp - 2, "Mark set: second hit doubles")
-	# Suppress: a Suppressed enemy that moves draws a free shot.
-	set_on.call("Suppress")
-	GearFx._suppress(s, u, x.foe)
-	assert_true(GearFx.suppress_shot_ready(s, u, x.foe, x.foe.pos + Vector2i(1, 0)), "Suppress set: free shot ready")
-	assert_true(Combat.reactions_to_move(s, x.foe, x.foe.pos + Vector2i(1, 0)).has(u), "Suppress set: reacts to the move")
-	Combat.resolve_reactions(s, x.foe, [u] as Array[Unit])
-	assert_true(_logged(s, "gear", "item", "suppress_set"), "Suppress set: took the shot")
-	assert_true(not GearFx.suppress_shot_ready(s, u, x.foe, x.foe.pos), "only once per Suppress")
-	# Overwatch: a kill on overwatch keeps the watch up (covered in test_gear_fx).
-	# Strain: mutations cost 5 less.
-	set_on.call("Strain")
-	u.infection = 30
-	assert_eq(Mutations.use_cost(u, "adrenal_surge"), maxi(5, MutationData.base_use_cost("adrenal_surge") - 5), "Strain set: cheaper mutations")
-	# Purge: purged allies are sealed from Infection, and no Infection for you that turn.
-	set_on.call("Purge")
-	u.infection = 0
-	x.ally.hp = 3
-	GearFx.on_purge(s, u, x.ally, 10)
-	assert_eq(x.ally.hp, 3, "Purge set: nobody heals")
-	assert_true(Combat.has_status(s, x.ally, "contained"), "Purge set: ally sealed from Infection")
-	Infection.add(s, u, 10)
-	assert_eq(u.infection, 0, "Purge set: no Infection on a purge turn")
-	# Guard: +5 to adjacent allies, and takes one hit meant for them each enemy phase.
-	set_on.call("Guard")
-	assert_eq(_term(Combat.hit_chance(s, x.foe, x.ally), "Guarded"), -5, "Guard set: defense")
-	s.phase = Types.Phase.ENEMY
-	var hp := u.hp
-	Rules.deal_damage(s, x.ally, 2, x.foe)
-	assert_eq(u.hp, hp - 2, "Guard set: took the hit")
-	var ally_hp: int = x.ally.hp
-	Rules.deal_damage(s, x.ally, 2, x.foe)
-	assert_eq(x.ally.hp, ally_hp - 2, "only once per enemy phase")
-	# Survival halves: statused enemies, and the Infected at Exposed, hit for 1 less.
-	for pair in [["Burn", "burning", 2], ["Mark", "tagged", Combat.phase_index(s) + 2], ["Suppress", "suppressed", Combat.phase_index(s) + 2]]:
-		set_on.call(pair[0])
-		x.foe.status[pair[1]] = pair[2]
-		assert_eq(GearFx.survival_cut(s, u, x.foe), 1, "%s set: statused enemy hits for 1 less" % pair[0])
-		x.foe.status.erase(pair[1])
-	# Close: a kill within 3 refunds a move (covered in test_gear_fx).
-	GearTags.set_progression(false)
 
 
 func test_doctrines_are_wired() -> void:

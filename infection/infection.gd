@@ -82,6 +82,7 @@ static func add(s: GameState, u: Unit, amount: int) -> void:
 	var low := Grafts.unit_floor(u)   # Bloom grafts: Infection never drops below 10 per part
 	if amount < 0 and u.infection <= low:
 		return
+	var had := u.infection
 	u.infection = clampi(u.infection + amount, mini(low, u.infection), MAX)
 	var after := tier(u.infection)
 	s.emit({"type": "infection", "unit": u.id, "value": u.infection, "tier": after})
@@ -91,6 +92,8 @@ static func add(s: GameState, u: Unit, amount: int) -> void:
 		Kit.on_tier(s, u, before, after)
 	if after == Tier.TURNED and not Kit.prevent_turn(s, u):
 		_turn(s, u)
+	if u.infection < had:
+		GearFx.on_infection_drop(s, u, had - u.infection)
 
 
 ## Re-applies the tier passives for the current value (after setting `infection` directly at spawn).

@@ -183,7 +183,7 @@ static func action_losses(s: GameState, u: Unit) -> Array[Dictionary]:
 ## Fog of war: shooting at or attacking a hostile gives the attacker's position away, and so
 ## do the area attacks below (lobbed spit, airstrike calls). Anything that deals damage also
 ## exposes its source (deal_damage).
-const EXPOSING_CELL_ABILITIES := ["spit", "acid_rain", "airstrike", "item:flashbang", "gear:concussion_launcher", "gear:flare_launcher", "core_slam", "lash", "hurl", "smoke_screen"]
+const EXPOSING_CELL_ABILITIES := ["spit", "acid_rain", "airstrike", "item:flashbang", "gear:flare_launcher", "core_slam", "lash", "hurl", "smoke_screen"]
 
 
 static func _expose_attacker(s: GameState, u: Unit, action: Dictionary) -> void:
@@ -397,7 +397,7 @@ static func deal_damage(s: GameState, target: Unit, amount: int, source: Unit = 
 	if amount <= 0:
 		return
 	amount = Kit.modify_incoming(s, target, amount, source)
-	amount = GearFx.aegis_hold(s, target, amount)
+	amount = GearFx.aegis_hold(s, target, amount, source)
 	target.hp = max(0, target.hp - amount)
 	s.emit({"type": "damage", "unit": target.id, "amount": amount, "hp": target.hp, "source": source.id if source else -1, "cause": cause})
 	if intercepted:

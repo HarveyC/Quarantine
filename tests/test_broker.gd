@@ -15,7 +15,7 @@ func _fight(squad: int) -> Array:
 	for i in squad:
 		var u := UnitData.make("trooper", Types.Team.PLAYER)
 		u.owner_player = 0
-		u.status["gear"] = {"a": {"id": "tracer_rounds", "mk": 1}, "b": {"id": "filter_mask", "mk": 2}}
+		u.status["gear"] = {"a": {"id": "laser_sight", "mk": 1}, "b": {"id": "hazard_liner", "mk": 2}}
 		soldiers.append(s.add_unit(u, Vector2i(3 + i, 17)))
 	var b := s.add_unit(EnemyRoster.make("broker"), Vector2i(10, 4))
 	s.encounter = {"squad": squad, "boss": "broker"}
@@ -57,8 +57,8 @@ func test_phase_two_takes_one_item_per_soldier_and_marks_the_exit() -> void:
 	assert_eq(int(b.status.boss_phase), 2, "stopped at the gate")
 	assert_eq(b.status.hoard.size(), 2, "one item each")
 	for sol in f[2]:
-		assert_eq(GearFx.mk(sol, "filter_mask"), 0, "the best item is disabled")
-		assert_eq(GearFx.mk(sol, "tracer_rounds"), 1, "the other still works")
+		assert_eq(GearFx.mk(sol, "hazard_liner"), 0, "the best item is disabled")
+		assert_eq(GearFx.mk(sol, "laser_sight"), 1, "the other still works")
 	assert_true(s.log.any(func(e): return e.type == "exit_marked"), "the gate is called out")
 
 
@@ -69,14 +69,14 @@ func test_a_hit_shakes_one_item_loose_and_the_gate_burns_the_rest() -> void:
 	Rules.deal_damage(s, b, 999, f[2][0])
 	Rules.deal_damage(s, b, 1, f[2][0])
 	assert_eq(b.status.hoard.size(), 1, "a hit knocks one loose")
-	assert_eq(GearFx.mk(f[2][0], "filter_mask"), 2, "back with its owner")
+	assert_eq(GearFx.mk(f[2][0], "hazard_liner"), 2, "back with its owner")
 	b.pos = b.status.exit
 	b.actions_left = 2
 	Broker.take_turn(s, b)
 	assert_eq(int(b.status.boss_phase), 3, "at the gate he burns the rest")
 	assert_true(b.status.hoard.is_empty())
-	assert_eq(GearFx.mk(f[2][1], "filter_mask"), 0, "the second owner stays without it")
-	assert_eq(f[2][1].status.burned, ["filter_mask"], "recorded as burned")
+	assert_eq(GearFx.mk(f[2][1], "hazard_liner"), 0, "the second owner stays without it")
+	assert_eq(f[2][1].status.burned, ["hazard_liner"], "recorded as burned")
 	assert_true(s.log.any(func(e): return e.type == "burned"), "and shown")
 
 
@@ -91,7 +91,7 @@ func test_the_haul_still_runs_for_a_lone_soldier_and_burns_at_a_third() -> void:
 	Rules.deal_damage(s, b, 5, f[2][0])
 	assert_eq(int(b.status.boss_phase), 3, "cornered at a third health")
 	assert_eq(b.hp, gates[1], "no hit skips the gate")
-	assert_eq(GearFx.mk(f[2][0], "filter_mask"), 0, "the lone soldier plays on without it")
+	assert_eq(GearFx.mk(f[2][0], "hazard_liner"), 0, "the lone soldier plays on without it")
 
 
 func test_in_phase_two_he_runs_for_the_gate() -> void:

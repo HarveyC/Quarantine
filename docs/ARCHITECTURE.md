@@ -22,7 +22,7 @@ running the same `Rules.apply` on each, so every state change must go through `R
 | `mapgen/`, `maps/` | `MapGen` | **maps** | Seeded tactical maps from hand-made parcels, per biome and objective |
 | `elevation/` | `Elevation` | **maps** | High ground: aim and cover from height, in-fight level changes |
 | `destruction/` | `Destruction` | **destruction** | Explosions, cover/walls/roofs breaking in steps, fuel barrels (Shoot targets) |
-| `gear/` | `GearData`, `Loadout`, `GearTags`, `GearDraw`, `GearRun` | **gear** | Items, loadouts, stash, tags and set bonuses, reward offers |
+| `gear/` | `GearData`, `Loadout`, `GearTags`, `GearDraw`, `GearRun` | **gear** | Items, loadouts, stash, item roles and links, reward offers |
 | `view/`, `ui/`, `scenes/` | various | **view** | 3D board, camera, input, HUD, animations |
 | `tutorial/`, `ui/tutorial/` | `Onboarding`, `TutorialScript`, `TutorialSession` | **onboarding** | Training mission, first-time tips, what the player has been taught |
 | `net/` | `NetSession`, `LocalSession`, `NetTransport` (`EnetTransport`, `SteamTransport`) | net | Sessions the view talks to; online replication over ENet or Steam (see docs/STEAM.md) |
@@ -259,10 +259,13 @@ Body-part upgrades from Act 2 and Rank 3 (`GraftData.FROM_ACT`/`FROM_RANK`). Fou
 
 Run-level and pure data, like the rules core. Design: "Equipment and builds" in the design doc.
 
-- **Data** (`GearData`): `ITEMS` (48: name, tag, slot `weapon|ammo|armor|gadget`, rarity
-  `common|uncommon|rare`, desc, desc_mk2, optional flat `stats`/`stats_mk2`), `PROTOTYPES` (13: two `tags`,
-  rarity "prototype", start at Mk II, not sold), `CONSUMABLES` (with `price`), `TAGS` (the 8 capitalised
-  tag names) and `TAG_INFO` (colour, set bonus text). `price(id)`, `upgrade_price(id)` (Armorer).
+- **Data** (`GearData`): `ITEMS` (66: name, tag, slot, rarity `common|uncommon|rare`, `role`, `takes`, `makes`, desc,
+  desc_mk2), `KEYSTONES` (10: rule rewriters for the `keystone` slot, one per soldier, not sold, no Mk II), `CONSUMABLES`
+  (with `price`), `TAGS` (8 capitalised names, a colour and a word only). `price(id)`, `upgrade_price(id)` (Armorer).
+- **Roles and links**: every item has one role from `ROLES` (source makes a status, relay turns or spreads one, payoff
+  cashes one in, bend rewrites a rule) and reads (`takes`) and makes (`makes`) things from `LINKS`. A build is items that
+  feed each other (`GearData.feeds(a, b)`); nothing counts pieces. A payoff reads what the shot found on the target
+  (`GearFx.before_shot`), so a status pays out from the next hit on. tests/test_item_roles.gd holds the table to this.
 - **Loadout** (`Loadout`, on the run soldier record as `record.gear`):
   `{"slots": {slot: {"id", "mk"} | null}, "pockets": [{"id", "charges"} | null]}`. Always go through
   `Loadout.equip(run, record, id)` (duplicate -> Mk II; a different item in the slot goes to the stash,
@@ -270,26 +273,23 @@ Run-level and pure data, like the rules core. Design: "Equipment and builds" in 
   `take_from_stash`, `add_consumable`, `use_consumable`. The 4-item squad stash is `run.gear.stash`.
 - **Tags** (`GearTags`): `counts(record)` / `unit_counts(unit)` = gear + `Progression.tag_counts` /
   `Progression.unit_tag_counts` (perks and awake mutations; loaded by path `res://progression/progression.gd`,
-  optional). `has_set`, `active_sets`, `ranked`, `qualified_prototypes`, `preview(record, id)` (threshold
-  preview for cards). Set bonus at 3, Prototype at two tags at 2.
-- **Capstones** (6 pieces of a tag, `GearData.CAPSTONE_THRESHOLD`; `TAG_INFO[tag].capstone`): Burn Wildfire,
-  Mark Warrant, Overwatch Field of Fire, Guard Aegis. `GearTags.has_capstone` / `active_capstones`,
-  `GearFx.has_capstone(unit, tag)` in the rules. Hooks: `GearFx.on_team_phase_start` (Wildfire spread, `fire_damage`,
-  `hazard_damage`), `on_marked` / `odds_terms` / `on_kill` (Warrant), `Kit.keep_overwatch` (Field of Fire),
-  `Rules.deal_damage` -> `GearFx.aegis_hold` / `aegis_return` (Aegis). Beats live in `EventPlayer.GEAR_PROCS` (each
-  names a `cap_*` sound from tools/gen_sfx.py). `Builds` (gear/builds.gd) holds the eight easy builds plus Killbox;
-  tests/test_capstones.gd checks that each reaches 6 of its tag.
-- **Draws** (`GearDraw`): tag weight = 1 + 2 per point (max +6); rarity odds per act with +2% Rare pity per
-  Common seen; `draw_item(rng, counts, rarity, exclude, only_tags)`; `depot_items(rng, squad_counts, act)`.
+  optional), `ranked`, `diff`; `links(record)` / `squad_links(records)` = what the gear makes and takes, `connects(id, links)`.
+- **Keystones** (`ks_*`, rules in `GearFx`): Warrant `on_marked` / `on_kill`, Wildfire `on_team_phase_start` / `hazard_damage`,
+  Field of Fire `Kit.keep_overwatch`, Aegis `guard_redirect` / `aegis_hold`, Crossfire `suppress_shot_ready` /
+  `on_enemy_phase_end`, Open order `ability_cost`, Last round and Perfect storm `_payoffs`, Early bloom `Kit.wakes_at`,
+  Catharsis `GearLinks.on_infection_removed`. Beats live in `EventPlayer.GEAR_PROCS`; tests/test_keystones.gd.
+- **Draws** (`GearDraw`): weight = role weight for the act (`ROLE_WEIGHT`: Act 1 sources and bends, later relays and
+  payoffs) x3 for an item that connects to what the soldier wears; rarity odds per act with +2% Rare pity per Common seen.
+  The Act 2 boss offers three Keystones; from Act 2 a Rare card is now and then one (`KEYSTONE_CHANCE`).
 - **Run hooks** (`GearRun`, the run framework's contract): `init_run` (also gives every soldier, reserve
   included, 1 charge of their class consumable, `GearData.STARTER_CONSUMABLES`), `on_recruit(run, record)`
   (called by `RunRules.add_recruit`, same starter), `starting_kit_offers` (1 of 3
   Commons per soldier), `on_fight_won(run, "skirmish"|"nest"|"boss")` (one 1-of-3 offer per squad soldier:
   gear 37%, gun 8%, perk 15%, mutation 15% (Progression cards), consumable 15%, cache 10%; from the
-  second fight an on-build card and a pivot card; nest card 1 Rare in the lead tag; boss all Rare, its
-  last card an alternate gun for the soldier's class, plus the Doctrine vote; Hazard pay), `has_pending`, `apply_to_unit(unit, entry)` (flat stats, Bio-mesh, stamps
+  second fight a card that connects and one that does not; nest card 1 Rare that connects; boss all Rare, its
+  last card an alternate gun for the soldier's class, plus the Doctrine vote; Hazard pay), `has_pending`, `apply_to_unit(unit, entry)` (flat stats, stamps
   `status["gear"]`, `["gear_tags"]`, `["pockets"]`, `["armor"]`, `["doctrines"]`), `absorb(record, unit)`
-  (spent pocket charges), `squad_counts(run)`. Doctrines live in `run.modifiers.doctrines`; Field rations
+  (spent pocket charges). Doctrines live in `run.modifiers.doctrines`; Field rations
   sets `run.modifiers.heal_after_fight`.
 - **Run actions** (`gear_*`, routed by RunRules): `gear_pick {soldier, card (-1 = skip, +10 Supplies),
   to_stash?}` and `gear_doctrine {doctrine}` in REWARD; `gear_stash_take {soldier, index}` and
@@ -298,7 +298,7 @@ Run-level and pure data, like the rules core. Design: "Equipment and builds" in 
 - **Guns** (`combat/weapons.gd`): every class has a signature gun (`BY_KIND`) and alternate guns
   (`classes`, `rarity`, `tag`, flat `aim`/`dmg`/`mobility`, `look`). A soldier's owned alternates are
   `record.gear.guns`, the one carried `record.gear.gun` (`Loadout.gun`, `add_gun`, `set_gun`,
-  `gun_pool`); its tag counts toward set bonuses like gear. `apply_to_unit` stamps
+  `gun_pool`); its links count like gear. `apply_to_unit` stamps
   `status["weapon"]` (`Weapons.equip_unit`), which `Weapons.of(unit)` and the view (feel in
   `view/gun_feel.gd` VARIANTS, model in `view/gun_models.gd` by look) read.
 - **View** (`view/item_beats.gd`): every gadget and pocket item use gets its own beat (throw arc and

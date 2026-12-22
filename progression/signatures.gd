@@ -1,7 +1,7 @@
 class_name Signatures
 extends RefCounted
 ## Rank 3 signature abilities (after the third fight): one cooldown ability per class, unlocked when a soldier reaches Rank 3.
-## Each carries a gear tag (TAGS) so tag gear, mutations and the capstones build on it. Definitions
+## Each carries a gear tag (TAGS) so its colour matches the gear around it. Definitions
 ## live in ClassAbilities.ABILITIES (so the glossary, cards and hotkeys see them); the rules are here.
 ## OWNER: progression.
 
@@ -153,9 +153,11 @@ static func _bring_down(s: GameState, u: Unit, t: Unit) -> void:
 		if o != t and u.is_enemy_of(o) and Kit.cheb(o.pos, t.pos) == 1:
 			near.append(o)
 	Rules.deal_damage(s, t, BRING_DOWN_DAMAGE, u)
+	GearFx.suppress_from(s, u, t)
 	for o in near:
 		if o.is_alive() and s.phase != Types.Phase.ENDED:
 			Rules.deal_damage(s, o, BRING_DOWN_SPLASH, u)
+			GearFx.suppress_from(s, u, o)
 	if s.phase != Types.Phase.ENDED:
 		var hits := {}
 		for c in cover:
@@ -171,7 +173,7 @@ static func _flashover(s: GameState, u: Unit) -> void:
 	var lit := burning_targets(s, u)
 	s.emit({"type": "ability", "unit": u.id, "ability": "flashover",
 		"units": lit.map(func(x: Unit) -> int: return x.id), "damage": FLASHOVER_DAMAGE})
-	var wild := GearFx.has_capstone(u, "Burn")
+	var wild := GearFx.has(u, "ks_wildfire")
 	var fire_cells: Array = []
 	for t in lit:
 		if t.is_alive():
@@ -242,7 +244,7 @@ static func keeps_overwatch(s: GameState, w: Unit) -> bool:
 
 static func after_reaction(s: GameState, w: Unit, mover: Unit) -> void:
 	if _active(s, w, "k_lockdown") and mover.is_alive():
-		mover.status["suppressed"] = Combat.phase_index(s) + 2
+		mover.status["suppressed"] = Combat.suppress_until(s, w)
 		mover.overwatch = false
 		GearFx.on_suppress(s, w, mover)
 

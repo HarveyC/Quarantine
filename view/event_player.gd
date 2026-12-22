@@ -1200,21 +1200,10 @@ func _beat_heal(ev: Dictionary) -> Dictionary:
 ## Gear procs that aren't item names: what to call them, and whether the label sits on the
 ## target (the unit acted on) rather than the soldier whose gear fired.
 const GEAR_PROCS := {
-	"close_set": {"text": "MOVE REFUNDED", "color": Color("e0a050")},
 	"rounds_back": {"text": "ROUND BACK", "color": Color("e0a050")},
-	"mark_set": {"text": "MARK JUMPS", "color": Color("ff5c86"), "on_target": true},
-	"suppress_set": {"text": "PINNED SHOT", "color": Color("b9a7ff")},
-	"overwatch_set": {"text": "STEADY", "color": Color("6fc3ff")},
-	"close_set_heal": {"text": "BLOODED", "color": Color("e0a050")},
 	"flare_up": {"text": "FLARE UP", "color": Color("ff7a45"), "sound": "explosion"},
 	"pinned_close": {"text": "PINNED  +1", "color": Color("b9a7ff"), "on_target": true, "sound": "impact_shock"},
-	"guard_set": {"text": "TAKES THE HIT", "color": Color("a9c46c")},
-	"purge_set": {"text": "PURGE SET", "color": Color("e9e4d4")},
 	"restrained": {"text": "RESTRAINED", "color": Color("e4ece9")},
-	"bloodletting": {"text": "BLOODLETTING  +1 ACTION", "color": Palette.TEAL},
-	"crossfire": {"text": "CROSSFIRE", "color": Color("6fc3ff")},
-	"scorched_earth": {"text": "SCORCHED EARTH", "color": Color("ff8a3d")},
-	"symbiotic": {"text": "SYMBIOTIC SUIT", "color": Palette.TEAL},
 	# Link items: a status moving from one enemy, tag or tile to the next.
 	"chain_link": {"text": "MARK SPREADS", "color": Color("ff5c86"), "on_target": true, "sound": "flare_pop"},
 	"echo_array": {"text": "ECHO", "color": Color("ff5c86"), "on_target": true, "sound": "whiz_zap"},
@@ -1225,15 +1214,18 @@ const GEAR_PROCS := {
 	"pin_tag_rounds": {"text": "PINNED MARK", "color": Color("b9a7ff"), "on_target": true, "sound": "impact_shock"},
 	"hair_trigger": {"text": "HAIR TRIGGER", "color": Color("6fc3ff"), "sound": "cap_field"},
 	"patient_eye": {"text": "PATIENT EYE", "color": Color("6fc3ff"), "on_target": true, "sound": "flare_pop"},
-	"kill_spill": {"text": "SPILL", "color": Color("e0a050"), "on_target": true, "sound": "impact_slug"},
 	"retaliation_plate": {"text": "RETALIATION", "color": Color("a9c46c"), "on_target": true, "sound": "plate_clang"},
 	"serum_lance": {"text": "SERUM LANCE", "color": Color("e9e4d4"), "on_target": true, "sound": "heal"},
 	"volatile_spores": {"text": "SPORE BURST", "color": Palette.TEAL, "on_target": true, "sound": "spore_burst"},
+	"headhunter": {"text": "HEADHUNTER  TWICE", "color": Color("ff5c86"), "on_target": true, "sound": "impact_slug"},
+	"breach_and_clear": {"text": "CLEARED  TWICE", "color": Color("b9a7ff"), "on_target": true, "sound": "impact_slug"},
+	"flame_coat": {"text": "COAT HOLDS", "color": Color("ff7a45"), "sound": "plate_clang"},
+	"hazard_liner": {"text": "LINER HOLDS", "color": Color("e9e4d4"), "sound": "plate_clang"},
+	"riot_shield": {"text": "SHIELD SHOVE", "color": Color("a9c46c"), "on_target": true, "sound": "plate_clang"},
 	"signal_drum": {"text": "SIGNAL", "color": Color("ff5c86"), "on_target": true, "sound": "flare_pop"},
 	"ember_loader": {"text": "EMBER LOAD", "color": Color("ff7a45"), "on_target": true, "sound": "vent"},
 	"ready_stance": {"text": "READY", "color": Color("6fc3ff"), "sound": "cap_field"},
 	"bounty_ledger": {"text": "BOUNTY  COOLDOWN CUT", "color": Color("ff5c86"), "sound": "cap_warrant"},
-	"blood_clock": {"text": "BLOOD CLOCK  COOLDOWN CUT", "color": Color("e0a050"), "sound": "cap_warrant"},
 	# Flat stats turned into effects: each one fires a visible beat of its own.
 	"laser_sight": {"text": "PAINTED", "color": Color("ff5c86"), "on_target": true, "sound": "flare_pop"},
 	"light_harness": {"text": "SLIPSTREAM  +1 ACTION", "color": Color("e0a050"), "sound": "cap_field"},
@@ -1242,33 +1234,33 @@ const GEAR_PROCS := {
 	"kill_chain": {"text": "KILL CHAIN  +1 ACTION", "color": Color("e0a050"), "sound": "cap_warrant"},
 	"kevlar_vest": {"text": "PLATE CRACKS", "color": Color("a9c46c"), "sound": "plate_clang"},
 	"ballistic_plate": {"text": "SPALL", "color": Color("a9c46c"), "on_target": true, "sound": "plate_clang"},
-	"plated_rig": {"text": "PLANTED", "color": Color("a9c46c"), "sound": "plate_clang"},
+	"plated_rig": {"text": "BULWARK", "color": Color("a9c46c"), "sound": "plate_clang"},
 	"extended_mag": {"text": "DRUM SWAP", "color": Color("6fc3ff"), "on_target": true, "sound": "impact_slug"},
-	"bio_mesh": {"text": "GRAFT WEAVE", "color": Palette.TEAL, "sound": "heal"},
 	"match_rounds": {"text": "TIGHT GROUP", "color": Color("e0a050"), "on_target": true, "sound": "impact_slug"},
-	"bayonet": {"text": "FIXED BLADE", "color": Color("e0a050"), "on_target": true, "sound": "impact_slug"},
 	"slug_rounds": {"text": "KNOCKED BACK", "color": Color("e0a050"), "on_target": true, "sound": "impact_shock"},
 	"pilot_light": {"text": "WICK", "color": Color("ff7a45"), "on_target": true, "sound": "vent"},
-	"hollow_points": {"text": "ROOTED", "color": Color("b9a7ff"), "on_target": true, "sound": "impact_shock"},
-	"mycelial_weave": {"text": "ACID BLISTER", "color": Palette.TEAL, "on_target": true, "sound": "spore_burst"},
-	"ghillie_cloak": {"text": "STILL LIFE", "color": Color("6fc3ff"), "on_target": true, "sound": "flare_pop"},
+	"hollow_points": {"text": "PIN SHOT", "color": Color("b9a7ff"), "on_target": true, "sound": "impact_shock"},
 	"bipod": {"text": "DUG IN  DOUBLE SHOT", "color": Color("6fc3ff"), "on_target": true, "sound": "cap_field"},
 	"expanding_rounds": {"text": "WOUND", "color": Color("ff5c86"), "on_target": true, "sound": "impact_slug"},
 	"spotter_scope": {"text": "DEAD RECKONING", "color": Color("ff5c86"), "on_target": true, "sound": "flare_pop"},
-	"compensator": {"text": "RECOIL LOCK", "color": Color("b9a7ff"), "on_target": true, "sound": "impact_shock"},
-	"mark_double": {"text": "MARK  DOUBLE", "color": Color("ff5c86"), "on_target": true, "sound": "impact_slug"},
-	# Capstones (6 of a tag): a bigger label, a flash and a burst, and a sound of their own.
+	# Keystones: a bigger label, a flash and a burst, and a sound of their own.
 	"wildfire": {"text": "WILDFIRE", "color": Color("ff7a45"), "on_target": true, "sound": "cap_wildfire", "cap": true},
 	"warrant": {"text": "WARRANT", "color": Color("ff5c86"), "on_target": true, "sound": "cap_warrant", "cap": true},
 	"warrant_served": {"text": "WARRANT SERVED  +1 ACTION", "color": Color("ff5c86"), "sound": "cap_warrant", "cap": true},
 	"field_of_fire": {"text": "FIELD OF FIRE", "color": Color("6fc3ff"), "sound": "cap_field", "cap": true},
+	"mark_jump": {"text": "MARK JUMPS", "color": Color("ff5c86"), "on_target": true, "sound": "flare_pop"},
+	"guard_set": {"text": "TAKES THE HIT", "color": Color("a9c46c"), "sound": "cap_aegis"},
+	"crossfire": {"text": "CROSSFIRE", "color": Color("b9a7ff"), "sound": "cap_field", "cap": true},
+	"open_order": {"text": "OPEN ORDER  FREE", "color": Color("b9a7ff"), "sound": "cap_field", "cap": true},
+	"last_round": {"text": "LAST ROUND  TWICE", "color": Color("e0a050"), "on_target": true, "sound": "cap_warrant", "cap": true},
+	"perfect_storm": {"text": "PERFECT STORM  TWICE", "color": Color("ff5c86"), "on_target": true, "sound": "cap_wildfire", "cap": true},
+	"catharsis": {"text": "CATHARSIS", "color": Color("e9e4d4"), "on_target": true, "sound": "spore_burst", "cap": true},
 	"aegis_hold": {"text": "AEGIS HOLDS", "color": Color("a9c46c"), "sound": "cap_aegis", "cap": true},
 	"aegis_return": {"text": "AEGIS RETURNS IT", "color": Color("a9c46c"), "on_target": true, "sound": "cap_aegis", "cap": true},
 }
 
 
-## Gear procs (Leech rounds, Feral grip, Choke, set bonuses...). Heals refill HP, an HP cost
-## (Symbiotic suit) drains it, mark and suppress tag the enemy hit, anything else names the
+## Gear procs (Leech rounds, Choke, Keystones...). Heals refill HP, an HP cost drains it, mark and suppress tag the enemy hit, anything else names the
 ## item or proc over whoever it hit.
 func _beat_gear(ev: Dictionary) -> Dictionary:
 	var uv := _uv(ev)
@@ -1317,7 +1309,7 @@ func _beat_gear(ev: Dictionary) -> Dictionary:
 		view.fx.burst(on.aim_point(), Vector3.UP, col, 18, 2.4, true, 0.05)
 	if proc.has("sound"):
 		_sfx(proc.sound)
-	elif not GEAR_PROCS.has(item) or item in ["restrained", "bloodletting", "guard_set"]:
+	elif not GEAR_PROCS.has(item) or item in ["restrained"]:
 		_sfx("ui_confirm", -6.0)
 	return {"dur": 0.6 if cap else 0.4}
 

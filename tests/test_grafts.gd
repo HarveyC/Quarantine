@@ -72,7 +72,7 @@ func test_machine_beds_in_and_bloom_costs_infection() -> void:
 	assert_eq(r.infection, GraftData.BLOOM_INFECTION, "+15")
 	assert_eq(Grafts.can_take_error(run, r, "servo_arm"), "Arm slot is taken", "slot is for life")
 	var v := _run("vector")
-	Grafts.take(_rec(v), "heart_knot")
+	Grafts.take(_rec(v), "runner_legs")
 	assert_eq(_rec(v).infection, GraftData.VECTOR_BLOOM_INFECTION, "Vector pays less")
 	assert_eq(Grafts.refit_price(_rec(_run("hazmat"))), GraftData.HAZMAT_REFIT_PRICE, "Hazmat refits cheaper")
 	var ribs := _run()
@@ -176,24 +176,6 @@ func test_runner_leap_ignores_overwatch_once_per_fight() -> void:
 	var again := {"type": Types.ABILITY, "unit": u.id, "ability": "runner_leap", "cell": Vector2i(4, 1)}
 	assert_true(Rules.validate(s, again) != "", "once per fight")
 	assert_true(Rules.validate(s, {"type": Types.ABILITY, "unit": u.id, "ability": "runner_leap", "cell": Vector2i(3, 9)}) != "", "range")
-
-
-func test_heart_knot_shields_once_and_slows_melee() -> void:
-	var s := _state("trooper", {"chest": "heart_knot"}, 55)
-	var u := _me(s)
-	u.hp = u.max_hp - 2
-	Kit.on_team_phase_start(s)
-	assert_eq(u.hp, u.max_hp - 2, "no regeneration")
-	assert_true(u.status.get("k_medshield", false), "a one-hit shield at Mutating")
-	var foe := s.add_unit(UnitData.make("runner", Types.Team.ENEMY), Vector2i(1, 0))
-	var mob := foe.mobility
-	Kit.after_melee(s, foe, u, 2)
-	assert_eq(foe.mobility, mob + GraftData.HEART_SLOW, "attacker slowed")
-
-
-func test_lattice_sight_senses_through_walls() -> void:
-	var s := _state("trooper", {"head": "lattice_sight"})
-	assert_eq(Vision.sense_radius(_me(s)), GraftData.LATTICE_RADIUS, "sense radius")
 
 
 func test_targeting_optic_marks_a_second_enemy() -> void:
@@ -327,7 +309,7 @@ func test_echo_wears_its_grafts() -> void:
 	var s := _state("trooper", {})
 	var plain := Story.setup_echo(s, {"key": "a", "kind": "trooper", "name": "Reyes"})
 	var dressed := Story.setup_echo(s, {"key": "b", "kind": "trooper", "name": "Okafor",
-		"grafts": {"arm": "bloom_limb", "chest": "heart_knot", "legs": "hydraulic_legs"}})
+		"grafts": {"arm": "bloom_limb", "chest": "plated_ribs", "legs": "hydraulic_legs"}})
 	assert_eq(Grafts.of_unit(dressed).size(), 3, "wears them")
-	assert_eq(dressed.max_hp, plain.max_hp + 2 * Story.ECHO_BLOOM_HP, "Bloom parts make it tougher")
-	assert_eq(dressed.mobility, plain.mobility - 1, "Machine parts slow it")
+	assert_eq(dressed.max_hp, plain.max_hp + Story.ECHO_BLOOM_HP, "Bloom parts make it tougher")
+	assert_eq(dressed.mobility, plain.mobility - 2, "Machine parts slow it")
