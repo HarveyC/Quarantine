@@ -29,8 +29,6 @@ const MutationKit := preload("res://view/mutation_kit.gd")
 const TURN_SPEED := 9.0   # radians per second
 ## Units are drawn a little larger than life so they read from the tactical camera.
 const MODEL_SCALE := 1.12
-## Footfalls: radians per second, half a turn a step, matched to each run clip.
-const STRIDE := {"runner": 13.0, "breaker": 7.85}
 
 var unit_id := 0
 var kind := ""
@@ -199,7 +197,7 @@ func _build_model() -> void:
 		_skin.setup(_model, not soldier_body)
 		if ModelKit.AIM_BONE.get(kind, "x") == "":
 			_aim_local = ModelKit.bounds(_model, _rig).get_center()
-		_skin.speed = {"leaper": 1.2, "broodling": 1.4, "brood_mother": 0.7, "brute": 0.85, "carapace": 0.8, "sapper": 1.3}.get(kind, 1.0)
+		_skin.speed = {"broodling": 1.4, "brood_mother": 0.7, "carapace": 0.8, "sapper": 1.3}.get(kind, 1.0)
 	else:
 		_prop = ModelKit.find(_model, "body")
 		_prop_y = _prop.position.y if _prop != null else 0.0
@@ -234,7 +232,9 @@ func _build_lights() -> void:
 		_glow.omni_range = 2.6 if kind == "spitter" else 2.0
 		_glow.light_energy = _enemy_glow()
 		# a sculpted body has its Bloom on its back: the light comes from there, not from inside it
-		_glow.position = Vector3(0, 1.75, -0.5) if kind == "runner" else Vector3(0, 0.95, 0.1)
+		_glow.position = Vector3(0, 0.95, 0.1)
+		if _skin != null and _skin.sculpted:
+			_glow.position = _skin.bone_pose("spine_03").origin * MODEL_SCALE + Vector3(0, 0.4, -0.5)
 		if kind == "breaker":   # a machine: its work lamps, not the Bloom, and no Infection teal
 			_glow.light_color = Color("ffb45a")
 			_glow.omni_range = 3.4
@@ -586,6 +586,12 @@ func strike(lead: float) -> void:
 		_skin.strike(lead)
 
 
+## The body's own gesture for a power it uses on others (the Shrieker opens up and screams).
+func cast() -> void:
+	if _skin != null and _skin.sculpted:
+		_skin.play_once("call")
+
+
 ## Throws whatever is in hand; returns the seconds until it leaves it.
 func throw() -> float:
 	return _skin.throw() if _skin != null else 0.0
@@ -669,7 +675,7 @@ func tick(delta: float) -> void:
 	_walk = move_toward(_walk, 1.0 if _moving else 0.0, delta * 6.0)
 	if _walk > 0.0:
 		var before := sin(_stride)
-		_stride += delta * float(STRIDE.get(kind, 11.0))
+		_stride += delta * (_skin.stride() if _skin != null else 11.0)
 		if signf(sin(_stride)) != signf(before) and _moving:
 			stepped.emit()
 	_aim = move_toward(_aim, maxf(_aim_target, 0.55 if overwatch else 0.0), delta * 5.0)
@@ -880,7 +886,7 @@ func start_death(from_world: Vector3, heavy := false) -> void:
 		# face the blow (a little off square) so the fall carries the body away from it
 		var jitter := (fposmod(float(unit_id) * 0.618, 1.0) - 0.5) * 0.6
 		set_yaw(atan2(-_death_dir.x, -_death_dir.z) + jitter)
-		var big := ModelKit.size_of(kind) > 1.15 or kind == "breaker"
+		var big := ModelKit.size_of(kind) > 1.15 or kind in ["breaker", "brute"]
 		var style := "knockdown" if heavy and not big else "collapse"
 		var rate := (1.0 if style == "knockdown" else 1.45) * (0.8 if big else 1.0)
 		_death_land = _skin.start_death(style, rate)

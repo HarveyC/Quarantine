@@ -37,6 +37,8 @@ const SHOTS := {
 	"trooper_throw": {"eye": Vector3(0, 2.0, 7.6), "at": Vector3(0, 0.95, 0), "strip": ["trooper", "throw", 0.05, 0.7, 6, 60, 1.35]},
 	"trooper_death": {"eye": Vector3(0, 2.4, 9.0), "at": Vector3(0, 0.7, 0), "strip": ["trooper", "death", 0.05, 1.3, 6, 60, 1.6]},
 	"run_strip": {"eye": Vector3(0, 2.4, 8.6), "at": Vector3(0, 0.9, 0), "strip": ["trooper", "run", 0.6, 1.1, 7, 80, 1.35]},
+	"infected": {"eye": Vector3(0, 2.0, 7.4), "at": Vector3(0, 0.95, 0), "cast": [["spitter", -3.3, 0.0, 20, "idle", 0.4], ["leaper", -1.8, 0.4, 25, "idle", 1.0], ["shrieker", -0.4, 0.0, 0, "idle", 1.0], ["brute", 1.4, -0.4, -10, "idle", 0.6], ["bloater", 3.4, 0.0, -20, "idle", 1.0]]},
+	"infected_tactical": {"dist": 13.0, "cast": [["spitter", 2.6, -1.4, -50, "melee", 0.1], ["leaper", 1.0, 1.4, -60, "run", 0.3], ["shrieker", 3.6, 0.4, -60, "cast", 0.5], ["brute", 0.6, -0.6, -60, "melee", 0.3], ["bloater", 2.4, 2.4, -60, "run", 0.3], ["trooper", -2.2, 0.0, 120, "aim", 1.0], ["medic", -2.6, 2.0, 120, "idle", 1.0, {"player": 1}]]},
 	"runner_strip": {"eye": Vector3(0, 2.4, 8.6), "at": Vector3(0, 0.7, 0), "strip": ["runner", "run", 0.6, 1.05, 6, 80, 1.7]},
 }
 
@@ -159,12 +161,13 @@ func _act(uv: UnitView, act: String, t: float) -> void:
 			uv.aim_at(uv.position + fwd * 6.0 + Vector3(0, 1.4, 0))
 		"crouch": uv.set_statuses(false, true)
 		"brace": uv.set_aim(1.0)
-	if act in ["melee", "hit", "throw", "reload", "death", "blown", "recoil"]:
+	if act in ["melee", "cast", "leap", "hit", "throw", "reload", "death", "blown", "recoil"]:
 		for i in 10:
 			uv.tick(1.0 / 30.0)
 	match act:
 		"melee": uv.strike(0.5 if uv.kind == "breaker" else 0.35)
 		"hit": uv.hit_react(uv.position + fwd * 2.0, 1.0)
+		"cast": uv.cast()
 		"throw": uv.throw()
 		"reload": uv.reload()
 		"death": uv.start_death(uv.position + fwd * 2.0)

@@ -15,14 +15,14 @@ extends RefCounted
 
 const GunModels := preload("res://view/gun_models.gd")
 
-const BODY := {"sapper": "husk", "carapace": "hulk", "weaver": "shrieker",
+const BODY := {"sapper": "husk", "carapace": "hulk", "weaver": "wailer",
 	"torchman": "fallen", "fence": "fallen", "broker": "fallen",
 	"shieldman": "fallen", "overwatcher": "fallen", "emplacement": "fallen",
-	"relay": "shrieker",
+	"relay": "wailer",
 	"packrat": "hulk", "rigger": "husk", "lookout": "fallen", "sergeant": "fallen", "grenadier": "fallen", "field_medic": "fallen",
-	"tender": "shrieker", "carrier": "hulk", "arc_welder": "husk", "choir_prophet": "shrieker",
+	"tender": "wailer", "carrier": "hulk", "arc_welder": "husk", "choir_prophet": "wailer",
 	"netter": "fallen", "handler": "fallen", "collector": "fallen",
-	"acolyte": "husk", "cantor": "shrieker", 
+	"acolyte": "husk", "cantor": "wailer", 
 	"director": "colonel_hale"}
 const SIZE := {"sapper": 0.88, "carapace": 1.1, "weaver": 0.95, "torchman": 1.05, "fence": 0.95, "broker": 1.35,
 	"shieldman": 1.1, "overwatcher": 1.0, "emplacement": 1.0,
