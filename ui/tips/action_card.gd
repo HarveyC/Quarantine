@@ -22,10 +22,8 @@ static func facts_for(id: String, a: Dictionary) -> Dictionary:
 		"lunge": f = {"range": ClassAbilities.LUNGE_REACH, "damage": "%d-%d" % [ClassAbilities.BLADE_DAMAGE.x, ClassAbilities.BLADE_DAMAGE.y]}
 		"bash": f = {"damage": "%d-%d" % [ClassAbilities.MAUL_DAMAGE.x, ClassAbilities.MAUL_DAMAGE.y]}
 		"shield_charge": f = {"range": ClassAbilities.CHARGE_REACH}
-		"runner_leap": f = {"range": GraftData.LEAP_RANGE}
 		"disengage": f = {"range": PartingBlow.CAREFUL_RANGE}
 		"stim": f = {"range": 1}
-		"bloom_claw": f = {"damage": "%d-%d" % [GraftData.CLAW_DAMAGE.x, GraftData.CLAW_DAMAGE.y]}
 	if a.has("range") and not f.has("range"):
 		f["range"] = int(a.range)
 	return f

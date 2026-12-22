@@ -614,7 +614,7 @@ static func ability_is_free(s: GameState, u: Unit, id: String) -> bool:
 
 # --- Gadgets and pocket items as abilities ---------------------------------------------
 
-## Thrown pocket items: a Servo arm graft throws them further.
+## Thrown pocket items: a Servo Arm throws them further.
 const WARD_POINTS := 3
 const SPORE_DIV := 8
 const SPORE_RADIUS := 2

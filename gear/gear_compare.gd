@@ -57,7 +57,7 @@ static func compare(run, record: Dictionary, card: Dictionary) -> Dictionary:
 	}
 
 
-## The soldier's numbers as a mission would field them: class base, rank, grafts,
+## The soldier's numbers as a mission would field them: class base, rank,
 ## gear, gun, and the Infection tier's passives.
 static func stats(record: Dictionary) -> Dictionary:
 	var kind := str(record.get("kind", "trooper"))
@@ -113,18 +113,9 @@ static func _apply(after: Dictionary, c: Dictionary, st: Dictionary) -> Dictiona
 			var slot := str(m.get("slot", ""))
 			var old := str(after.get("prog", {}).get("mutations", {}).get(slot, ""))
 			var s := {"kind": "mutation", "slot": slot, "icon": "mutation",
-				"slot_name": "Mutation · %s" % Infection.tier_name(MutationData.awake_at(id)),
+				"slot_name": "Mutation · %s" % slot.capitalize(),
 				"old": power_side(Progression.mutation_card_for(old)) if old != "" else {}, "new": power_side(c),
 				"mode": "replace" if old != "" else "add", "fate": "lost" if old != "" else "add"}
-			_apply_card(after, c)
-			return s
-		"graft":
-			var slot := GraftData.slot_of(id)
-			var old := str(Grafts.of(after).get(slot, ""))
-			var s := {"kind": "graft", "slot": slot, "slot_name": "Graft · %s" % GraftData.SLOT_NAMES.get(slot, slot),
-				"icon": "bloom" if GraftData.is_bloom(id) else "refit",
-				"old": graft_side(old) if old != "" else {}, "new": graft_side(id), "mode": "add",
-				"fate": "owned" if old != "" else "add"}
 			_apply_card(after, c)
 			return s
 		"consumable":
@@ -202,12 +193,5 @@ static func power_side(c: Dictionary) -> Dictionary:
 	if c.is_empty():
 		return {}
 	var tag := GearTags.normalize(str(c.get("tag", "")))
-	return {"id": str(c.get("id", "")), "name": str(c.get("name", c.get("id", ""))), "rarity": str(c.get("rarity", "")),
+	return {"id": str(c.get("id", "")), "name": str(c.get("name", c.get("id", ""))), "rarity": str(c.get("path", "")),
 		"tags": [tag] if tag != "" else [], "desc": str(c.get("desc", ""))}
-
-
-static func graft_side(id: String) -> Dictionary:
-	var d := GraftData.get_def(id)
-	var tag := GearTags.normalize(str(d.get("tag", "")))
-	return {"id": id, "name": GraftData.name_of(id), "rarity": "bloom" if GraftData.is_bloom(id) else "machine",
-		"tags": [tag] if tag != "" else [], "desc": str(d.get("desc", ""))}

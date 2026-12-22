@@ -25,11 +25,6 @@ const ABILITIES := {
 		"desc": "Talk an adjacent Lapsed ally back to their senses."},
 	"serum": {"name": "Serum", "targeting": "unit", "cost": 2, "cooldown": 0, "any": true,
 		"desc": "Full cure for an adjacent ally: Infection to 0, every mutation wiped, ends a Lapse. Uses a Serum."},
-	# Bloom grafts (Grafts): a Bloom limb's claw and Runner legs' jump.
-	"bloom_claw": {"name": "Bloom Claw", "targeting": "unit", "cost": 1, "cooldown": 1,
-		"desc": "Rake an adjacent enemy, +1 damage per Infection tier. A kill removes 10 Infection from you."},
-	"runner_leap": {"name": "Leap", "targeting": "cell", "cost": 1, "cooldown": 0,
-		"desc": "Once per fight: jump up to 4 tiles to a free cell, over cover and past overwatch."},
 	# Rank 3 signatures (Signatures): one per class, each carries a gear tag.
 	"lockdown": {"name": "Lockdown", "targeting": "none", "cost": -1, "cooldown": 4, "sig": true,
 		"desc": "Reload, then hold overwatch that never runs out until your next turn: you shoot every enemy that moves in sight, once each, and pin whoever you hit."},
@@ -115,8 +110,6 @@ static func available(s: GameState, u: Unit) -> Array[Dictionary]:
 			"ready": cd <= 0 and u.actions_left >= maxi(1, def.cost) and u.is_alive() and has_targets and _extra_error(s, u, id) == ""}
 		if def.get("sig", false) and u.status.get("sig_new", false) and not u.status.get("k_sig_used", false):
 			entry["new"] = true
-		if id == "runner_leap":
-			entry["range"] = GraftData.LEAP_RANGE
 		if id == "swap_weapon":
 			var melee := melee_drawn(u)
 			entry["name"] = "Draw gun" if melee else "Draw %s" % melee_weapon_name(u).to_lower()
@@ -147,8 +140,6 @@ static func _extra_error(s: GameState, u: Unit, id: String) -> String:
 		return "Gun drawn: swap weapon first"
 	if id == "serum" and int(u.status.get("serum", 0)) <= 0:
 		return "No Serum"
-	if id == "runner_leap" and u.status.get("k_leapt", false):
-		return "Already used this fight"
 	return ""
 
 
@@ -159,10 +150,6 @@ static func target_error(s: GameState, u: Unit, id: String, t: Unit) -> String:
 		return _strike_target_error(s, u, id, t)
 	if id in ["deadeye", "bring_down"]:
 		return Signatures.target_error(s, u, id, t)
-	if id == "bloom_claw":
-		if not u.is_enemy_of(t):
-			return "Not an enemy"
-		return "" if s.grid.melee_reach(u.pos, t.pos) else "Not adjacent"
 	if t == u or not Kit.is_soldier(t):
 		return "Not an ally"
 	var dist := Kit.cheb(u.pos, t.pos)
@@ -177,8 +164,6 @@ static func target_error(s: GameState, u: Unit, id: String, t: Unit) -> String:
 				return "Not Lapsed"
 			if dist > 1:
 				return "Too far"
-			if not Kit.can_talk_down(t):
-				return "Martyr Strain: can't be talked down"
 		"serum":
 			if dist > 1:
 				return "Too far"
@@ -202,8 +187,6 @@ static func validate(s: GameState, u: Unit, action: Dictionary) -> String:
 		return extra
 	if def.targeting == "none":
 		return ""
-	if id == "runner_leap":
-		return Grafts.leap_error(s, u, action.get("cell"))
 	if def.targeting == "cell":
 		var cell: Variant = action.get("cell")
 		if not cell is Vector2i or not s.grid.in_bounds(cell) or cell == u.pos:
@@ -263,14 +246,8 @@ static func apply(s: GameState, u: Unit, action: Dictionary) -> void:
 	if id in ["lunge", "bash", "shield_charge"]:
 		_melee_ability(s, u, id, s.get_unit(action.target))
 		return
-	if id == "runner_leap":
-		Grafts.leap(s, u, action.cell)
-		return
 	if Signatures.is_signature(id):
 		Signatures.apply(s, u, id, s.get_unit(action.target) if action.has("target") else null)
-		return
-	if id == "bloom_claw":
-		Grafts.claw(s, u, s.get_unit(action.target))
 		return
 	var t := s.get_unit(action.target)
 	var ev := {"type": "ability", "unit": u.id, "ability": id, "target": t.id}
@@ -296,9 +273,7 @@ static func apply(s: GameState, u: Unit, action: Dictionary) -> void:
 static func cure(s: GameState, t: Unit) -> void:
 	if Infection.is_lapsed(t):
 		Infection.end_lapse(s, t)
-	t.status["mutations"] = {}
-	t.status.erase("bond")
-	t.status.erase("k_riding")
+	t.status["mutations"] = MutationData.machines(t.status.get("mutations", {}))
 	t.status["cured"] = true
 	t.status["inoculated"] = true
 	Infection.add(s, t, -t.infection)
@@ -394,11 +369,11 @@ static func _melee_ability(s: GameState, u: Unit, id: String, t: Unit) -> void:
 		strike(s, u, t, "bash", {"charge": true} if id == "shield_charge" else {})
 
 
-## One melee strike from a Reaper ("lunge", "riposte"), Warden ("bash") or a Bloom limb
-## ("bloom_claw"): rolls, emits the ability event, deals damage and runs the on-hit / on-kill
-## effects. A Servo arm adds +1. Spends no actions.
+## One melee strike from a Reaper ("lunge", "riposte"), a maul ("bash") or a mutated arm
+## ("bloom_claw", Leech Bite and Rampage): rolls, emits the ability event, deals damage and runs the on-hit / on-kill
+## effects. `bonus` adds to the damage. Spends no actions.
 ## Returns the damage dealt.
-static func strike(s: GameState, u: Unit, t: Unit, kind: String, extra: Dictionary = {}) -> int:
+static func strike(s: GameState, u: Unit, t: Unit, kind: String, extra: Dictionary = {}, bonus := 0) -> int:
 	var odds := strike_odds(s, u, t)
 	var r := Combat.resolve_roll(s.rng.randi_range(1, 100), odds)
 	Combat._shake_off(u)
@@ -411,7 +386,7 @@ static func strike(s: GameState, u: Unit, t: Unit, kind: String, extra: Dictiona
 			base += QUARANTINE_DAMAGE
 		elif not bash:
 			base += Infection.tier(u.infection) if Infection.tier(u.infection) < Infection.Tier.TURNED else 0
-		dmg = Combat.final_damage(base, r.graze, false)
+		dmg = Combat.final_damage(base + bonus, r.graze, false)
 	var ev := {"type": "ability", "unit": u.id, "ability": kind, "target": t.id,
 		"hit": r.hit or r.graze, "graze": r.graze, "damage": dmg, "chance": odds.hit}
 	ev.merge(extra)

@@ -31,7 +31,6 @@ const SOLDIER := {
 	"serum": {"title": "SERUM", "color": Palette.TEAL, "sound": "mutation", "fx": "inject"},
 	"talk_down": {"title": "TALK DOWN", "color": Palette.STEALTH, "sound": "order_call", "fx": "order", "text": "STAND DOWN"},
 	"tag": {"title": "MARK", "color": Color("ff5c86"), "sound": "radio", "fx": "tag"},
-	"runner_leap": {"title": "LEAP", "color": Palette.TEAL, "sound": "grapple", "fx": "leap"},
 }
 ## Gadgets and pocket items with a beat here (the rest of item:/gear: are frag, demo and medkit,
 ## which EventPlayer plays itself).

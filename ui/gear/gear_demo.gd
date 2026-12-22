@@ -72,12 +72,12 @@ static func make_run(screen: String) -> RunState:
 	r.act = 2
 	r.supplies = 140
 	r.gear.fights_won = 3
-	if screen.ends_with("_grafts"):   # Rank 3 squad, some of it already grafted
-		_graft_squad(sq)
+	if screen.ends_with("_mutated"):
+		mutate_squad(sq)
 	if screen == "doctrine":
 		r.phase = RunState.Phase.REWARD
 		GearRun._open_doctrine_vote(r)
-	elif screen == "reward" or screen == "guns" or screen == "reward_grafts":
+	elif screen == "reward" or screen == "guns" or screen == "reward_mutated":
 		r.phase = RunState.Phase.REWARD
 		GearRun.on_fight_won(r, "skirmish")
 		# Make the second soldier's offer show a link, an upgrade and a Keystone (or guns).
@@ -86,9 +86,9 @@ static func make_run(screen: String) -> RunState:
 		if screen == "guns":
 			r.gear.offers[sq[1].id].cards = [{"kind": "gun", "id": "flechette_smg", "rarity": "uncommon", "tags": ["Suppress"]}, GearRun._gear_card("flare_launcher"),
 				{"kind": "gun", "id": "scout_carbine", "rarity": "uncommon", "tags": ["Close"]}]
-		if screen == "reward_grafts":   # the Bloom card a Critical soldier is offered
-			r.gear.offers[sq[1].id].cards[2] = Grafts.card_for(sq[1], "runner_legs")
-			r.gear.offers[sq[0].id].cards[2] = Grafts.card_for(sq[0], "bloom_limb")
+		if screen == "reward_mutated":
+			r.gear.offers[sq[1].id].cards[2] = Progression.mutation_card_for("flies")
+			r.gear.offers[sq[0].id].cards[2] = Progression.mutation_card_for("leech_bite")
 		var first: Dictionary = r.gear.offers[sq[1].id]
 		r.gear.offers.erase(sq[1].id)
 		var rest: Dictionary = r.gear.offers.duplicate()
@@ -99,15 +99,12 @@ static func make_run(screen: String) -> RunState:
 	return r
 
 
-## Rank 3 all round; the first soldier wears a mixed set, the third a Bloom heart.
-static func _graft_squad(sq: Array) -> void:
-	for rec in sq:
-		rec.prog.rank = maxi(int(rec.prog.get("rank", 1)), GraftData.FROM_RANK)
-	sq[0].prog.grafts = {"head": "targeting_optic", "legs": "runner_legs"}
+## A squad well into the Bloom: every slot full on the first soldier, a Machine one on the third.
+static func mutate_squad(sq: Array) -> void:
+	sq[0].prog.mutations = {"exposed": "barbed_hide", "mutating": "hydraulic_legs", "critical": "patient_zero"}
+	sq[0].infection = 62
 	if sq.size() > 2:
-		sq[2].prog.grafts = {"arm": "bloom_limb"}
-	for rec in sq:
-		rec.infection = maxi(int(rec.infection), Grafts.record_floor(rec))
+		sq[2].prog.mutations = {"exposed": "servo_arm", "mutating": "kindled_spores"}
 
 
 func _process(_d: float) -> void:

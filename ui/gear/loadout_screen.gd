@@ -1,7 +1,7 @@
 extends Control
 ## Loadout screen (from the map, or during REWARD): squad bar, the selected soldier as a silhouette between two slot
 ## columns (gear on the left, guns and what hangs on them on the right; spare guns ride in the stash), pockets, the Build column (roles, and what the gear makes and reads), and the shared
-## 4-item stash, and the soldier's graft body diagram. Drag a stash item onto a slot to equip it (the old item swaps into the stash),
+## 4-item stash, and the soldier's three mutation slots. Drag a stash item onto a slot to equip it (the old item swaps into the stash),
 ## drag a slot onto the stash to store it, or click a stash item then a slot. While dragging or
 ## hovering a stash item, the tag strip previews the change (2→3 in gold) and the slots that
 ## feed that tag light up. Only soldiers a local player controls can be changed.
@@ -10,8 +10,8 @@ signal closed
 
 const Tips := preload("res://ui/tips/tips.gd")
 const UI := preload("res://ui/gear/gear_ui.gd")
+const Styles := preload("res://ui/styles.gd")
 const W := preload("res://ui/widgets.gd")
-const GraftFigure := preload("res://ui/graft_figure.gd")
 
 const LEFT_SLOTS: Array[String] = ["head", "body", "offhand", "utility", "utility2"]
 const RIGHT_SLOTS: Array[String] = ["gun", "weapon", "ammo", "melee", "keystone"]
@@ -33,6 +33,7 @@ var _sub: Label
 var _col_l: VBoxContainer
 var _col_r: VBoxContainer
 var _figure: Control
+var _muts: HBoxContainer      # the three mutation slots
 var _pockets: HBoxContainer
 var _tags: VBoxContainer
 var _stash_row: HBoxContainer
@@ -76,7 +77,7 @@ static func open_over(host: Control, r: RunState, s, sid := -1) -> Control:
 	return scr
 
 
-## The same screen over a fight, read-only: slots, pockets with the charges left, grafts, passive
+## The same screen over a fight, read-only: slots, pockets with the charges left, mutations, passive
 ## and build for every soldier in the squad. `state` is the live fight.
 static func open_in_fight(host: Control, r: RunState, s, state: GameState, sid := -1) -> Control:
 	var scr: Control = load("res://ui/gear/loadout_screen.gd").new()
@@ -195,6 +196,9 @@ func _build() -> void:
 	_col_r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sil.add_child(_col_r)
 	left.add_child(sil)
+	_muts = HBoxContainer.new()
+	_muts.add_theme_constant_override("separation", 10)
+	left.add_child(_muts)
 	left.add_child(UI.caps("Pockets", 13, UI.DIM))
 	_pockets = HBoxContainer.new()
 	_pockets.add_theme_constant_override("separation", 10)
@@ -251,7 +255,7 @@ func _refresh() -> void:
 	_build_squad_bar()
 	# Take the old tiles out now: queued for deletion they still count toward the size, and the
 	# FitBox would zoom the next soldier out to fit both. Then fit the new content from full size.
-	for n in [_col_l, _col_r, _pockets, _tags, _stash_row, _build_box]:
+	for n in [_col_l, _col_r, _muts, _pockets, _tags, _stash_row, _build_box]:
 		for c in n.get_children():
 			n.remove_child(c)
 			c.queue_free()
@@ -280,8 +284,8 @@ func _refresh() -> void:
 		_col_l.add_child(_slot_tile(r, slot, feeding))
 	for slot in RIGHT_SLOTS:
 		_col_r.add_child(_slot_tile(r, slot, feeding))
-	_col_r.add_child(_graft_tile(r, "arm"))
-	_col_l.add_child(_graft_tile(r, "legs"))
+	for slot in MutationData.SLOTS:
+		_muts.add_child(_mutation_tile(r, slot))
 	_figure.setup(_lit_parts(r))
 	var ps := Loadout.pockets(r)
 	for i in ps.size():
@@ -568,12 +572,13 @@ func _build_summary(_r: Dictionary) -> void:
 		_build_box.add_child(UI.label(", ".join(names), 14, UI.TEXT))
 
 
-## The body diagram and one line per slot: the part's name in its path colour, or open.
-## An Arm or Legs graft as a slot of the same kind as the gear around it. Grafts are for life:
-## they come from the hospital, the depot and nests, not from the stash.
-func _graft_tile(r: Dictionary, slot: String) -> Control:
-	var g := Grafts.of(r)
-	var id: String = g.get(slot, "")
+## One mutation slot: the tier it wakes at, and what grows (or is bolted on) there. Bright while
+## it is awake, dim while it sleeps.
+func _mutation_tile(r: Dictionary, slot: String) -> Control:
+	var id := str(r.get("prog", {}).get("mutations", {}).get(slot, "")) if r.get("prog") is Dictionary else ""
+	var machine := MutationData.is_machine(id)
+	var awake := id != "" and Infection.tier(int(r.get("infection", 0))) >= MutationData.awake_at(id)
+	var col := UI.FAINT if id == "" else (Styles.STEEL if machine else (UI.TEAL if awake else Styles.TEAL_DIM))
 	var t := PanelContainer.new()
 	t.custom_minimum_size = Vector2(0, 84)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -581,27 +586,17 @@ func _graft_tile(r: Dictionary, slot: String) -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
 	var head := HBoxContainer.new()
-	head.add_child(UI.label("%s GRAFT" % GraftData.SLOT_NAMES[slot].to_upper(), 11, UI.FAINT, "mono"))
+	head.add_child(UI.label(slot.to_upper(), 11, UI.FAINT, "mono"))
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(sp)
 	if id != "":
-		head.add_child(UI.caps("Bloom" if GraftData.is_bloom(id) else "Machine", 12, GraftFigure.path_color(id)))
+		head.add_child(UI.caps("Machine" if machine else ("Awake" if awake else "Dormant"), 12, col))
 	v.add_child(head)
+	v.add_child(UI.caps(MutationData.get_def(id).name if id != "" else "Empty", 20, col))
 	if id != "":
-		v.add_child(UI.caps(GraftData.name_of(id), 20, GraftFigure.path_color(id)))
-		var tip: String = GraftData.get_def(id).desc
-		var floor_at := Grafts.floor_of(g)
-		if GraftData.is_bloom(id) and floor_at > 0:
-			tip += "\nInfection floor %d" % floor_at
-		t.tooltip_text = "%s\n%s" % [GraftData.name_of(id), tip]
-		Tips.term(t, "graft")
-	else:
-		v.add_child(UI.caps("Open", 20, UI.FAINT))
-		var err := Grafts.eligible_error(run, r)
-		t.tooltip_text = err if err != "" and err != "Every slot is grafted" else "A Machine Refit at the hospital or depot, or a Bloom part from nests."
-		if err.begins_with("Grafts open") or err.begins_with("Needs Rank"):
-			v.add_child(UI.label("Act %d, Rank %d" % [GraftData.FROM_ACT, GraftData.FROM_RANK], 13, UI.FAINT))
+		t.tooltip_text = "%s\n%s Drawback: %s" % [MutationData.get_def(id).name, MutationData.get_def(id).desc, MutationData.get_def(id).drawback]
+	Tips.term(t, "machine_part" if machine else "mutation", {"value": int(r.get("infection", 0))})
 	for n in v.find_children("*", "Control", true, false):
 		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE

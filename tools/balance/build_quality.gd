@@ -13,15 +13,15 @@ extends RefCounted
 
 const LEVELS: Array[String] = ["none", "scattered", "lane", "full"]
 
-## Tags mutations and Grafts are picked by; the first is the primary tag of a "full" build.
+## Tags guns are picked by; the first is the primary tag of a "full" build.
 const LANES := GearData.CLASS_LANES
 
 ## Pieces a soldier typically owns on entering each act of a run (rank-ups come after fights
-## 1/3/5/7, Grafts open from Act 2 and Rank 3).
+## 1/3/5/7).
 const BUDGET := {
-	1: {"gear": 1, "gun": 0, "mut": 0, "graft": 0},
-	2: {"gear": 3, "gun": 1, "mut": 1, "graft": 1},
-	3: {"gear": 5, "gun": 1, "mut": 2, "graft": 2},
+	1: {"gear": 1, "gun": 0, "mut": 0},
+	2: {"gear": 3, "gun": 1, "mut": 2},
+	3: {"gear": 5, "gun": 1, "mut": 3},
 }
 ## Highest item rarity on offer by act.
 const RARITY_CAP := {1: 0, 2: 1, 3: 2}
@@ -45,10 +45,7 @@ static func make(rng: RandomNumberGenerator, kind: String, act: int, rank: int, 
 	_overclock(rng, rec, rank)
 	if int(budget.gun) > 0:
 		_pick_gun(rng, rec, act, prefs, level)
-	_pick_mutations(rng, rec, int(budget.mut), prefs, level)
-	if act >= 2:
-		_pick_grafts(rng, rec, int(budget.graft), prefs, level)
-	prog.bedding = false   # the parts have long since settled in
+	_pick_mutations(rng, rec, int(budget.mut), level)
 	# A soldier who carries mutations has the Infection to wake them.
 	var need := 0
 	for slot in prog.mutations:
@@ -57,7 +54,7 @@ static func make(rng: RandomNumberGenerator, kind: String, act: int, rank: int, 
 	return rec
 
 
-## Tag counts of the record (gear, gun, awake-or-not mutations, Grafts).
+## Tag counts of the record (gear, gun, awake-or-not mutations).
 static func tags(rec: Dictionary) -> Dictionary:
 	return GearTags.counts(rec)
 
@@ -166,42 +163,29 @@ static func _pick_gun(rng: RandomNumberGenerator, rec: Dictionary, act: int, pre
 	Loadout.add_gun(rec, from[rng.randi() % from.size()])
 
 
-static func _pick_mutations(rng: RandomNumberGenerator, rec: Dictionary, count: int, prefs: Array, level: String) -> void:
-	var slots: Array = ["exposed", "mutating"]
-	if rec.kind == "vector":
-		slots.push_front("strain")
-	var tag_of := func(id): return MutationData.get_def(id).get("tag", "")
-	var taken := 0
-	for slot in slots:
-		if taken >= count:
-			break
-		var cands: Array = []
+## Mutations are picked like gear: by how they plug into what the soldier already has.
+static func _pick_mutations(rng: RandomNumberGenerator, rec: Dictionary, count: int, level: String) -> void:
+	for slot in MutationData.SLOTS.slice(0, count):
+		var have := GearTags.links(rec)
+		var pool := {}
 		for id in MutationData.MUTATIONS:
-			var m: Dictionary = MutationData.MUTATIONS[id]
-			if m.slot == slot and not m.get("bonded", false) and Progression.graft_error(rec, id) == "":
-				cands.append(id)
-		if cands.is_empty():
-			continue
-		var from := _best(cands, tag_of, prefs, level)
+			if MutationData.MUTATIONS[id].slot == slot:
+				pool[id] = _mutation_fit(MutationData.MUTATIONS[id], have, level)
+		var top: float = pool.values().max()
+		var from: Array = pool.keys().filter(func(id): return pool[id] >= top)
+		from.sort()
 		Progression.graft(rec, from[rng.randi() % from.size()])
-		taken += 1
 
 
-static func _pick_grafts(rng: RandomNumberGenerator, rec: Dictionary, count: int, prefs: Array, level: String) -> void:
-	var slots := GraftData.SLOTS.duplicate()
-	_shuffle(rng, slots)
-	var tag_of := func(id): return GraftData.get_def(id).get("tag", "")
-	var taken := 0
-	for slot in slots:
-		if taken >= count:
-			break
-		var cands: Array = []
-		for id in GraftData.GRAFTS:
-			if GraftData.slot_of(id) == slot:
-				cands.append(id)
-		var from := _best(cands, tag_of, prefs, level)
-		Grafts.take(rec, from[rng.randi() % from.size()])
-		taken += 1
+static func _mutation_fit(d: Dictionary, have: Dictionary, level: String) -> float:
+	var fed: int = d.takes.filter(func(l): return have.makes.has(l)).size()
+	var feeds: int = d.makes.filter(func(l): return have.takes.has(l)).size()
+	match level:
+		"scattered":
+			return 0.0 if fed + feeds > 0 else 1.0
+		"lane":
+			return 1.0 if fed + feeds > 0 else 0.0
+	return float(fed + feeds) if d.role != "payoff" or fed > 0 else 0.0
 
 
 static func _shuffle(rng: RandomNumberGenerator, a: Array) -> void:

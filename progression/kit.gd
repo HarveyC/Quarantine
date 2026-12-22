@@ -6,15 +6,12 @@ extends RefCounted
 ##
 ## Unit status keys (stamped by Progression.apply_record, see docs/ARCHITECTURE.md):
 ##   "perks": Array[String]        kit rules their overclocked gear switches on (Overclock.perks_of)
-##   "mutations": {slot: id}       grafted mutations ("exposed", "mutating", "critical", "strain")
+##   "mutations": {slot: id}       grafted mutations ("exposed", "mutating", "critical")
 ##   "rank": int, "uid": String    run rank and the run's soldier id
-##   "bond": {"id", "partner"}     Bonded mutation and partner unit id (resolved at mission start)
 ##   "inoculated": bool            half Infection gain this fight (after a Serum cure)
 ##   "kit_mods": {stat: n}         stat deltas currently applied by refresh_stats
 ## Per-fight / per-turn bookkeeping keys are prefixed "k_" and are owned by this file.
 
-const LURE_AIM := 15
-const LURE_RADIUS := 6.0
 const BONES_FAR := 5
 const WILLING_HOST_FLOOR := 25
 const CONTAGION_RADIUS := 2
@@ -41,13 +38,16 @@ static func has_mutation(u: Unit, id: String) -> bool:
 	return u != null and (u.status.get("mutations", {}) as Dictionary).values().has(id)
 
 
-## Grafted and the soldier's Infection is at the mutation's tier or higher.
+## Grafted and working: the soldier's Infection is at the mutation's tier or higher (Machine ones
+## always; Grafts.active adds a Shrieker's jam).
 static func awake(u: Unit, id: String) -> bool:
 	return is_soldier(u) and has_mutation(u, id) and Infection.tier(u.infection) >= wakes_at(u, id)
 
 
 ## Infection tier `id` wakes at in `u`: its own, or one lower with the Early bloom keystone.
 static func wakes_at(u: Unit, id: String) -> int:
+	if MutationData.is_machine(id):
+		return 0
 	return maxi(Infection.Tier.EXPOSED, MutationData.awake_at(id) - (1 if GearFx.has(u, "ks_early_bloom") else 0))
 
 
@@ -59,14 +59,6 @@ static func awake_mutations(u: Unit) -> Array[String]:
 		if awake(u, id):
 			out.append(id)
 	return out
-
-
-static func bond_partner(s: GameState, u: Unit, id: String) -> Unit:
-	var b: Dictionary = u.status.get("bond", {})
-	if b.get("id", "") != id or not has_mutation(u, id):
-		return null
-	var p := s.get_unit(int(b.get("partner", -1)))
-	return p if p != null and p.is_alive() and is_soldier(p) else null
 
 
 static func cheb(a: Vector2i, b: Vector2i) -> int:
@@ -106,7 +98,6 @@ static func refresh_stats(s: GameState, u: Unit) -> void:
 # ---------------------------------------------------------------- phases
 
 static func on_team_phase_start(s: GameState) -> void:
-	Zones.on_phase_start(s, Types.Team.ENEMY)
 	Signatures.on_team_phase_start(s)
 	_bleed_tick(s, Types.Team.PLAYER)
 	for u in s.living(Types.Team.PLAYER):
@@ -116,30 +107,25 @@ static func on_team_phase_start(s: GameState) -> void:
 			u.infection = WILLING_HOST_FLOOR
 			Infection.sync_passives(u)
 			s.emit({"type": "infection", "unit": u.id, "value": u.infection, "tier": Infection.tier(u.infection)})
-		if u.status.get("k_lose_action") == s.turn:
-			u.actions_left = maxi(0, u.actions_left - 1)
 		if u.status.get("k_surge_penalty") == s.turn:
 			u.actions_left = mini(u.actions_left, 1)
 		if has_passive(u, "containment") and not u.ai_controlled:
 			for a in s.living(Types.Team.PLAYER):
 				if a != u and is_soldier(a) and cheb(a.pos, u.pos) == 1 and a.infection > 0:
-					Infection.add(s, a, -medic_cure(a, 5))
-		if awake(u, "clotting_blood") and u.hp * 2 <= u.max_hp:
-			_shield_once(s, u, "k_clot_shield", "clotting_blood")
+					Infection.add(s, a, -5)
 		if awake(u, "regenerator"):
 			if not u.status.get("k_medshield", false):
 				u.status["k_medshield"] = true
 				s.emit({"type": "mutation", "unit": u.id, "mutation": "regenerator"})
 			Infection.add(s, u, 2)
-		Grafts.on_team_phase_start(s, u)
-		_ride_the_wave_tick(s, u)
+		if awake(u, "spore_sense"):
+			_sense_mark(s, u)
 	for u in s.units:
 		refresh_stats(s, u)
 
 
 ## Start of the enemy phase = the end of the squad's turn.
 static func on_enemy_phase_start(s: GameState) -> void:
-	Zones.on_phase_start(s, Types.Team.PLAYER)
 	_bleed_tick(s, Types.Team.ENEMY)
 	for u in s.living(Types.Team.PLAYER):
 		if not is_soldier(u):
@@ -148,10 +134,6 @@ static func on_enemy_phase_start(s: GameState) -> void:
 			for a in s.living(Types.Team.PLAYER):
 				if a != u and is_soldier(a) and cheb(a.pos, u.pos) == 1:
 					Infection.add(s, a, 2)
-		var twin := bond_partner(s, u, "twin_sight")
-		if twin != null and u.id < twin.id and u.pos.distance_to(twin.pos) > 6.0:
-			u.status["k_lose_action"] = s.turn + 1
-			twin.status["k_lose_action"] = s.turn + 1
 		if awake(u, "patient_zero") and not u.ai_controlled and s.phase != Types.Phase.ENDED:
 			if Infection.roll_lapse(s, u):
 				u.actions_left = Types.ACTIONS_PER_TURN
@@ -161,11 +143,23 @@ static func on_enemy_phase_start(s: GameState) -> void:
 		refresh_stats(s, u)
 
 
+## Spore Sense: the turn opens with the nearest enemy in sight Marked.
+static func _sense_mark(s: GameState, u: Unit) -> void:
+	var best: Unit = null
+	for o in s.living():
+		if u.is_enemy_of(o) and Combat.can_see(s, u.pos, o.pos) and not o.status.get("hidden", false) \
+				and (best == null or u.pos.distance_to(o.pos) < u.pos.distance_to(best.pos)):
+			best = o
+	if best != null:
+		s.emit({"type": "mutation", "unit": u.id, "mutation": "spore_sense", "target": best.id})
+		GearFx._mark(s, best, GearFx.MARK_PHASES, u)
+
+
 ## Infection relief: what the old passive heals became. Nothing in the game restores HP over and
 ## over any more; Stim, medkits, the field hospital and event rests are the only ways back.
 static func _cleanse(s: GameState, u: Unit, amount: int) -> void:
 	if amount > 0 and u.infection > 0:
-		Infection.add(s, u, -medic_cure(u, amount))
+		Infection.add(s, u, -amount)
 
 
 ## A one-hit shield (the medkit's overflow shield), granted once per `key` per fight.
@@ -183,20 +177,6 @@ static func _heal(s: GameState, u: Unit, amount: int, why: String) -> void:
 	s.emit({"type": "heal", "unit": u.id, "amount": healed, "hp": u.hp, "source": why})
 
 
-static func _ride_the_wave_tick(s: GameState, u: Unit) -> void:
-	if not u.status.has("k_riding"):
-		return
-	if u.infection < Infection.MAX:
-		u.status.erase("k_riding")
-		return
-	var left: int = int(u.status.k_riding) - 1
-	if left > 0:
-		u.status["k_riding"] = left
-	else:
-		u.status.erase("k_riding")
-		Infection.force_turn(s, u)
-
-
 # ---------------------------------------------------------------- actions
 
 ## Extra restrictions on top of each module's own validation. "" = allowed.
@@ -207,8 +187,6 @@ static func validate(s: GameState, u: Unit, action: Dictionary) -> String:
 	if type == Types.HUNKER:
 		if awake(u, "chitin_plates"):
 			return "Chitin Plates: can't hunker down"
-		if u.status.get("k_lure_turn") == s.turn:
-			return "Lure Scent: can't hunker down this turn"
 	return ""
 
 
@@ -226,7 +204,7 @@ static func after_action(_s: GameState, u: Unit, _action: Dictionary) -> void:
 # ---------------------------------------------------------------- odds and damage
 
 ## Adds mutation and ability terms to a hit-chance breakdown.
-static func modify_odds(s: GameState, attacker: Unit, target: Unit, reaction: bool, breakdown: Array) -> void:
+static func modify_odds(s: GameState, attacker: Unit, target: Unit, _reaction: bool, breakdown: Array) -> void:
 	# Defender side.
 	if is_soldier(target):
 		if target.status.has("k_provoke") and Combat.has_status(s, target, "k_provoke"):
@@ -235,18 +213,14 @@ static func modify_odds(s: GameState, attacker: Unit, target: Unit, reaction: bo
 	var field_penalty := Signatures.field_aim_penalty(s, attacker)
 	if field_penalty > 0:
 		breakdown.append(["Quarantine Field", -field_penalty])
-	if is_soldier(attacker):
-		if reaction:
-			for a in s.living(Types.Team.PLAYER):
-				if a != attacker and a.status.get("k_lure_until", -1) > Combat.phase_index(s) and a.pos.distance_to(target.pos) <= LURE_RADIUS:
-					breakdown.append(["Lure Scent", LURE_AIM])
-					break
 
 
 ## Damage of a shot that connected, before Rules.deal_damage.
 static func shot_damage(s: GameState, u: Unit, t: Unit, dmg: int) -> int:
 	if dmg <= 0:
 		return dmg
+	if u.status.get("k_bone_shot", false):
+		dmg += MutationData.EMPTY_SHOT_BONUS
 	u.status["k_shot_dmg"] = dmg
 	return dmg
 
@@ -278,8 +252,8 @@ static func _contagion(s: GameState, u: Unit, t: Unit) -> void:
 static func modify_incoming(s: GameState, target: Unit, amount: int, source: Unit) -> int:
 	if amount <= 0:
 		return amount
-	if source != null and target.status.get("k_flies", false):
-		amount += 1
+	if source != null and target.team == Types.Team.ENEMY and GearFx.is_marked(s, target) and _fly_keeper(s, target) != null:
+		amount += MutationData.FLIES_BONUS
 	if source != null and target.status.has("k_provoke") and Combat.has_status(s, target, "k_provoke"):
 		amount = maxi(1, amount - 1)
 	if awake(target, "hollow_bones"):
@@ -297,15 +271,6 @@ static func modify_incoming(s: GameState, target: Unit, amount: int, source: Uni
 			source.status["k_chitin_busy"] = true
 			Rules.deal_damage(s, source, stopped, target)
 			source.status.erase("k_chitin_busy")
-	var partner := bond_partner(s, target, "shared_blood")
-	if partner != null and amount >= 2 and not target.status.get("k_splitting", false):
-		var half := amount / 2
-		amount -= half
-		partner.status["k_splitting"] = true
-		Rules.cause = "Shared blood"
-		Rules.deal_damage(s, partner, half, null)
-		Rules.cause = ""
-		partner.status.erase("k_splitting")
 	if amount >= target.hp and is_soldier(target):
 		if target.hp > 1 and GearFx.has(target, "ks_aegis"):
 			return amount   # Aegis holds the line instead, so Second heart isn't spent
@@ -330,8 +295,10 @@ static func after_damage(s: GameState, target: Unit, amount: int, source: Unit) 
 		s.emit({"type": "mutation", "unit": target.id, "mutation": "bloom", "units": near.map(func(x: Unit) -> int: return x.id)})
 		for o in near:
 			if o.is_enemy_of(target):
+				if o != source and source.is_alive():
+					GearFx._pass_on(s, target, source, o)
 				Rules.cause = "Bloom"
-				Rules.deal_damage(s, o, 2, target)
+				Rules.deal_damage(s, o, MutationData.BLOOM_SPLASH, target)
 				Rules.cause = ""
 			elif is_soldier(o):
 				Infection.add(s, o, 5)
@@ -359,14 +326,40 @@ static func _bleed_tick(s: GameState, team: int) -> void:
 static func after_melee(s: GameState, attacker: Unit, target: Unit, dmg: int) -> void:
 	if dmg <= 0 or not attacker.is_alive():
 		return
-	Grafts.after_melee(s, attacker, target)
-	var back := 0
 	if awake(target, "barbed_hide"):
-		back += 2
-	if back > 0:
+		s.emit({"type": "perk", "unit": target.id, "perk": "barbed_hide", "target": attacker.id})
 		Rules.cause = "Barbed hide"
-		Rules.deal_damage(s, attacker, back, target)
+		Rules.deal_damage(s, attacker, MutationData.BARB_DAMAGE, target)
 		Rules.cause = ""
+		if attacker.is_alive():
+			GearFx.suppress_from(s, target, attacker)
+
+
+## A living soldier on the other side of `target` whose Flies are awake (null if none).
+static func _fly_keeper(s: GameState, target: Unit) -> Unit:
+	for u in s.living(Types.Team.PLAYER):
+		if awake(u, "flies") and u.is_enemy_of(target):
+			return u
+	return null
+
+
+## Flies: a Marked enemy died, so its Mark moves to the nearest other enemy.
+static func _flies_move(s: GameState, dead: Unit) -> void:
+	if not GearFx.is_marked(s, dead):
+		return
+	var u := _fly_keeper(s, dead)
+	if u == null:
+		return
+	var best: Unit = null
+	for o in s.living():
+		if o != dead and u.is_enemy_of(o) and not GearFx.is_marked(s, o) and cheb(o.pos, dead.pos) <= MutationData.FLIES_REACH \
+				and (best == null or o.pos.distance_to(dead.pos) < best.pos.distance_to(dead.pos)):
+			best = o
+	if best == null:
+		return
+	s.emit({"type": "mutation", "unit": u.id, "mutation": "flies", "target": best.id})
+	GearFx._mark(s, best, GearFx.MARK_PHASES, u)
+	Infection.add(s, u, 2)
 
 
 static func on_death(s: GameState, dead: Unit, source: Unit) -> void:
@@ -377,15 +370,7 @@ static func on_death(s: GameState, dead: Unit, source: Unit) -> void:
 				for o in s.living():
 					if p.is_enemy_of(o) and cheb(o.pos, dead.pos) <= 1:
 						Rules.deal_damage(s, o, FLASHOVER_DAMAGE, p)
-	if dead.status.get("k_flies", false):
-		var best: Unit = null
-		for u in s.living(Types.Team.PLAYER):
-			if is_soldier(u) and (best == null or u.pos.distance_to(dead.pos) < best.pos.distance_to(dead.pos)):
-				best = u
-		if best != null:
-			Infection.add(s, best, 5)
-	if awake(dead, "martyr_strain"):
-		martyr(s, dead)
+	_flies_move(s, dead)
 	if source == null or not source.is_alive() or not dead.is_enemy_of(source):
 		return
 	if is_soldier(source) and cheb(source.pos, dead.pos) == 1:
@@ -395,21 +380,6 @@ static func on_death(s: GameState, dead: Unit, source: Unit) -> void:
 			if source.is_enemy_of(o) and cheb(o.pos, dead.pos) <= VEINS_RADIUS:
 				GearLinks._tag(s, o, 2)
 				s.emit({"type": "perk", "unit": source.id, "perk": "open_veins", "target": o.id})
-
-
-## Infection._turn calls this after a soldier Turns.
-static func on_turned(s: GameState, u: Unit) -> void:
-	if has_mutation(u, "martyr_strain") and Infection.tier(u.infection) >= MutationData.awake_at("martyr_strain"):
-		martyr(s, u)
-
-
-static func martyr(s: GameState, u: Unit) -> void:
-	if not _once(u, "k_martyred"):
-		return
-	s.emit({"type": "mutation", "unit": u.id, "mutation": "martyr_strain"})
-	for a in s.living(Types.Team.PLAYER):
-		if a != u and is_soldier(a):
-			Infection.add(s, a, -20)
 
 
 # ---------------------------------------------------------------- abilities
@@ -425,18 +395,9 @@ static func ability_cooldown(u: Unit, id: String, cd: int) -> int:
 	return maxi(0, cd - 1) if id == "bash" and GearFx.rule(u, "trench_maul") else cd
 
 
-## HP a Medic heal restores on `t` (Clotting Blood halves, Regenerator blocks).
+## HP a Medic heal restores on `t` (Regenerator blocks it).
 static func medic_heal(t: Unit, amount: int) -> int:
-	if awake(t, "regenerator"):
-		return 0
-	if awake(t, "clotting_blood"):
-		return amount / 2
-	return amount
-
-
-## Infection a Medic purge removes from `t` (Hive Hush halves).
-static func medic_cure(t: Unit, amount: int) -> int:
-	return amount / 2 if awake(t, "hive_hush") else amount
+	return 0 if awake(t, "regenerator") else amount
 
 
 static func after_stim(s: GameState, u: Unit, t: Unit) -> void:
@@ -471,12 +432,6 @@ static func can_react(w: Unit, mover: Unit) -> bool:
 	return w.status.get("k_kz_last", -1) != mover.id
 
 
-## Twin Sight: `w`'s overwatch also triggers on cells its partner can see.
-static func shared_sight(s: GameState, w: Unit, cell: Vector2i) -> bool:
-	var p := bond_partner(s, w, "twin_sight")
-	return p != null and Vision.unit_sees_cell(s, p, cell)
-
-
 ## Called before a reaction shot clears overwatch. True keeps it up (Lockdown, and
 ## every shot of the Field of Fire keystone).
 static func keep_overwatch(s: GameState, w: Unit, mover: Unit) -> bool:
@@ -492,56 +447,23 @@ static func keep_overwatch(s: GameState, w: Unit, mover: Unit) -> bool:
 
 # ---------------------------------------------------------------- infection
 
-## Adjusts an Infection change before it lands (Infection.add). May redirect it (Host Body).
+## Adjusts an Infection change before it lands (Infection.add).
 static func infection_change(s: GameState, u: Unit, amount: int) -> int:
 	if amount <= 0 or not is_soldier(u) or s.turn == 0:
 		return amount   # before turn 1 the run is just restoring carried Infection
 	if Signatures.field_blocks_infection(s, u):
 		return 0
-	for v in s.living(Types.Team.PLAYER):
-		if v != u and awake(v, "host_body") and not v.ai_controlled and cheb(v.pos, u.pos) <= 2 \
-				and _once(v, "k_host_body", s.turn):
-			s.emit({"type": "mutation", "unit": v.id, "mutation": "host_body", "target": u.id})
-			Infection.add(s, v, amount)
-			return 0
 	if has_passive(u, "sealed_suit"):
 		amount = maxi(1, amount / 2)
 	if u.status.get("inoculated", false):
 		amount = maxi(1, amount / 2)
-	return Grafts.infection_gain(s, u, amount)
-
-
-## Called when a soldier would Turn. Returns true if something stopped it.
-static func prevent_turn(s: GameState, u: Unit) -> bool:
-	if u.status.has("k_riding"):
-		return true
-	if awake(u, "ride_the_wave") and _once(u, "k_rode"):
-		u.status["k_riding"] = 2
-		s.emit({"type": "mutation", "unit": u.id, "mutation": "ride_the_wave"})
-		return true
-	return false
+	return amount
 
 
 static func lapse_chance(u: Unit, chance: float) -> float:
 	if u.status.get("k_hollow_voice", false):
 		chance *= 2.0
 	return minf(chance, 1.0)
-
-
-static func on_lapse(s: GameState, u: Unit) -> void:
-	var p := bond_partner(s, u, "shared_blood")
-	if p != null and not Infection.is_lapsed(p) and not u.status.get("k_chain_lapse", false):
-		p.status["k_chain_lapse"] = true
-		Infection.roll_lapse(s, p)
-		p.status.erase("k_chain_lapse")
-	var linked := s.get_unit(int(u.status.get("k_hive_link_to", -1)))
-	if linked != null and linked.is_alive():
-		linked.actions_left = maxi(0, linked.actions_left - 1)
-
-
-## Can `lapsed` be talked down at all (Martyr Strain says no).
-static func can_talk_down(lapsed: Unit) -> bool:
-	return not awake(lapsed, "martyr_strain")
 
 
 # ---------------------------------------------------------------- enemy AI
@@ -554,15 +476,9 @@ static func skips_turn(u: Unit) -> bool:
 	return true
 
 
-## False if `watcher` (a dormant Infected) cannot spot `h` at this distance (Hive Hush).
-static func can_be_spotted(_s: GameState, watcher: Unit, h: Unit) -> bool:
-	return not (awake(h, "hive_hush") and watcher.pos.distance_to(h.pos) > 4.0 and not h.status.get("k_attacked", false))
-
-
-## Extra AI target score: Lure Scent makes the lured soldier the Infected's favourite.
+## Extra AI target score: a provoking soldier is everyone's favourite.
 static func target_bias(s: GameState, _u: Unit, t: Unit) -> float:
-	var bias := 20.0 if t.status.get("k_lure_until", -1) > Combat.phase_index(s) else 0.0
-	return bias + (Signatures.PROVOKE_BIAS if Signatures.provoking(s, t) else 0.0)
+	return Signatures.PROVOKE_BIAS if Signatures.provoking(s, t) else 0.0
 
 
 ## Hollow Bones: a move of BONES_FAR tiles or more leaves the soldier unseen until they shoot.

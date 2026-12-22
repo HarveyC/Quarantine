@@ -79,17 +79,14 @@ static func add(s: GameState, u: Unit, amount: int) -> void:
 		if amount == 0:
 			return
 	var before := tier(u.infection)
-	var low := Grafts.unit_floor(u)   # Bloom grafts: Infection never drops below 10 per part
-	if amount < 0 and u.infection <= low:
-		return
 	var had := u.infection
-	u.infection = clampi(u.infection + amount, mini(low, u.infection), MAX)
+	u.infection = clampi(u.infection + amount, 0, MAX)
 	var after := tier(u.infection)
 	s.emit({"type": "infection", "unit": u.id, "value": u.infection, "tier": after})
 	if after != before:
 		_apply_passives(u, after)
 		Kit.refresh_stats(s, u)
-	if after == Tier.TURNED and not Kit.prevent_turn(s, u):
+	if after == Tier.TURNED:
 		_turn(s, u)
 	if u.infection < had:
 		GearFx.on_infection_drop(s, u, had - u.infection)
@@ -98,12 +95,6 @@ static func add(s: GameState, u: Unit, amount: int) -> void:
 ## Re-applies the tier passives for the current value (after setting `infection` directly at spawn).
 static func sync_passives(u: Unit) -> void:
 	_apply_passives(u, tier(u.infection))
-
-
-## Turns a soldier now (Ride the Wave running out).
-static func force_turn(s: GameState, u: Unit) -> void:
-	if not u.status.get("turned", false):
-		_turn(s, u)
 
 
 ## Mobility/aim bonuses of the unit's current tier. Removes the previously applied bonus first.
@@ -138,7 +129,6 @@ static func _turn(s: GameState, u: Unit) -> void:
 	u.status["turned"] = true
 	u.actions_left = 0
 	s.emit({"type": "turned", "unit": u.id})
-	Kit.on_turned(s, u)
 
 
 ## Chance (0-1) that a soldier at `value` infection Lapses at the start of a team phase.
@@ -175,7 +165,6 @@ static func roll_lapse(s: GameState, u: Unit) -> bool:
 	u.ai_controlled = true
 	u.overwatch = false
 	s.emit({"type": "lapse", "unit": u.id})
-	Kit.on_lapse(s, u)
 	return true
 
 
@@ -214,9 +203,8 @@ static func has_hive_sense(s: GameState, u: Unit) -> bool:
 
 ## Mutation powers `u` could use: Array of
 ## {"id", "name", "desc", "cost" (infection added), "actions", "targeting": "none"|"unit"|"cell",
-##  "ready": bool, "reason": String (why not ready, "" if ready), "cooldown", "source", "tier"}.
-## Lists the soldier's grafted active mutations (dormant ones with ready = false), plus any lent
-## by Hive Link or mirrored by Mirror Graft. See Mutations.available.
+##  "ready": bool, "reason": String (why not ready, "" if ready), "cooldown", "tier"}.
+## Lists the soldier's active mutations (dormant ones with ready = false). See Mutations.available.
 static func available_mutations(s: GameState, u: Unit) -> Array[Dictionary]:
 	return Mutations.available(s, u)
 

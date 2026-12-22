@@ -56,10 +56,10 @@ func _ready() -> void:
 		return
 	match mode:
 		"grafts":
-			var sets := [{}, _path_set(GraftData.MACHINE), _path_set(GraftData.BLOOM),
+			var sets := [{}, GraftData.limbs(GraftData.MACHINE), GraftData.limbs(GraftData.BLOOM),
 				{"head": "targeting_optic", "arm": "bloom_limb", "chest": "plated_ribs", "legs": "runner_legs"},
-				{"head": "lattice_sight", "arm": "servo_arm", "chest": "heart_knot", "legs": "hydraulic_legs"},
-				_path_set(GraftData.BLOOM)]
+				{"head": "targeting_optic", "arm": "servo_arm", "chest": "plated_ribs", "legs": "hydraulic_legs"},
+				GraftData.limbs(GraftData.BLOOM)]
 			var who := ["trooper", "hazmat", "reaper", "breacher", "medic", "trooper"]
 			var inf := [0, 10, 60, 30, 55, 100]
 			for i in sets.size():
@@ -133,13 +133,6 @@ func _spec_lineup(spec: String) -> void:
 			var c := a.trim_prefix("--lineup-cam=").split(",")
 			_cam.position = Vector3(0, float(c[1]), float(c[0]))
 	_cam.look_at(Vector3(0, 1.0, 0))
-
-
-static func _path_set(path: String) -> Dictionary:
-	var out := {}
-	for slot in GraftData.SLOTS:
-		out[slot] = GraftData.for_slot(slot, path)
-	return out
 
 
 func _spawn(kind: String, player: int, infection: int, grafts := {}, status := {}) -> Node3D:

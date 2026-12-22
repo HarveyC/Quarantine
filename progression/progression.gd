@@ -8,8 +8,7 @@ extends RefCounted
 ##   kind, rank (1-5), picks (rank-up overclocks waiting),
 ##   bonus_picks (extra picks that don't raise rank), picks_taken (counter, seeds the offers),
 ##   mutations: {slot: id}, inoculated (fights left at half Infection gain),
-##   bond: {"id", "partner"} (partner = soldier sid), offers: Array of pending mutation offers
-##   ({"cards": [ids], "source": "nest"|"event"}), grafts: {slot: id} and bedding (see Grafts).
+##   offers: Array of pending mutation offers ({"cards": [ids], "source": "nest"|"event"}).
 ## Functions that take `record` accept the framework soldier record (Infection lives there as
 ## record.infection; prog at record.prog) or a bare prog Dictionary.
 
@@ -30,10 +29,10 @@ const MUTATING_AT := 50
 ## have something to show when a soldier gets infected.
 const QUICK_PLAY_MUTATIONS := {
 	"trooper": {"exposed": "adrenal_surge", "mutating": "chitin_plates"},
-	"medic": {"exposed": "clotting_blood", "mutating": "rally_musk"},
+	"medic": {"exposed": "spore_sense", "mutating": "second_heart"},
 	"breacher": {"exposed": "hollow_bones", "mutating": "leech_bite"},
-	"hazmat": {"exposed": "lure_scent", "mutating": "acid_spit"},
-	"vector": {"exposed": "adrenal_surge", "mutating": "leech_bite", "strain": "flies"},
+	"hazmat": {"exposed": "barbed_hide", "mutating": "acid_spit"},
+	"vector": {"exposed": "adrenal_surge", "mutating": "leech_bite", "critical": "flies"},
 	"reaper": {"exposed": "hollow_bones", "mutating": "leech_bite"},
 }
 
@@ -51,7 +50,7 @@ const WARDEN_HITS_TAKEN := 4
 
 static func new_record(kind: String) -> Dictionary:
 	return {"kind": kind, "rank": 1, "picks": 0, "bonus_picks": 0, "picks_taken": 0,
-		"mutations": {}, "inoculated": 0, "bond": {}, "offers": [], "grafts": {}, "bedding": false}
+		"mutations": {}, "inoculated": 0, "offers": []}
 
 
 static func quick_play_record(kind: String) -> Dictionary:
@@ -67,11 +66,28 @@ static func _prog(record: Dictionary) -> Dictionary:
 
 
 ## Saves from before Overclocks kept class perks: each one becomes a pick to spend.
+const GRAFT_TO_MUTATION := {"servo_arm": "servo_arm", "hydraulic_legs": "hydraulic_legs",
+	"bloom_limb": "leech_bite", "runner_legs": "rampage"}
+
+
 static func migrate(record: Dictionary) -> void:
 	var p := _prog(record)
 	if p.has("perks"):
 		p["bonus_picks"] = int(p.get("bonus_picks", 0)) + (p.perks as Array).size()
 		p.erase("perks")
+	# Arm and leg grafts became mutations; mutations that were cut are dropped.
+	var had: Dictionary = p.get("mutations", {})
+	var now := {}
+	for id in had.values() + (p.get("grafts", {}) as Dictionary).values().map(func(g): return GRAFT_TO_MUTATION.get(g, "")):
+		var slot := str(MutationData.get_def(str(id)).get("slot", ""))
+		if slot != "" and not now.has(slot):
+			now[slot] = id
+	p["mutations"] = now
+	for key in ["grafts", "bedding", "bond"]:
+		p.erase(key)
+	for o in p.get("offers", []):
+		o.cards = o.cards.filter(func(id): return MutationData.has(id))
+	p["offers"] = p.get("offers", []).filter(func(o): return not o.cards.is_empty())
 
 
 static func is_vector(record: Dictionary) -> bool:
@@ -86,8 +102,6 @@ static func max_hp(kind: String, prog: Dictionary) -> int:
 static func apply_record(u: Unit, prog: Dictionary) -> void:
 	u.status["rank"] = int(prog.get("rank", 1))
 	u.status["mutations"] = (prog.get("mutations", {}) as Dictionary).duplicate()
-	if not (prog.get("bond", {}) as Dictionary).is_empty():
-		u.status["bond"] = {"id": prog.bond.id, "partner_sid": prog.bond.partner}
 	if int(prog.get("inoculated", 0)) > 0:
 		u.status["inoculated"] = true
 	u.max_hp = max_hp(u.kind, prog)
@@ -105,12 +119,10 @@ static func apply_record(u: Unit, prog: Dictionary) -> void:
 ## Queues a rank-up pick after fights 1, 3, 5 and 7. Returns true if the soldier ranked up.
 static func after_fight(prog: Dictionary, u: Unit, fight_number: int) -> bool:
 	if u.status.get("cured", false):
-		prog.mutations = {}
-		prog.bond = {}
+		prog.mutations = MutationData.machines(prog.get("mutations", {}))
 		prog.inoculated = INOCULATED_FIGHTS
 	elif int(prog.get("inoculated", 0)) > 0:
 		prog.inoculated = int(prog.inoculated) - 1
-	prog.bedding = false   # a fresh Machine part has bedded in
 	if u.status.get("k_sig_used", false):
 		prog.sig_used = true
 	if RANK_FIGHTS.has(fight_number) and int(prog.get("rank", 1)) < MAX_RANK:
@@ -236,9 +248,6 @@ static func graft(record: Dictionary, id: String) -> String:
 	var p := _prog(record)
 	if not p.has("mutations"):
 		p.mutations = {}
-	var old: String = p.mutations.get(m.slot, "")
-	if old != "" and MutationData.get_def(old).get("bonded", false):
-		p.bond = {}
 	p.mutations[m.slot] = id
 	if record.has("prog"):
 		record.infection = mini(GRAFT_CAP, int(record.get("infection", 0)) + MutationData.graft_cost(id))
@@ -249,25 +258,8 @@ static func graft_error(record: Dictionary, id: String) -> String:
 	var m := MutationData.get_def(id)
 	if m.is_empty():
 		return "Unknown mutation"
-	if m.get("vector", false) and not is_vector(record):
-		return "Only a Vector can take that"
 	if mutations_of(record).has(id):
 		return "Already grafted"
-	return ""
-
-
-## Bonded graft: both soldiers pay and use their Mutating slot. Records are framework records.
-static func graft_bonded(a: Dictionary, b: Dictionary, id: String) -> String:
-	if not MutationData.get_def(id).get("bonded", false):
-		return "Not a Bonded mutation"
-	if a == b or a.get("id", -1) == b.get("id", -2):
-		return "Bond two different soldiers"
-	for r in [a, b]:
-		var err := graft(r, id)
-		if err != "":
-			return err
-	_prog(a).bond = {"id": id, "partner": b.get("id", -1)}
-	_prog(b).bond = {"id": id, "partner": a.get("id", -1)}
 	return ""
 
 
@@ -276,19 +268,16 @@ static func remove_mutation(record: Dictionary, id: String) -> void:
 	for slot in p.get("mutations", {}).keys():
 		if p.mutations[slot] == id:
 			p.mutations.erase(slot)
-	if p.get("bond", {}).get("id", "") == id:
-		p.bond = {}
 
 
-## Full cure between fights: Infection to its floor (0 without Bloom grafts), every mutation
-## wiped, Inoculated for 2 fights. Grafts stay.
+## Full cure between fights: Infection to 0, every Bloom mutation wiped (Machine ones are
+## hardware and stay), Inoculated for 2 fights.
 static func full_cure(record: Dictionary) -> void:
 	var p := _prog(record)
-	p.mutations = {}
-	p.bond = {}
+	p.mutations = MutationData.machines(p.get("mutations", {}))
 	p.inoculated = INOCULATED_FIGHTS
 	if record.has("prog"):
-		record.infection = Grafts.record_floor(record)
+		record.infection = 0
 
 
 ## Slot a mutation card should come from: weighted toward the tier the soldier's Infection is
@@ -311,17 +300,12 @@ static func _candidates(record: Dictionary, pool: Array[String]) -> Array[String
 	return pool.filter(func(id): return not have.has(id))
 
 
-## One mutation reward card for GearRun's 1-of-3 ({} if none). Vectors draw from their Strain
-## pool half the time.
-static func mutation_card(rng: RandomNumberGenerator, record: Dictionary) -> Dictionary:
-	var pool: Array[String] = []
-	if is_vector(record) and rng.randf() < 0.5:
-		pool = _candidates(record, MutationData.vector_pool())
+## One mutation reward card for GearRun's 1-of-3 ({} if none), from `slot` when one is named.
+static func mutation_card(rng: RandomNumberGenerator, record: Dictionary, slot := "") -> Dictionary:
+	var pool := _candidates(record, MutationData.regular_pool(slot if slot != "" else _pick_slot(rng, record)))
 	if pool.is_empty():
-		pool = _candidates(record, MutationData.regular_pool(_pick_slot(rng, record)))
-	if pool.is_empty():
-		for slot in ["exposed", "mutating", "critical"]:
-			pool.append_array(_candidates(record, MutationData.regular_pool(slot)))
+		for other in MutationData.SLOTS:
+			pool.append_array(_candidates(record, MutationData.regular_pool(other)))
 	if pool.is_empty():
 		return {}
 	return mutation_card_for(pool[rng.randi() % pool.size()])
@@ -331,47 +315,22 @@ static func mutation_card_for(id: String) -> Dictionary:
 	var m := MutationData.get_def(id)
 	return {"kind": "mutation", "id": id, "name": m.name, "desc": "%s Drawback: %s" % [m.desc, m.drawback],
 		"tag": m.tag, "tier": MutationData.awake_at(id), "slot": m.slot, "graft": MutationData.graft_cost(id),
-		"bonded": m.get("bonded", false)}
+		"role": m.role, "path": MutationData.MACHINE if MutationData.is_machine(id) else MutationData.BLOOM}
 
 
 ## Applies a reward card picked in GearRun's screen. Returns "" or a reason.
 static func apply_card(record: Dictionary, card: Dictionary) -> String:
-	match card.get("kind", ""):
-		"mutation":
-			return graft(record, card.id)
-		"graft":
-			if Grafts.of(record).has(GraftData.slot_of(card.id)):
-				return "That slot is taken"
-			Grafts.take(record, card.id)
-			return ""
-	return "Unknown card"
-
-
-## GearRun.on_fight_won: a Bloom graft card in the offer after a nest or a Critical fight end.
-static func add_graft_card(run: RunState, record: Dictionary, fight_kind: String, cards: Array) -> void:
-	Grafts.add_reward_card(run, record, fight_kind, cards)
-
-
-## Who `record` can share a Bonded mutation with: in co-op a soldier of another player, solo any
-## other soldier in the squad.
-static func bond_partners(run: RunState, record: Dictionary) -> Array:
-	var solo := run.players.size() <= 1
-	return run.squad().filter(func(o: Dictionary) -> bool:
-		return o.get("id", -1) != record.get("id", -2) and (solo or o.get("owner", -1) != record.get("owner", -1)))
+	return graft(record, card.id) if card.get("kind", "") == "mutation" else "Unknown card"
 
 
 ## Queues an Infested nest's 1-of-3 mutation pick for this soldier (at least one Mutating or
-## Critical; a Bonded one may appear when it has a partner, see bond_partners). Picked with prog_graft.
+## Critical). Picked with prog_graft.
 static func queue_nest_offer(run: RunState, record: Dictionary) -> void:
 	var rng: RandomNumberGenerator = run.rng
 	var high := _candidates(record, MutationData.regular_pool("mutating") + MutationData.regular_pool("critical"))
 	var cards: Array[String] = []
 	if not high.is_empty():
 		cards.append(high[rng.randi() % high.size()])
-	if not bond_partners(run, record).is_empty() and rng.randf() < 0.5:
-		var bonded := _candidates(record, MutationData.bonded_pool())
-		if not bonded.is_empty():
-			cards.append(bonded[rng.randi() % bonded.size()])
 	var guard := 0
 	while cards.size() < OFFER_SIZE and guard < 20:
 		guard += 1
@@ -382,9 +341,10 @@ static func queue_nest_offer(run: RunState, record: Dictionary) -> void:
 		_prog(record).offers.append({"cards": cards, "source": "nest"})
 
 
-## Event hook: a random mutation the soldier doesn't have, grafted now. Returns the id or "".
-static func grant_random_mutation(run: RunState, record: Dictionary) -> String:
-	var c := mutation_card(run.rng, record)
+## Event hook: a random mutation the soldier doesn't have (of `slot`, if named), grafted now.
+## Returns the id or "".
+static func grant_random_mutation(run: RunState, record: Dictionary, slot := "") -> String:
+	var c := mutation_card(run.rng, record, slot)
 	if c.is_empty() or graft(record, c.id) != "":
 		return ""
 	return c.id
@@ -392,24 +352,34 @@ static func grant_random_mutation(run: RunState, record: Dictionary) -> String:
 
 # ---------------------------------------------------------------- tags
 
-## Tag counts from grafts and awake mutations (+1 Strain per awake mutation), only
-## tags above 0, e.g. {"Guard": 2, "Strain": 1}. GearRun adds gear.
+## Tag counts from awake mutations (+1 Strain per awake Bloom one), only tags above 0, e.g.
+## {"Guard": 2, "Strain": 1}. GearRun adds gear.
 static func tag_counts(record: Dictionary) -> Dictionary:
-	var p := _prog(record)
-	return _count(p.get("mutations", {}), _tier(record), Grafts.of(record))
+	return _count(_prog(record).get("mutations", {}), _tier(record))
 
 
 static func unit_tag_counts(u: Unit) -> Dictionary:
-	return _count(u.status.get("mutations", {}), Infection.tier(u.infection), Grafts.of_unit(u))
+	return _count(u.status.get("mutations", {}), Infection.tier(u.infection))
 
 
-static func _count(mutations: Dictionary, tier: int, grafts: Dictionary = {}) -> Dictionary:
-	var out := Grafts.tag_counts(grafts)
+static func _count(mutations: Dictionary, tier: int) -> Dictionary:
+	var out := {}
 	for id in mutations.values():
 		if tier >= MutationData.awake_at(id) and tier < Infection.Tier.TURNED:
 			var tag: String = MutationData.get_def(id).tag
 			out[tag] = int(out.get(tag, 0)) + 1
-			out["Strain"] = int(out.get("Strain", 0)) + 1
+			if not MutationData.is_machine(id):
+				out["Strain"] = int(out.get("Strain", 0)) + 1
+	return out
+
+
+## Links the soldier's mutations make and take, like GearData.LINKS on items (GearTags.links).
+static func links(record: Dictionary) -> Dictionary:
+	var out := {"makes": [], "takes": []}
+	for id in mutations_of(record):
+		var d := MutationData.get_def(id)
+		for side in out:
+			out[side].append_array(d.get(side, []))
 	return out
 
 
@@ -428,7 +398,6 @@ static func unlocked_classes(meta: Dictionary) -> Array[String]:
 ## surviving, un-Turned soldier ended it: at Mutating or higher (Vector), with 3 kills on adjacent
 ## enemies (Reaper), or after taking 4 hits (Warden). See CLASS_UNLOCK_HINTS.
 static func on_fight_end(run: RunState, outcome: Dictionary) -> void:
-	Grafts.on_fight_end(run, outcome)
 	if outcome.get("result", Types.Result.NONE) != Types.Result.VICTORY:
 		return
 	for e in outcome.get("soldiers", []):
@@ -450,7 +419,7 @@ static func _unlock(run: RunState, kind: String) -> void:
 
 # ---------------------------------------------------------------- run actions
 
-## prog_overclock {sid, key}, prog_graft {sid, mutation, partner?} (from a queued offer),
+## prog_overclock {sid, key}, prog_graft {sid, mutation} (from a queued offer),
 ## prog_skip_offer {sid}, prog_skip_pick {sid}, prog_serum {sid} (full cure for 4 of the player's Serum samples).
 static func validate(run: RunState, action: Dictionary) -> String:
 	var r := run.get_soldier(int(action.get("sid", -1)))
@@ -476,14 +445,7 @@ static func validate(run: RunState, action: Dictionary) -> String:
 			var id := str(action.get("mutation", ""))
 			if not p.offers[0].cards.has(id):
 				return "Not on offer"
-			if MutationData.get_def(id).get("bonded", false):
-				var partner := run.get_soldier(int(action.get("partner", -1)))
-				if partner.is_empty() or partner.get("status", "") != RunSoldier.ACTIVE:
-					return "Pick a partner"
-				if not bond_partners(run, r).has(partner):
-					return "Bond two soldiers of different players" if run.players.size() > 1 else "Bond two different soldiers"
-			else:
-				return graft_error(r, id)
+			return graft_error(r, id)
 		"prog_skip_offer":
 			if p.get("offers", []).is_empty():
 				return "No mutation offer waiting"
@@ -516,10 +478,7 @@ static func apply(run: RunState, action: Dictionary) -> void:
 		"prog_graft":
 			p.offers.pop_front()
 			var id: String = action.mutation
-			if MutationData.get_def(id).get("bonded", false):
-				graft_bonded(r, run.get_soldier(int(action.partner)), id)
-			else:
-				graft(r, id)
+			graft(r, id)
 			run.emit({"type": "graft", "sid": r.id, "mutation": id})
 		"prog_skip_offer":
 			p.offers.pop_front()

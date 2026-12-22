@@ -113,6 +113,16 @@ func test_the_last_echo_falls_open_and_wears_the_weakest_soldier() -> void:
 	assert_true(not LanternEchoes.scripted(boss), "and it plays like an Echo")
 
 
+func test_the_last_echo_never_mirrors_a_turret() -> void:
+	var s := _fight(2)
+	var owner: Unit = Deployables.soldiers(s)[0]
+	for c in s.grid.reachable(owner.pos, 6):
+		if s.unit_at(c) == null:
+			Deployables.spawn(s, "turret", c, owner).hp = 1
+			break
+	assert_true(Kit.is_soldier(LanternEchoes.weakest_soldier(s)), "it mirrors a soldier, not the gun")
+
+
 func test_killing_the_last_echo_ends_the_fight() -> void:
 	var s := _fight(1)
 	var boss := _boss(s)
